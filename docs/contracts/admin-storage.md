@@ -11,7 +11,7 @@ Implementation: `src/features/server/api/adminStorageApi.ts`
 `src/features/server/hooks/useAdminStorage.ts`,
 `src/features/server/screens/AdminStorageScreen.tsx` (reuses the wizard's
 `SetupStorageStep` + `SetupPlaybackStep` and its validation), route
-`src/app/(tabs)/settings/storage.tsx` (admin-guarded), same-server reset
+`src/app/admin-storage.tsx` (admin-guarded root-stack screen), same-server reset
 `src/features/server/utils/adminStorageReset.ts`.
 
 ## `GET /auth/me` role — **[Implemented]**

@@ -17,7 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { adminStorageModeLabel } from '../api/adminStorageApi';
 import { SetupPlaybackStep } from '../components/SetupPlaybackStep';
 import { SetupStorageStep } from '../components/SetupStorageStep';
@@ -38,6 +38,11 @@ export const AdminStorageScreen = () => {
     keyboardBottomPadding,
   } = useKeyboardAwareScroll();
   const admin = useAdminStorage();
+  const insets = useSafeAreaInsets();
+  // End clearance mirrors the mini player's own footprint (56px tab offset +
+  // 62px height above the bottom inset) plus a margin, so a visible mini
+  // player never covers the Save / confirm / retry buttons at max scroll.
+  const endClearance = 118 + Math.max(insets.bottom, 8) + 16;
 
   const showSelector =
     admin.info !== null &&
@@ -71,7 +76,7 @@ export const AdminStorageScreen = () => {
           ref={scrollViewRef}
           contentContainerStyle={{
             paddingHorizontal: 24,
-            paddingBottom: 110 + keyboardBottomPadding,
+            paddingBottom: endClearance + keyboardBottomPadding,
           }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"

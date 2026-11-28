@@ -435,6 +435,13 @@ export default function RootLayout() {
                           }}
                         />
 
+                        <Stack.Screen
+                          name="admin-storage"
+                          options={{
+                            gestureEnabled: false,
+                          }}
+                        />
+
 
                       </Stack>
                     </AuthGuard>

@@ -147,6 +147,13 @@
 > (network refresh preserves session), `auth.types` 23→28, `_layout` 156→157;
 > suites 44/39/22/43/19/9/11/12/9 green, `tsc --noEmit` clean.
 > Working tree: **234 files, 29,194 lines**. Re-baseline on commit.
+> Structural delta (feat/admin-storage, root-stack admin route): admin
+> storage off the mounted tab navigator (`(tabs)/settings/storage.tsx` →
+> `src/app/admin-storage.tsx` 23, same guard) so visits mount fresh; +root
+> `Stack.Screen` (`_layout` 471→478, `gestureEnabled: false`), Settings row
+> pushes `/admin-storage`, `(tabs)/_layout` 157→156, `AdminStorageScreen`
+> 384→389 (mini-player end clearance). Working tree:
+> **234 files, 29,209 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -157,20 +164,21 @@
 |------|------:|----------------|
 | `src/api/apiClient.ts` | 358 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session) |
 
-## `src/app` — 25 files, 834 lines
+## `src/app` — 25 files, 844 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/app/_layout.tsx` | 471 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), background handler |
+| `src/app/_layout.tsx` | 478 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` + `admin-storage` screens, background handler |
 | `src/app/index.tsx` | 10 | Default route renders null; guards own boot routing (single owner per redirect) |
 | `src/app/player.tsx` | 4 | Route wrapper rendering `PlayerScreen` as full-screen modal |
 | `src/app/notification.click.tsx` | 7 | Notification-tap bounce route redirecting to `/player` |
+| `src/app/admin-storage.tsx` | 23 | Admin-guarded route wrapper rendering `AdminStorageScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse mounted tab state) |
 | `src/app/(auth)/_layout.tsx` | 12 | Auth stack layout (`login`, `signup`, `server-setup`, `setup-wizard`) |
 | `src/app/(auth)/login.tsx` | 5 | Route wrapper rendering `LoginScreen` |
 | `src/app/(auth)/signup.tsx` | 5 | Route wrapper rendering `SignupScreen` |
 | `src/app/(auth)/server-setup.tsx` | 5 | Route wrapper rendering `ServerSetupScreen` (first-launch entry + Login review mode) |
 | `src/app/(auth)/setup-wizard.tsx` | 5 | Route wrapper rendering `SetupWizardScreen` (first-launch backend setup) |
-| `src/app/(tabs)/_layout.tsx` | 157 | Custom tab bar (Home/Search/Library/Processing) + hidden-route registration |
+| `src/app/(tabs)/_layout.tsx` | 156 | Custom tab bar (Home/Search/Library/Processing) + hidden-route registration |
 | `src/app/(tabs)/library.tsx` | 4 | Route wrapper rendering `LibraryScreen` |
 | `src/app/(tabs)/processing.tsx` | 5 | Route wrapper rendering `ProcessingScreen` |
 | `src/app/(tabs)/about/developers.tsx` | 4 | Route wrapper rendering `DeveloperScreen` |
@@ -181,7 +189,6 @@
 | `src/app/(tabs)/settings/index.tsx` | 5 | Route wrapper rendering `SettingsScreen` (hub) |
 | `src/app/(tabs)/settings/account.tsx` | 5 | Route wrapper rendering `ProfileScreen` |
 | `src/app/(tabs)/settings/server.tsx` | 5 | Route wrapper rendering `ServerManagementScreen` |
-| `src/app/(tabs)/settings/storage.tsx` | 19 | Admin-guarded route wrapper rendering `AdminStorageScreen` (signed-in non-admins bounce to Settings) |
 | `src/app/(tabs)/search/_layout.tsx` | 14 | Search nested-stack shell |
 | `src/app/(tabs)/search/index.tsx` | 11 | Toggles `SearchScreen` ↔ `SearchFocusScreen` on focus state |
 | `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
@@ -440,7 +447,7 @@
 | `src/features/search/screens/SearchScreen.tsx` | 50 | Search landing screen † |
 | `src/features/search/components/ExploreGenres.tsx` | 256 | Genre card grid (press/large/small/wide cards) † |
 
-## `src/features/server` — 31 files, 9329 lines
+## `src/features/server` — 31 files, 9334 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -465,7 +472,7 @@
 | `src/features/server/screens/ServerManagementScreen.tsx` | 242 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder |
 | `src/features/server/screens/ServerSetupScreen.tsx` | 177 | "Connect your server" screen (Sonic dark/amber idiom); green verified check + Continue/Connect CTA + dynamic keyboard padding/scroll wiring; theme muted placeholder |
 | `src/features/server/screens/SetupWizardScreen.tsx` | 166 | Wizard shell: back button, mode-aware step progress (playback hidden in local mode), per-step content wiring |
-| `src/features/server/screens/AdminStorageScreen.tsx` | 384 | Admin storage screen: current-mode card, reused wizard storage + playback steps (submit hidden, admin copy), Save (dirty-gated), inline confirm, busy status, unknown-resubmit + poll check-again cards with leave paths |
+| `src/features/server/screens/AdminStorageScreen.tsx` | 389 | Admin storage screen: current-mode card, reused wizard storage + playback steps (submit hidden, admin copy), Save (dirty-gated), inline confirm, busy status, unknown-resubmit + poll check-again cards with leave paths, mini-player end clearance |
 | `src/features/server/store/serverStore.ts` | 175 | `useServerStore`: loading/unconfigured/configured, boot load + baked-URL migration (storage-failure safe), first-time stale-token clear, `setApiServerUrl` apply; atomic `setServer` commits `setupPending` + `setupRequestId` for guard routing; idempotent `markSetupPending()` for boot discovery |
 | `src/features/server/utils/serverConfig.ts` | 115 | Pure URL normalize/validate, localhost check, `BAKED_SERVER_URL` |
 | `src/features/server/utils/serverConfig.test.ts` | 177 | `node:test` (19): URL normalization/validation edge cases + localhost detection |

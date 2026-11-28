@@ -63,7 +63,7 @@ export function SettingsScreen() {
             icon={Database}
             label="Storage"
             description="Storage mode & credentials"
-            onPress={() => router.push('/settings/storage')}
+            onPress={() => router.push('/admin-storage')}
           />
         ) : null}
 

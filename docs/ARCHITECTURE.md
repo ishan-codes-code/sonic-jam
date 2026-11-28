@@ -157,6 +157,15 @@
   +36, `apiClient` +9 (network refresh preserves session), `auth.types`
   +5 (`role`), `_layout` +1 (hidden route). Working tree:
   **234 files, 29,194 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/admin-storage, root-stack admin route):
+  admin storage moved off the mounted tab navigator (`(tabs)/settings/
+  storage.tsx` → `src/app/admin-storage.tsx` 23, same guard) so every visit
+  mounts fresh (no stale save phase, secrets, or dead back-blocker) and Back
+  returns to Settings; +root `Stack.Screen` (`_layout` 471→478,
+  `gestureEnabled: false`), Settings row pushes `/admin-storage`,
+  `(tabs)/_layout` 157→156, `AdminStorageScreen` 384→389 (end clearance
+  mirrors the mini-player footprint). Working tree: **234 files, 29,209
+  lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

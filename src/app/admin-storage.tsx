@@ -7,8 +7,12 @@ import { AdminStorageScreen } from '@/features/server/screens/AdminStorageScreen
  * which always means non-admin) is bounced back to Settings. Other states
  * render the screen — AuthGuard owns unauthenticated routing, and the screen
  * itself reports a stale 403 (demoted mid-session) inline.
+ *
+ * A root-stack screen (not a tab): tab screens stay mounted, which would
+ * keep stale save state, typed secrets, and a dead beforeRemove blocker
+ * across visits — and tab-history back navigation instead of Settings.
  */
-export default function SettingsStorageRoute() {
+export default function AdminStorageRoute() {
   const status = useAuthStore((s) => s.status);
   const role = useAuthStore((s) => s.user?.role);
 
