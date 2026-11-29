@@ -442,6 +442,8 @@ export default function RootLayout() {
                           }}
                         />
 
+                        <Stack.Screen name="admin-songs" />
+
 
                       </Stack>
                     </AuthGuard>

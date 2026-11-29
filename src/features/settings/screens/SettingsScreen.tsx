@@ -2,7 +2,7 @@ import React from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
-import { ArrowLeft, Database, Server, User as UserIcon } from 'lucide-react-native';
+import { ArrowLeft, Database, Music, Server, User as UserIcon } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -64,6 +64,15 @@ export function SettingsScreen() {
             label="Storage"
             description="Storage mode & credentials"
             onPress={() => router.push('/admin-storage')}
+          />
+        ) : null}
+
+        {isAdmin(user) ? (
+          <SettingsRow
+            icon={Music}
+            label="Manage Songs"
+            description="Song files using storage"
+            onPress={() => router.push('/admin-songs')}
           />
         ) : null}
 
