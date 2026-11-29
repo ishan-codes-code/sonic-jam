@@ -1,6 +1,7 @@
 // Screens
 export { AdminSongsScreen } from './screens/AdminSongsScreen';
 export { AdminStorageScreen } from './screens/AdminStorageScreen';
+export { AdminUsersScreen } from './screens/AdminUsersScreen';
 export { ServerManagementScreen } from './screens/ServerManagementScreen';
 export { ServerSetupScreen } from './screens/ServerSetupScreen';
 export { SetupWizardScreen } from './screens/SetupWizardScreen';
@@ -12,6 +13,14 @@ export type {
   AdminSongsLoadError,
   AdminSongsLoadPhase,
 } from './hooks/useAdminSongs';
+export { useAdminUsers } from './hooks/useAdminUsers';
+export type {
+  AdminUsersActionFeedback,
+  AdminUsersLoadError,
+  AdminUsersLoadPhase,
+  AdminUsersTab,
+  PendingAdminUserAction,
+} from './hooks/useAdminUsers';
 export { useAdminStorage } from './hooks/useAdminStorage';
 export type {
   AdminSavePhase,
@@ -70,6 +79,27 @@ export type {
   AdminSongsList,
   AdminSongsLoadResult,
 } from './api/adminSongsApi';
+export {
+  ADMIN_USERS_ACTION_TIMEOUT_MS,
+  ADMIN_USERS_GET_TIMEOUT_MS,
+  defaultAdminUserActionMessage,
+  getAdminUsers,
+  memberAdminUsers,
+  parseAdminUserActionMessage,
+  parseAdminUserEntry,
+  parseAdminUsersList,
+  pendingAdminUserCount,
+  pendingAdminUsers,
+  performAdminUserAction,
+} from './api/adminUsersApi';
+export type {
+  AdminUserAction,
+  AdminUserEntry,
+  AdminUserRole,
+  AdminUsersActionResult,
+  AdminUsersHttpClient,
+  AdminUsersLoadResult,
+} from './api/adminUsersApi';
 export {
   ADMIN_STORAGE_GET_TIMEOUT_MS,
   ADMIN_STORAGE_SAVE_TIMEOUT_MS,
@@ -137,6 +167,7 @@ export {
   isServerSetupRoute,
   isSetupWizardRoute,
   planConnectResult,
+  planSetupCompletion,
   serverGuardAction,
   shouldInitAuth,
 } from './utils/setupNavigation';

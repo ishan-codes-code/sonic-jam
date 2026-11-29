@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { setApiServerUrl } from '@/api/apiClient';
+import { clearPendingAdminToken } from '@/features/auth/utils/pendingAdminToken';
 import { tokenStorage } from '@/features/auth/utils/tokenStorage';
 import {
   BAKED_SERVER_URL,
@@ -122,6 +123,10 @@ export const useServerStore = create<ServerState>((set) => ({
     if (!normalized) {
       throw new Error('Invalid server URL.');
     }
+    // Any (re-)commit retires the pending admin token: it was issued for one
+    // server and must never be sent to a different one. Same-URL re-commits
+    // are harmless here — leaving the admin flow already cleared it.
+    clearPendingAdminToken();
     if (useServerStore.getState().serverUrl === null) {
       // First-time setup: any stored tokens predate this server — they linger
       // from a previous install/session whose server record is gone — so drop
@@ -155,6 +160,7 @@ export const useServerStore = create<ServerState>((set) => ({
   },
 
   clearServer: async () => {
+    clearPendingAdminToken();
     await clearStoredServerUrl();
     set({ serverUrl: null, status: 'unconfigured', setupPending: false });
   },

@@ -14,6 +14,8 @@ export interface SettingsRowProps {
   /** Amber tile for the primary destination, neutral otherwise. */
   tone?: 'default' | 'amber';
   accessibilityLabel?: string;
+  /** Count pill before the chevron; shown only when above 0. */
+  badge?: number | null;
 }
 
 export function SettingsRow({
@@ -23,6 +25,7 @@ export function SettingsRow({
   onPress,
   tone = 'default',
   accessibilityLabel,
+  badge = null,
 }: SettingsRowProps) {
   const isAmber = tone === 'amber';
 
@@ -72,6 +75,13 @@ export function SettingsRow({
           </Text>
         ) : null}
       </View>
+      {badge !== null && badge > 0 ? (
+        <View className="min-w-6 items-center justify-center rounded-full bg-amber-300 px-1.5 py-0.5">
+          <Text className="text-[11px] font-heading-medium text-secondary">
+            {badge}
+          </Text>
+        </View>
+      ) : null}
       <Icon
         as={ChevronRight}
         className="text-muted-foreground"

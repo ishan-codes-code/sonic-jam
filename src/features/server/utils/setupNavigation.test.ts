@@ -38,6 +38,7 @@ import {
   isServerSetupRoute,
   isSetupWizardRoute,
   planConnectResult,
+  planSetupCompletion,
   serverGuardAction,
   shouldInitAuth,
 } from './setupNavigation';
@@ -64,10 +65,17 @@ const SETUP = ['(auth)', 'server-setup'];
 const WIZARD = ['(auth)', 'setup-wizard'];
 const LOGIN = ['(auth)', 'login'];
 const SIGNUP = ['(auth)', 'signup'];
+const CREATE_ADMIN = ['(auth)', 'create-admin'];
 const HOME = ['(tabs)', 'home'];
 const SERVER_SETTINGS = ['(tabs)', 'settings', 'server'];
 
-const REGISTERED_HREFS = ['/server-setup', '/setup-wizard', '/login', '/home'];
+const REGISTERED_HREFS = [
+  '/server-setup',
+  '/setup-wizard',
+  '/login',
+  '/create-admin',
+  '/home',
+];
 
 const okReady = (serverUrl: string): ServerCheckResult => ({
   ok: true,
@@ -120,6 +128,8 @@ function applyNav(action: SetupNavAction): string[] {
       return [...WIZARD];
     case '/login':
       return [...LOGIN];
+    case '/create-admin':
+      return [...CREATE_ADMIN];
     case '/home':
       return [...HOME];
   }
@@ -1214,6 +1224,7 @@ describe('segment predicates', () => {
     assert.ok(isAuthRoute(LOGIN));
     assert.ok(isAuthRoute(SETUP));
     assert.ok(isAuthRoute(WIZARD));
+    assert.ok(isAuthRoute(CREATE_ADMIN));
     assert.ok(!isAuthRoute(INDEX));
     assert.ok(!isAuthRoute(HOME));
   });
@@ -1225,5 +1236,55 @@ describe('segment predicates', () => {
     assert.ok(isSetupWizardRoute(WIZARD));
     assert.ok(!isSetupWizardRoute(SETUP));
     assert.ok(!isSetupWizardRoute(INDEX));
+  });
+});
+
+// --------------------------------------------------------------------------
+// Setup-wizard completion: a valid kept session goes home, anything else
+// opens the admin signup (token prefilled from memory, never the route).
+// --------------------------------------------------------------------------
+
+describe('setup completion', () => {
+  test('valid session lands on home, invalid on the admin signup', () => {
+    assert.equal(planSetupCompletion(true), '/home');
+    assert.equal(planSetupCompletion(false), '/create-admin');
+  });
+
+  test('guards never override the admin signup route', () => {
+    // Unauthenticated on create-admin: AuthGuard stays silent (auth group),
+    // so no login redirect can preempt or duplicate the wizard's replace.
+    assert.equal(
+      authGuardAction({
+        authStatus: 'unauthenticated',
+        serverStatus: 'configured',
+        setupPending: false,
+        segments: CREATE_ADMIN,
+      }),
+      null,
+    );
+    // Authenticated users leave the auth group for home, as on every auth
+    // route — reaching create-admin while signed in is impossible anyway.
+    assert.deepEqual(
+      authGuardAction({
+        authStatus: 'authenticated',
+        serverStatus: 'configured',
+        setupPending: false,
+        segments: CREATE_ADMIN,
+      }),
+      { method: 'replace', href: '/home' },
+    );
+    // ServerGuard stays silent on settled commits regardless of segments.
+    assert.equal(
+      serverGuardAction(
+        { prevStatus: 'configured', handledSetupRequestId: 1 },
+        {
+          status: 'configured',
+          setupPending: false,
+          setupRequestId: 1,
+          segments: CREATE_ADMIN,
+        },
+      ),
+      null,
+    );
   });
 });

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation, useRouter } from 'expo-router';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
+import { setPendingAdminToken } from '@/features/auth/utils/pendingAdminToken';
+import { planSetupCompletion } from '../utils/setupNavigation';
 import { useServerStore } from '../store/serverStore';
 import {
   API_KEY_FIELD_KEYS,
@@ -62,7 +64,8 @@ export type FinishPhase =
  * `setupRequired === false` and `db === 'ok'` (plus the submitted storage
  * mode on backends that advertise modes); a successful save alone (the API
  * exits right after responding) never finishes the wizard. The kept session
- * is then validated: home when it is still valid, login otherwise.
+ * is then validated: home when it is still valid, the admin signup
+ * (create-admin, token prefilled from memory) otherwise.
  */
 export function useSetupWizard() {
   const router = useRouter();
@@ -405,7 +408,7 @@ export function useSetupWizard() {
       // effect stays dormant, and resolving the status first means its
       // idle-only gate (shouldInitAuth) also skips after the clear — so this
       // is the single refresh. A valid session lands on home, anything else
-      // on login.
+      // on the admin signup (see planSetupCompletion).
       const { useAuthStore } = await import(
         '@/features/auth/store/authStore'
       );
@@ -417,7 +420,13 @@ export function useSetupWizard() {
       // every later unauthenticated redirect. Clearing bumps no request id,
       // so ServerGuard stays silent and this replace is the single owner.
       useServerStore.getState().clearSetupPending();
-      router.replace(sessionValid ? '/home' : '/login');
+      if (!sessionValid) {
+        // No session: open the admin signup with the validated setup token
+        // prefilled. Memory only — never route params, storage, or logs —
+        // and bound to this server, so it can never go anywhere else.
+        setPendingAdminToken(setupToken, serverUrl);
+      }
+      router.replace(planSetupCompletion(sessionValid));
     } catch (error) {
       if (!isCurrent()) return;
       // AbortError means the user navigated away mid-poll: stay silent.

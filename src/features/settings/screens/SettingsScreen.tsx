@@ -1,13 +1,20 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
-import { ArrowLeft, Database, Music, Server, User as UserIcon } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { ArrowLeft, Database, Music, Server, User as UserIcon, Users } from 'lucide-react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { apiClient } from '@/api/apiClient';
 import { useAuthStore } from '@/features/auth/store/authStore';
-import { isAdmin, useServerStore } from '@/features/server';
+import {
+  getAdminUsers,
+  getSessionGeneration,
+  isAdmin,
+  pendingAdminUserCount,
+  useServerStore,
+} from '@/features/server';
 import { SettingsRow } from '../components/SettingsRow';
 
 export function SettingsScreen() {
@@ -15,6 +22,46 @@ export function SettingsScreen() {
   const serverUrl = useServerStore((s) => s.serverUrl);
   const user = useAuthStore((s) => s.user);
   const appVersion = Constants.expoConfig?.version ?? '0.0.0';
+  // Pending-approval badge for the Users row: a count when above 0, null
+  // otherwise (including every load failure — failures hide the badge
+  // silently and never block Settings or toast).
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const focusGeneration = getSessionGeneration();
+      const focusServerUrl = useServerStore.getState().serverUrl;
+      const isFresh = () =>
+        active &&
+        getSessionGeneration() === focusGeneration &&
+        useServerStore.getState().serverUrl === focusServerUrl;
+      void (async () => {
+        // Quiet role sync: a promotion/demotion updates the admin rows below
+        // without a restart. refreshUser never logs out and never applies a
+        // stale response, so this is safe to run on every focus.
+        if (useAuthStore.getState().status === 'authenticated') {
+          await useAuthStore.getState().refreshUser();
+        }
+        if (!isFresh()) return;
+        if (!isAdmin(useAuthStore.getState().user)) {
+          setPendingCount(null);
+          return;
+        }
+        const result = await getAdminUsers(apiClient);
+        if (!isFresh()) return;
+        if (!result.ok) {
+          setPendingCount(null);
+          return;
+        }
+        const count = pendingAdminUserCount(result.users);
+        setPendingCount(count > 0 ? count : null);
+      })();
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-background">
@@ -73,6 +120,16 @@ export function SettingsScreen() {
             label="Manage Songs"
             description="Song files using storage"
             onPress={() => router.push('/admin-songs')}
+          />
+        ) : null}
+
+        {isAdmin(user) ? (
+          <SettingsRow
+            icon={Users}
+            label="Users"
+            description="Approve members & manage admins"
+            badge={pendingCount}
+            onPress={() => router.push('/admin-users')}
           />
         ) : null}
 
