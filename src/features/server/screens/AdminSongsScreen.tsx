@@ -30,6 +30,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import SectionTabs from '@/components/SectionTabs';
 import {
   adminSongDisplaySubtitle,
   adminSongDisplayTitle,
@@ -171,41 +172,15 @@ export const AdminSongsScreen = () => {
           </View>
 
           {/* Sort toggle: Largest (default) or Least recently played. */}
-          <View className="mb-3 flex-row items-center gap-2 rounded-xl border border-white/5 bg-white/[0.04] p-1.5">
-            {(
-              [
-                { key: 'largest', label: 'Largest' },
-                { key: 'least-recent', label: 'Least recent' },
-              ] as const
-            ).map((option) => {
-              const isActive = admin.sort === option.key;
-              return (
-                <Pressable
-                  key={option.key}
-                  onPress={() => admin.setSort(option.key)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Sort by ${option.label}`}
-                  accessibilityState={{ selected: isActive }}
-                  className={cn(
-                    'flex-1 items-center justify-center rounded-[10px] px-3 py-2.5',
-                    isActive && 'bg-card shadow-sm',
-                  )}
-                  style={({ pressed }) => ({
-                    opacity: pressed ? 0.8 : 1,
-                  })}
-                >
-                  <Text
-                    className={cn(
-                      'text-xs font-heading-medium text-muted-foreground',
-                      isActive && 'text-foreground',
-                    )}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SectionTabs
+            options={[
+              { key: 'largest', label: 'Largest' },
+              { key: 'least-recent', label: 'Least recent' },
+            ]}
+            selected={admin.sort}
+            onSelect={admin.setSort}
+            className="mx-0 mb-3"
+          />
 
           {/* Delete feedback: errors keep the row; unknown reloads inform. */}
           {admin.deleteFeedback ? (

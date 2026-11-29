@@ -174,6 +174,14 @@
   (23, admin-guarded root stack); `_layout` 478→480 (screen entry),
   `SettingsScreen` 77→86 (admin row), `index` 145→177. Working tree:
   **239 files, 31,375 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/admin-songs, shared SectionTabs): tab switcher moved
+  `processing/components/SectionTabs.tsx` (67) → `src/components/
+  SectionTabs.tsx` (93, generic keys + optional counts + spacing override,
+  conditional shadow-sm removed — it crashed tab switches via a css-interop
+  dev warning that throws on navigation context getters); adopted by
+  Downloads (import only) and Manage Songs (`AdminSongsScreen` 385→360,
+  hand-built tabs deleted). Working tree: **239 files, 31,376 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

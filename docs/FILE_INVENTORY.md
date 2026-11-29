@@ -160,6 +160,13 @@
 > +`server/screens/AdminSongsScreen.tsx` (385) +`app/admin-songs.tsx` (23);
 > `_layout` 478→480, `SettingsScreen` 77→86, `index` 145→177. Working tree:
 > **239 files, 31,375 lines**. Re-baseline on commit.
+> Structural delta (feat/admin-songs, shared SectionTabs): tab switcher moved
+> `processing/components/SectionTabs.tsx` (67) → `src/components/SectionTabs.tsx`
+> (93, generic keys + optional counts + spacing override, conditional shadow-sm
+> removed — it crashed tab switches via a css-interop dev warning that throws on
+> navigation context getters); adopted by Downloads (import only) and Manage Songs
+> (`AdminSongsScreen` 385→360, hand-built tabs deleted). Working tree:
+> **239 files, 31,376 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -201,7 +208,7 @@
 | `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 19 files, 2,274 lines
+## `src/components` — 20 files, 2378 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -209,6 +216,7 @@
 | `src/components/AudioWave.tsx` | 94 | Audio waveform visual component † |
 | `src/components/GradientText.tsx` | 50 | Masked-view gradient text (used by library headers) † |
 | `src/components/RemoteSongListCard.tsx` | 375 | Swipeable song row with gesture-handler + haptics † |
+| `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
 | `src/components/ui/accordion.tsx` | 141 | Accordion primitive over `@rn-primitives/accordion` † |
 | `src/components/ui/alert-dialog.tsx` | 158 | Alert-dialog primitive over `@rn-primitives/alert-dialog` † |
@@ -413,7 +421,7 @@
 | `src/features/playback/components/SmartQueueEmpty.tsx` | 30 | Empty smart-queue placeholder † |
 | `src/features/playback/components/SmartQueueItem.tsx` | 83 | Smart-queue track row † |
 | `src/features/playback/components/SongInfoDrawer.tsx` | 92 | Song metadata drawer † |
-## `src/features/processing` — 10 files, 630 lines
+## `src/features/processing` — 9 files, 563 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -424,7 +432,6 @@
 | `src/features/processing/hooks/useProcessingJobs.ts` | 49 | Groups `useJobStore` jobs by active section |
 | `src/features/processing/screens/ProcessingScreen.tsx` | 131 | Job-center list screen † |
 | `src/features/processing/components/ProcessingJobCard.tsx` | 193 | Job card with status icon + progress copy † |
-| `src/features/processing/components/SectionTabs.tsx` | 67 | Processing/Completed/Failed tab switcher † |
 | `src/features/processing/utils/progress.ts` | 42 | `getDisplayStatus()` + time-based `getFakeProgress()` |
 | `src/features/processing/utils/song.ts` | 30 | `getArtistsText()`, `toRemoteSong()`, `formatDuration()` |
 
@@ -454,7 +461,7 @@
 | `src/features/search/screens/SearchScreen.tsx` | 50 | Search landing screen † |
 | `src/features/search/components/ExploreGenres.tsx` | 256 | Genre card grid (press/large/small/wide cards) † |
 
-## `src/features/server` — 35 files, 11466 lines
+## `src/features/server` — 35 files, 11441 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -482,7 +489,7 @@
 | `src/features/server/screens/ServerManagementScreen.tsx` | 242 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder |
 | `src/features/server/screens/ServerSetupScreen.tsx` | 177 | "Connect your server" screen (Sonic dark/amber idiom); green verified check + Continue/Connect CTA + dynamic keyboard padding/scroll wiring; theme muted placeholder |
 | `src/features/server/screens/SetupWizardScreen.tsx` | 166 | Wizard shell: back button, mode-aware step progress (playback hidden in local mode), per-step content wiring |
-| `src/features/server/screens/AdminSongsScreen.tsx` | 385 | Admin songs screen: storage header with totals, local search + sort toggle, delete feedback, FlatList rows (artwork, title/artists, size + last played, guarded delete with row progress, handled taps with keyboard open) with pull-to-refresh and mini-player end clearance, delete confirm dialog |
+| `src/features/server/screens/AdminSongsScreen.tsx` | 360 | Admin songs screen: storage header with totals, local search + shared `SectionTabs` sort toggle, delete feedback, FlatList rows (artwork, title/artists, size + last played, guarded delete with row progress, handled taps with keyboard open) with pull-to-refresh and mini-player end clearance, delete confirm dialog |
 | `src/features/server/screens/AdminStorageScreen.tsx` | 389 | Admin storage screen: current-mode card, reused wizard storage + playback steps (submit hidden, admin copy), Save (dirty-gated), inline confirm, busy status, unknown-resubmit + poll check-again cards with leave paths, mini-player end clearance |
 | `src/features/server/store/serverStore.ts` | 175 | `useServerStore`: loading/unconfigured/configured, boot load + baked-URL migration (storage-failure safe), first-time stale-token clear, `setApiServerUrl` apply; atomic `setServer` commits `setupPending` + `setupRequestId` for guard routing; idempotent `markSetupPending()` for boot discovery |
 | `src/features/server/utils/serverConfig.ts` | 115 | Pure URL normalize/validate, localhost check, `BAKED_SERVER_URL` |
