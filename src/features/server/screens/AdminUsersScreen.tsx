@@ -365,7 +365,17 @@ export const AdminUsersScreen = () => {
               }
               className="h-12 flex-1 rounded-xl"
             >
-              <Text className="font-sans-bold text-sm text-white">
+              <Text
+                className={cn(
+                  'font-sans-bold text-sm',
+                  // The default variant is near-white in forced dark mode, so
+                  // only make-admin (default) uses the theme foreground;
+                  // destructive confirms keep white.
+                  admin.pendingAction?.action === 'make-admin'
+                    ? 'text-primary-foreground'
+                    : 'text-white',
+                )}
+              >
                 {confirmCopy.confirm}
               </Text>
             </Button>
