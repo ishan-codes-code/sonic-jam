@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, ListRenderItem, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ProcessingJobCard from "../components/ProcessingJobCard";
-import SectionTabs from "../components/SectionTabs";
+import SectionTabs from "@/components/SectionTabs";
 import { useProcessingJobs } from "../hooks/useProcessingJobs";
 import { useJobActions } from "../hooks/useJobActions";
 import type { ProcessingSectionKey } from "../types";

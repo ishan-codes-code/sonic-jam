@@ -1,10 +1,17 @@
 // Screens
+export { AdminSongsScreen } from './screens/AdminSongsScreen';
 export { AdminStorageScreen } from './screens/AdminStorageScreen';
 export { ServerManagementScreen } from './screens/ServerManagementScreen';
 export { ServerSetupScreen } from './screens/ServerSetupScreen';
 export { SetupWizardScreen } from './screens/SetupWizardScreen';
 
 // Hooks
+export { useAdminSongs } from './hooks/useAdminSongs';
+export type {
+  AdminSongsDeleteFeedback,
+  AdminSongsLoadError,
+  AdminSongsLoadPhase,
+} from './hooks/useAdminSongs';
 export { useAdminStorage } from './hooks/useAdminStorage';
 export type {
   AdminSavePhase,
@@ -38,6 +45,31 @@ export type {
   ServerCheckResult,
   StorageMode,
 } from './api/serverValidation';
+export {
+  ADMIN_SONGS_DELETE_TIMEOUT_MS,
+  ADMIN_SONGS_GET_TIMEOUT_MS,
+  adminSongDisplaySubtitle,
+  adminSongDisplayTitle,
+  deleteAdminSong,
+  filterAdminSongs,
+  formatBytes,
+  formatLastPlayed,
+  getAdminSongs,
+  invalidateAdminSongCaches,
+  parseAdminSongDeleteResult,
+  parseAdminSongEntry,
+  parseAdminSongsList,
+  removeAdminSongFromList,
+  sortAdminSongs,
+} from './api/adminSongsApi';
+export type {
+  AdminSongEntry,
+  AdminSongSort,
+  AdminSongsDeleteResult,
+  AdminSongsHttpClient,
+  AdminSongsList,
+  AdminSongsLoadResult,
+} from './api/adminSongsApi';
 export {
   ADMIN_STORAGE_GET_TIMEOUT_MS,
   ADMIN_STORAGE_SAVE_TIMEOUT_MS,
