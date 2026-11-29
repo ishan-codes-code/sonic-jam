@@ -6,6 +6,7 @@ import {
   deleteAdminSong,
   filterAdminSongs,
   getAdminSongs,
+  invalidateAdminSongCaches,
   removeAdminSongFromList,
   sortAdminSongs,
   type AdminSongEntry,
@@ -31,19 +32,6 @@ export interface AdminSongsLoadError {
 export interface AdminSongsDeleteFeedback {
   kind: 'error' | 'info';
   message: string;
-}
-
-/**
- * Invalidate the caches that may hold a deleted file's stream. The collection
- * query caches for 1 hour, so it must be dropped explicitly — but this is a
- * narrow invalidation, never queryClient.clear(), and playback keeps running
- * (no stop, no queue clear, no storage-switch reset).
- */
-function invalidateSongCaches(queryClient: {
-  invalidateQueries: (args: { queryKey: string[] }) => void;
-}): void {
-  queryClient.invalidateQueries({ queryKey: ['collection'] });
-  queryClient.invalidateQueries({ queryKey: ['playlistSongs'] });
 }
 
 /**
@@ -183,7 +171,7 @@ export function useAdminSongs() {
     if (result.ok) {
       // Invalidation runs even after leave: the caches are global, not tied
       // to this mount. Playback is untouched (keeps playing, queue kept).
-      invalidateSongCaches(queryClient);
+      invalidateAdminSongCaches(queryClient);
       if (!mounted) return;
       setList((prev) =>
         prev ? removeAdminSongFromList(prev, result.youtubeId) : prev,
@@ -196,7 +184,7 @@ export function useAdminSongs() {
     if (result.code === 'timeout' || result.code === 'unreachable') {
       // Unknown result: never resend. Invalidate (even after leave) and, when
       // still mounted, reload so the list shows server truth.
-      invalidateSongCaches(queryClient);
+      invalidateAdminSongCaches(queryClient);
       if (!mounted) return;
       deletingRef.current = false;
       setDeletingId(null);

@@ -16,6 +16,7 @@ Files:
 - `server-health.md` — **[Implemented]** `/health` validation + first-launch routing for self-hosted servers.
 - `backend-setup.md` — **[Implemented]** first-launch setup wizard endpoints (`/setup/status`, `/setup/config`) + readiness poll.
 - `admin-storage.md` — **[Implemented]** admin storage settings (`GET`/`POST /admin/storage`, `role` on `/auth/me`) + same-server restart flow.
+- `admin-songs.md` — **[Implemented]** admin song files (`GET /admin/songs`, `DELETE /admin/songs/:youtubeId`) + local search/sort/delete flow.
 
 Global rules (all backend calls, confirmed in `src/api/apiClient.ts`):
 

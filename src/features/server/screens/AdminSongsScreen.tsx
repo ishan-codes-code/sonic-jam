@@ -234,6 +234,7 @@ export const AdminSongsScreen = () => {
             data={admin.visibleSongs}
             keyExtractor={(item) => item.youtubeId}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
               paddingBottom: endClearance,
               flexGrow: 1,

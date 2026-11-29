@@ -572,6 +572,24 @@ export function removeAdminSongFromList(
 }
 
 // --------------------------------------------------------------------------
+// Cache invalidation after a delete (pure, tested)
+// --------------------------------------------------------------------------
+
+/**
+ * Invalidate the caches that may hold a deleted file's stream. The collection
+ * query caches for 1 hour, so it must be dropped explicitly — but this is a
+ * narrow invalidation, never queryClient.clear(), and playback keeps running
+ * (no stop, no queue clear, no storage-switch reset). The query client is
+ * injected (same discipline as the HTTP client) so node:test can observe it.
+ */
+export function invalidateAdminSongCaches(queryClient: {
+  invalidateQueries: (args: { queryKey: string[] }) => void;
+}): void {
+  queryClient.invalidateQueries({ queryKey: ['collection'] });
+  queryClient.invalidateQueries({ queryKey: ['playlistSongs'] });
+}
+
+// --------------------------------------------------------------------------
 // Error-shape helpers (axios-compatible, no axios import)
 // --------------------------------------------------------------------------
 

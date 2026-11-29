@@ -55,6 +55,7 @@ export {
   formatBytes,
   formatLastPlayed,
   getAdminSongs,
+  invalidateAdminSongCaches,
   parseAdminSongDeleteResult,
   parseAdminSongEntry,
   parseAdminSongsList,

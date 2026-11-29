@@ -166,6 +166,14 @@
   `(tabs)/_layout` 157→156, `AdminStorageScreen` 384→389 (end clearance
   mirrors the mini-player footprint). Working tree: **234 files, 29,209
   lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/admin-songs, admin songs management): Manage Songs
+  screen listing stored files with local search/sort + one-at-a-time delete.
+  +`server/api/adminSongsApi.ts` (643) +`server/api/adminSongsApi.test.ts`
+  (809, 37 tests) +`server/hooks/useAdminSongs.ts` (263)
+  +`server/screens/AdminSongsScreen.tsx` (385) +`app/admin-songs.tsx` route
+  (23, admin-guarded root stack); `_layout` 478→480 (screen entry),
+  `SettingsScreen` 77→86 (admin row), `index` 145→177. Working tree:
+  **239 files, 31,375 lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
