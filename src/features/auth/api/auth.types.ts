@@ -20,6 +20,11 @@ export interface SignupPayload {
   name: string;
   email: string;
   password: string;
+  /**
+   * Setup token for creating an admin account. Omitted for normal signup —
+   * never sent as an empty string (the backend rejects those).
+   */
+  setupToken?: string;
 }
 
 export interface LoginPayload {

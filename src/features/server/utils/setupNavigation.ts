@@ -47,9 +47,15 @@ export type GuardAuthStatus =
 export type SetupNavMethod = 'push' | 'replace';
 
 // Every href below is a registered route (see `src/app/`): setup screens in
-// the `(auth)` group, `/login` for unauthenticated users, `/home` for the
-// authenticated app landing. Guards must never navigate anywhere else.
-export type SetupNavHref = '/server-setup' | '/setup-wizard' | '/login' | '/home';
+// the `(auth)` group, `/login` for unauthenticated users (`/login`, or
+// `/create-admin` right after setup), `/home` for the authenticated app
+// landing. Guards must never navigate anywhere else.
+export type SetupNavHref =
+  | '/server-setup'
+  | '/setup-wizard'
+  | '/login'
+  | '/create-admin'
+  | '/home';
 
 export interface SetupNavAction {
   method: SetupNavMethod;
@@ -206,6 +212,19 @@ export function shouldInitAuth(snap: AuthInitSnapshot): boolean {
     !snap.setupPending &&
     snap.authStatus === 'idle'
   );
+}
+
+// --------------------------------------------------------------------------
+// Setup-wizard completion planning (useSetupWizard): where a finished setup
+// lands. A still-valid kept session goes home; anything else opens the admin
+// signup form (same component as signup, token field open + prefilled — the
+// token travels in memory only, never in the route), whose footer reaches
+// Login. The route sits in the `(auth)` group, so AuthGuard stays silent on
+// it for unauthenticated users and can never override this navigation.
+// --------------------------------------------------------------------------
+
+export function planSetupCompletion(sessionValid: boolean): SetupNavHref {
+  return sessionValid ? '/home' : '/create-admin';
 }
 
 // --------------------------------------------------------------------------

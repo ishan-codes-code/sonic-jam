@@ -116,11 +116,12 @@ Findings that shape everything else:
 
 - **Login. [Verified]** `LoginScreen` → `useLogin` (field validation via `validateLogin`) → `useAuth().login` →
   `authStore.login` → `authApi.login` (`POST /auth/login`) → `tokenStorage.saveTokens()` (SecureStore) →
-  `authApi.getMe()` (`GET /auth/me`) → `status: authenticated`. 401 with `contactEmail` yields an
-  unverified-email message. `extractErrorMessage()` handles string/array messages and no-response
+  `authApi.getMe()` (`GET /auth/me`) → `status: authenticated`. Login 401s skip the refresh flow and render
+  in-form with no toast. `extractErrorMessage()` handles string/array messages and no-response
   ("Cannot reach the server…").
-- **Signup. [Verified]** `useSignup` → `authStore.signup` → `POST /auth/signup` → stays `unauthenticated`,
-  toasts "Registration successful! Please login.", pushes `/login`. No auto-login; email verification expected.
+- **Signup. [Verified]** `useSignup` → `authStore.signup` → `POST /auth/signup` (optional `setupToken` for
+  admin accounts) → stays `unauthenticated`, toasts the server's message once, pushes `/login`. No auto-login;
+  email verification expected.
 - **Boot rehydration. [Verified]** `checkAuth()` reads refresh token; if absent → `unauthenticated`; else
   `POST /auth/refresh` → save → `getMe()` → `authenticated`; any failure clears tokens → `unauthenticated`.
 - **Logout. [Verified]** `logout()` best-effort `POST /auth/logout` with refresh token, then clears tokens and

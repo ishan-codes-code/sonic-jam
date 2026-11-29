@@ -6,6 +6,11 @@ import axios, {
 import { tokenStorage } from "@/features/auth/utils/tokenStorage";
 import { isNetworkRefreshError } from "@/features/auth/utils/refreshError";
 import {
+  shouldSkipRefresh,
+  shouldSuppressErrorToast,
+  shouldSuppressSuccessToast,
+} from "./requestPolicy";
+import {
   getSessionGeneration,
   onSessionInvalidated,
 } from "@/features/server/utils/sessionGeneration";
@@ -152,6 +157,7 @@ apiClient.interceptors.response.use(
     if (
       isMutation &&
       !isAuthRefresh &&
+      !shouldSuppressSuccessToast(response.config.url) &&
       response.data?.message &&
       typeof response.data.message === "string"
     ) {
@@ -168,7 +174,14 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
 
-    if (error.response?.status !== 401 || originalRequest._retry) {
+    // Login 401s skip the refresh flow below: login carries no session yet,
+    // so refreshing would replace the server's error (bad password, pending
+    // approval) with a refresh failure. Every other 401 refreshes as before.
+    if (
+      error.response?.status !== 401 ||
+      originalRequest._retry ||
+      shouldSkipRefresh(originalRequest?.url)
+    ) {
       // Benign: second delete of an already-removed playlist song (double tap
       // / retry). The caller treats this as "already removed", not a failure.
       const isAlreadyRemoved =
@@ -186,8 +199,10 @@ apiClient.interceptors.response.use(
       const isAuthRefresh = originalRequest?.url?.includes("/auth/refresh");
 
       // Show toast if it's a mutation OR a severe server error, but ignore background refresh
+      // and the screens that render errors inline (auth forms, admin users).
       if (
         !isAuthRefresh &&
+        !shouldSuppressErrorToast(originalRequest?.url) &&
         (isMutation || (error.response && error.response.status >= 500))
       ) {
         const errData = error.response?.data;

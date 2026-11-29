@@ -167,29 +167,54 @@
 > navigation context getters); adopted by Downloads (import only) and Manage Songs
 > (`AdminSongsScreen` 385→360, hand-built tabs deleted). Working tree:
 > **239 files, 31,376 lines**. Re-baseline on commit.
+> Structural delta (feat/admin-users, admin users management): login 401s skip
+> refresh (contactEmail handling removed); signup gains an optional setup token
+> (single server-message toast) + a post-setup "Create admin account" route fed
+> by a memory-only token; Users screen (Pending/Members, approve/reject/role
+> actions, refetch-every-action, 403 state) + Settings row with pending badge +
+> quiet focus role refresh. +`api/requestPolicy.ts` (52)
+> +`api/requestPolicy.test.ts` (114, 8 tests) +`(auth)/create-admin.tsx` (41)
+> +`app/admin-users.tsx` (23) +`auth/utils/pendingAdminToken.ts` (48)
+> +`auth/utils/pendingAdminToken.test.ts` (77, 5 tests)
+> +`auth/utils/validation.test.ts` (73, 5 tests)
+> +`server/api/adminUsersApi.ts` (403)
+> +`server/api/adminUsersApi.test.ts` (431, 21 tests)
+> +`server/hooks/useAdminUsers.ts` (275)
+> +`server/screens/AdminUsersScreen.tsx` (377); `apiClient` 358→373, `_layout`
+> 480→482, `(auth)/_layout` 12→13, `auth.types` 28→33, `useAuth` 39→42,
+> `useSignup` 62→125, `auth/index` 15→31, `SignupScreen` 164→210, `authStore`
+> 134→154, `validation` 16→59, `useSetupWizard` 572→581, `server/index`
+> 177→208, `serverStore` 175→181, `setupNavigation` 360→379,
+> `setupNavigation.test` 1229→1290 (+2 tests), `SettingsRow` 83→93,
+> `SettingsScreen` 86→143. Working tree: **250 files, 33,697 lines**.
+> Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
 
-## `src/api` — 1 file, 358 lines
+## `src/api` — 3 files, 539 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/api/apiClient.ts` | 358 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session) |
+| `src/api/apiClient.ts` | 373 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`) |
+| `src/api/requestPolicy.ts` | 52 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users |
+| `src/api/requestPolicy.test.ts` | 114 | `node:test` (8): login skip vs other-401 refresh, toast suppression matrix |
 
-## `src/app` — 26 files, 869 lines
+## `src/app` — 28 files, 936 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/app/_layout.tsx` | 480 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` + `admin-storage` screens, `admin-songs` screen, background handler |
+| `src/app/_layout.tsx` | 482 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` + `admin-storage` screens, `admin-songs` + `admin-users` screens, background handler |
 | `src/app/index.tsx` | 10 | Default route renders null; guards own boot routing (single owner per redirect) |
 | `src/app/player.tsx` | 4 | Route wrapper rendering `PlayerScreen` as full-screen modal |
 | `src/app/notification.click.tsx` | 7 | Notification-tap bounce route redirecting to `/player` |
 | `src/app/admin-storage.tsx` | 23 | Admin-guarded route wrapper rendering `AdminStorageScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse mounted tab state) |
 | `src/app/admin-songs.tsx` | 23 | Admin-guarded route wrapper rendering `AdminSongsScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
-| `src/app/(auth)/_layout.tsx` | 12 | Auth stack layout (`login`, `signup`, `server-setup`, `setup-wizard`) |
+| `src/app/admin-users.tsx` | 23 | Admin-guarded route wrapper rendering `AdminUsersScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
+| `src/app/(auth)/_layout.tsx` | 13 | Auth stack layout (`login`, `signup`, `create-admin`, `server-setup`, `setup-wizard`) |
 | `src/app/(auth)/login.tsx` | 5 | Route wrapper rendering `LoginScreen` |
 | `src/app/(auth)/signup.tsx` | 5 | Route wrapper rendering `SignupScreen` |
+| `src/app/(auth)/create-admin.tsx` | 41 | Post-setup admin signup route: same `SignupScreen` titled "Create admin account" with the memory-only setup token prefilled; leaving clears it |
 | `src/app/(auth)/server-setup.tsx` | 5 | Route wrapper rendering `ServerSetupScreen` (first-launch entry + Login review mode) |
 | `src/app/(auth)/setup-wizard.tsx` | 5 | Route wrapper rendering `SetupWizardScreen` (first-launch backend setup) |
 | `src/app/(tabs)/_layout.tsx` | 156 | Custom tab bar (Home/Search/Library/Processing) + hidden-route registration |
@@ -216,7 +241,7 @@
 | `src/components/AudioWave.tsx` | 94 | Audio waveform visual component † |
 | `src/components/GradientText.tsx` | 50 | Masked-view gradient text (used by library headers) † |
 | `src/components/RemoteSongListCard.tsx` | 375 | Swipeable song row with gesture-handler + haptics † |
-| `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
+| `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
 | `src/components/ui/accordion.tsx` | 141 | Accordion primitive over `@rn-primitives/accordion` † |
 | `src/components/ui/alert-dialog.tsx` | 158 | Alert-dialog primitive over `@rn-primitives/alert-dialog` † |
@@ -276,26 +301,29 @@
 | `src/features/artwork-colors/hooks/useArtworkColors.ts` | 75 | Cache-seeded hook with stale-URL guard |
 | `src/features/artwork-colors/services/artworkColorService.ts` | 160 | Palette extraction + 150-entry LRU cache + fallback |
 
-## `src/features/auth` — 16 files, 1115 lines
+## `src/features/auth` — 19 files, 1509 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/auth/index.ts` | 15 | Public barrel (screens, hooks, API, validation) |
+| `src/features/auth/index.ts` | 31 | Public barrel (screens, hooks, API, validation, pending admin token) |
 | `src/features/auth/api/auth.api.ts` | 21 | `authApi`: signup/login/refresh/logout/`getMe` |
-| `src/features/auth/api/auth.types.ts` | 28 | `AuthTokens`, `User` (incl. optional `role`), login/signup payloads |
+| `src/features/auth/api/auth.types.ts` | 33 | `AuthTokens`, `User` (incl. optional `role`), login/signup payloads (signup carries optional `setupToken`) |
 | `src/features/auth/components/AuthFooter.tsx` | 23 | Auth screen footer link row † |
 | `src/features/auth/components/AuthHeader.tsx` | 38 | Auth screen header art + title † |
 | `src/features/auth/components/SocialAuthButtons.tsx` | 49 | DEAD: Google/Apple buttons with no handlers, unimported |
-| `src/features/auth/hooks/useAuth.ts` | 39 | Stable-reference wrapper over `useAuthStore` |
+| `src/features/auth/hooks/useAuth.ts` | 42 | Stable-reference wrapper over `useAuthStore` (incl. quiet `refreshUser`) |
 | `src/features/auth/hooks/useLogin.ts` | 44 | Login form state + validation + submit |
-| `src/features/auth/hooks/useSignup.ts` | 62 | Signup form state + validation + submit + redirect |
+| `src/features/auth/hooks/useSignup.ts` | 125 | Signup form state + optional setup-token field (toggle clears, blank-when-shown errors, cross-server submit block) + single server-message toast + redirect |
 | `src/features/auth/screens/LoginScreen.tsx` | 155 | Login form UI + back button to Server Setup review + dynamic keyboard padding/scroll wiring |
-| `src/features/auth/screens/SignupScreen.tsx` | 164 | Signup form UI + dynamic keyboard padding/scroll wiring |
-| `src/features/auth/store/authStore.ts` | 134 | Session state: login/signup/logout/`checkAuth`/`resetAuth` |
+| `src/features/auth/screens/SignupScreen.tsx` | 210 | Signup form UI (title/subtitle + token prefill props for the admin flow) + "Have an admin token?" toggle with `SecretInput` + dynamic keyboard padding/scroll wiring |
+| `src/features/auth/store/authStore.ts` | 154 | Session state: login/signup (returns server message)/logout/`checkAuth`/quiet stale-guarded `refreshUser`/`resetAuth` |
 | `src/features/auth/utils/refreshError.ts` | 46 | Pure `isNetworkRefreshError()` classifier: network-level refresh failures (no response) preserve the session |
 | `src/features/auth/utils/tokenManager.ts` | 186 | JWT expiry decode + `ensureFreshToken()` pre-flight refresh (generation-guarded, takeover, ownership-guarded finally, captured-URL + stamped save) |
 | `src/features/auth/utils/tokenStorage.ts` | 95 | Serialized SecureStore token get/save/clear + generation-stamped `saveTokensIfCurrent` |
-| `src/features/auth/utils/validation.ts` | 16 | `validateLogin`/`validateSignup` field rules |
+| `src/features/auth/utils/validation.ts` | 59 | `validateLogin`/`validateSignup`/`validateSetupToken` field rules + `buildSignupPayload` (token key omitted unless shown) |
+| `src/features/auth/utils/validation.test.ts` | 73 | `node:test` (5): shown-blank token error, payload with/without token, trim/lowercase rules |
+| `src/features/auth/utils/pendingAdminToken.ts` | 48 | Memory-only wizard → signup setup-token handoff, server-bound reads, explicit clear |
+| `src/features/auth/utils/pendingAdminToken.test.ts` | 77 | `node:test` (5): issue-server reads, cross-server unreadability, clearing, replacement |
 ## `src/features/collections` — 8 files, 1,364 lines
 
 | File | Lines | Responsibility |
@@ -461,11 +489,11 @@
 | `src/features/search/screens/SearchScreen.tsx` | 50 | Search landing screen † |
 | `src/features/search/components/ExploreGenres.tsx` | 256 | Genre card grid (press/large/small/wide cards) † |
 
-## `src/features/server` — 35 files, 11441 lines
+## `src/features/server` — 39 files, 13053 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/server/index.ts` | 177 | Barrel (screens, hooks, store, validation, setup API + key registries, admin storage API/hook/screen/reset, admin songs API/hook/screen/invalidation, storage-mode helpers, config/storage/switch/session-generation utils, setup navigation decisions + auth-init gate) |
+| `src/features/server/index.ts` | 208 | Barrel (screens, hooks, store, validation, setup API + key registries, admin storage API/hook/screen/reset, admin songs API/hook/screen/invalidation, admin users API/hook/screen, storage-mode helpers, config/storage/switch/session-generation utils, setup navigation decisions + auth-init gate + completion plan) |
 | `src/features/server/api/serverValidation.ts` | 244 | `checkServerConnection()`: unauthenticated `GET /health` probe (Sonic identity + `setupRequired` routing only with a healthy db, `db` ok/down/unconfigured incl. the setupRequired+unconfigured Termux-installer branch, informational `features.storage` incl. `local`, `storageModes` capabilities defaulting to R2-only), 15s timeout, inline failure codes |
 | `src/features/server/api/serverValidation.test.ts` | 409 | `node:test` (22): /health routing (ready/setup/down/Termux-unconfigured/invalid), Local + storageModes, R2-only default, malformed/non-Sonic, network/timeout, no-auth probe |
 | `src/features/server/api/setupApi.ts` | 703 | Setup API: `GET /setup/status` (modes), `POST /setup/config` (`X-Setup-Token`, plain fetch), mode/storage/playback/API-key registries, per-mode required keys, patch builder, secret redaction, mode-verifying readiness poll, current-storage probe |
@@ -474,6 +502,8 @@
 | `src/features/server/api/adminSongsApi.test.ts` | 809 | `node:test` (37): entry/list/delete parsing, file sizes, last-played dates, display text, search, both sorts with tie-breakers + non-mutation, totals after delete, GET/DELETE mapping + timeouts + encoding, both cache invalidations |
 | `src/features/server/api/adminStorageApi.ts` | 593 | Admin storage API: `GET`/`POST /admin/storage` (injected Bearer client), admin visibility, mode label, required-fields wrapper (`playbackSecretRequired`), patch builder, dirty check, parsers, unknown-result retry planner, axios-compatible error mapping + secret redaction |
 | `src/features/server/api/adminStorageApi.test.ts` | 776 | `node:test` (44): admin visibility, labels, key registry, required fields (first-time r2, configured-kept, locked, forced secret), patch building, dirty check, parsers, GET/POST mapping + redaction, unknown-retry plans, refresh network-error classification |
+| `src/features/server/api/adminUsersApi.ts` | 403 | Admin users API: `GET /admin/users` + `POST /admin/users/:id/<action>` (injected Bearer client), entry/list/message parsers, per-action fallback messages, Pending/Members filters + pending count, axios-compatible error mapping |
+| `src/features/server/api/adminUsersApi.test.ts` | 431 | `node:test` (21): entry/list/message parsing, fallback messages, filters + partition + count, GET/POST mapping + timeouts + encoding, 403 copy |
 | `src/features/server/components/SecretInput.tsx` | 91 | Labeled credential field, masked by default with visibility toggle; theme muted placeholder |
 | `src/features/server/components/SetupTokenStep.tsx` | 97 | Wizard step 1: setup-token explainer + secure input + validate CTA |
 | `src/features/server/components/SetupStorageStep.tsx` | 306 | Wizard step 2: mode selector (advertised modes only) + R2 fields or local explainer + Termux data-loss warning + no-migration warning + continue CTA; optional admin props (hidden submit, copy overrides) with wizard-identical defaults |
@@ -483,31 +513,33 @@
 | `src/features/server/components/SetupField.tsx` | 97 | Shared wizard field idioms: plain text field (theme muted placeholder), environment-managed note, keep-saved-value note |
 | `src/features/server/hooks/useServerSetup.ts` | 156 | Setup form state + validate → check → atomic commit connect flow (every Continue re-validates via /health; Login review mode prefills current with Continue/Connect CTA; ServerGuard owns wizard/first-launch routing, hook owns same-URL ready follow-ups; attempt/mounted guards; success toasts) |
 | `src/features/server/hooks/useServerSwitch.ts` | 148 | Switch form state + validate → confirm → shared `performServerSwitch()` (unconfigured targets blocked with inline guidance) |
-| `src/features/server/hooks/useSetupWizard.ts` | 572 | Wizard state machine: token → storage (mode + R2/local) → playback (R2 only) → API keys → finish; mode preselect from current storage, local patch + mode-verified poll, local-only step validation, one-shot save + saved-patch-aware retry, memory-only secrets, stale-async guards, poll cancellation; validates the kept session on completion (home/login); `beforeRemove` releases `setupPending` on abandon |
+| `src/features/server/hooks/useSetupWizard.ts` | 581 | Wizard state machine: token → storage (mode + R2/local) → playback (R2 only) → API keys → finish; mode preselect from current storage, local patch + mode-verified poll, local-only step validation, one-shot save + saved-patch-aware retry, memory-only secrets, stale-async guards, poll cancellation; validates the kept session on completion (home/admin-signup with memory-only token); `beforeRemove` releases `setupPending` on abandon |
 | `src/features/server/hooks/useAdminSongs.ts` | 263 | Admin songs state: mount + pull-to-refresh load (memory-only list, failures clear it), local search/sort, one-at-a-time confirmed deletes with row progress and repeat-tap guards, refresh blocked during delete, local totals update + narrow cache invalidation on success, invalidate + reload on unknown results, leaving always allowed |
 | `src/features/server/hooks/useAdminStorage.ts` | 605 | Admin storage state machine: load + mode/R2/playback form (wizard validation) → inline confirm → POST → same-server playback reset (session kept) → 3s wait → mode-verified /health poll → 10s worker wait → success + back to Settings; busy-only Back block (dead sessions exempt), repeat-tap guards, unknown-POST reset + server check + resubmit, poll-timeout check-again, memory-only secrets, stale-async guards |
+| `src/features/server/hooks/useAdminUsers.ts` | 275 | Admin users state: mount + pull-to-refresh load (memory-only list, failures clear it), Pending/Members tabs, immediate approve + confirmed reject/role actions one at a time with repeat-tap guards, refetch after every action incl. failures, inline feedback, 403 → admin-required state + quiet user refresh, leaving always allowed |
 | `src/features/server/screens/ServerManagementScreen.tsx` | 242 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder |
 | `src/features/server/screens/ServerSetupScreen.tsx` | 177 | "Connect your server" screen (Sonic dark/amber idiom); green verified check + Continue/Connect CTA + dynamic keyboard padding/scroll wiring; theme muted placeholder |
 | `src/features/server/screens/SetupWizardScreen.tsx` | 166 | Wizard shell: back button, mode-aware step progress (playback hidden in local mode), per-step content wiring |
 | `src/features/server/screens/AdminSongsScreen.tsx` | 360 | Admin songs screen: storage header with totals, local search + shared `SectionTabs` sort toggle, delete feedback, FlatList rows (artwork, title/artists, size + last played, guarded delete with row progress, handled taps with keyboard open) with pull-to-refresh and mini-player end clearance, delete confirm dialog |
 | `src/features/server/screens/AdminStorageScreen.tsx` | 389 | Admin storage screen: current-mode card, reused wizard storage + playback steps (submit hidden, admin copy), Save (dirty-gated), inline confirm, busy status, unknown-resubmit + poll check-again cards with leave paths, mini-player end clearance |
-| `src/features/server/store/serverStore.ts` | 175 | `useServerStore`: loading/unconfigured/configured, boot load + baked-URL migration (storage-failure safe), first-time stale-token clear, `setApiServerUrl` apply; atomic `setServer` commits `setupPending` + `setupRequestId` for guard routing; idempotent `markSetupPending()` for boot discovery |
+| `src/features/server/screens/AdminUsersScreen.tsx` | 377 | Admin users screen: Pending/Members `SectionTabs` (counts only when > 0, never disabled), action feedback, FlatList rows (name/email, admin badge, guarded approve/reject/role actions with row progress, handled taps with keyboard open) with pull-to-refresh and mini-player end clearance, confirm dialogs |
+| `src/features/server/store/serverStore.ts` | 181 | `useServerStore`: loading/unconfigured/configured, boot load + baked-URL migration (storage-failure safe), first-time stale-token clear, `setApiServerUrl` apply; atomic `setServer` commits `setupPending` + `setupRequestId` for guard routing (and retires the pending admin token); idempotent `markSetupPending()` for boot discovery |
 | `src/features/server/utils/serverConfig.ts` | 115 | Pure URL normalize/validate, localhost check, `BAKED_SERVER_URL` |
 | `src/features/server/utils/serverConfig.test.ts` | 177 | `node:test` (19): URL normalization/validation edge cases + localhost detection |
 | `src/features/server/utils/serverStorage.ts` | 45 | AsyncStorage `@sonic_server_url` get/set/clear; reads throw on storage failure (missing ≠ unreadable) |
 | `src/features/server/utils/serverSwitch.ts` | 77 | Shared `performServerSwitch()`: session invalidate + atomic session reset (incl. playlist-run cancel) → `setServer` (setup-flag plumb-through) → player recreate |
-| `src/features/server/utils/setupNavigation.ts` | 360 | Pure guard/connect decisions (single owner per redirect, one-shot commit routing, AuthGuard setup yield, review-aware connect follow-ups, idle-only auth-init gate, stale-attempt guard); shared by `_layout` guards, `useServerSetup`, and tests |
-| `src/features/server/utils/setupNavigation.test.ts` | 1229 | `node:test` (43): wizard-over-login, unmount-proof commits, login-once, loading silence, no competing redirects, pending yield, retryable failures, superseded attempts, review re-commit routing, boot discovery, completion landing, abandon routing, init-once gate, startup sequences |
+| `src/features/server/utils/setupNavigation.ts` | 379 | Pure guard/connect/completion decisions (single owner per redirect, one-shot commit routing, AuthGuard setup yield, review-aware connect follow-ups, idle-only auth-init gate, stale-attempt guard, wizard-completion landing); shared by `_layout` guards, `useServerSetup`, `useSetupWizard`, and tests |
+| `src/features/server/utils/setupNavigation.test.ts` | 1290 | `node:test` (45): wizard-over-login, unmount-proof commits, login-once, loading silence, no competing redirects, pending yield, retryable failures, superseded attempts, review re-commit routing, boot discovery, completion landing, abandon routing, init-once gate, startup sequences, setup-completion plan + guard silence on create-admin |
 | `src/features/server/utils/sessionGeneration.ts` | 53 | Dependency-free session generation: `getSessionGeneration()` / `invalidateSession()` for refresh guards + `onSessionInvalidated()` settle hook |
 | `src/features/server/utils/adminStorageReset.ts` | 47 | `resetPlaybackForStorageChange()`: same-server playback/data reset (mirrors the playback half of `performServerSwitch`) while keeping tokens, auth state, and server URL |
 
-## `src/features/settings` — 3 files, 175 lines
+## `src/features/settings` — 3 files, 242 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/settings/index.ts` | 6 | Barrel (screen + row component) |
-| `src/features/settings/components/SettingsRow.tsx` | 83 | Reusable settings row: icon tile, label, description, chevron |
-| `src/features/settings/screens/SettingsScreen.tsx` | 86 | Settings hub: Account & Profile + Server Management entries + admin-only Storage and Manage Songs entries |
+| `src/features/settings/components/SettingsRow.tsx` | 93 | Reusable settings row: icon tile, label, description, optional count badge, chevron |
+| `src/features/settings/screens/SettingsScreen.tsx` | 143 | Settings hub: Account & Profile + Server Management entries + admin-only Storage, Manage Songs, and Users (pending badge) entries; focus refreshes the user quietly + reloads the badge |
 
 ## `src/features/song` — 2 files, 254 lines
 

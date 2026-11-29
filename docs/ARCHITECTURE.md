@@ -182,6 +182,27 @@
   Downloads (import only) and Manage Songs (`AdminSongsScreen` 385→360,
   hand-built tabs deleted). Working tree: **239 files, 31,376 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (feat/admin-users, admin users management): login 401s skip
+  refresh (contactEmail handling removed); signup gains an optional setup token
+  (single server-message toast) + a post-setup "Create admin account" route fed
+  by a memory-only token; Users screen (Pending/Members, approve/reject/role
+  actions, refetch-every-action, 403 state) + Settings row with pending badge +
+  quiet focus role refresh. +`api/requestPolicy.ts` (52)
+  +`api/requestPolicy.test.ts` (114, 8 tests) +`(auth)/create-admin.tsx` (41)
+  +`app/admin-users.tsx` (23) +`auth/utils/pendingAdminToken.ts` (48)
+  +`auth/utils/pendingAdminToken.test.ts` (77, 5 tests)
+  +`auth/utils/validation.test.ts` (73, 5 tests)
+  +`server/api/adminUsersApi.ts` (403)
+  +`server/api/adminUsersApi.test.ts` (431, 21 tests)
+  +`server/hooks/useAdminUsers.ts` (275)
+  +`server/screens/AdminUsersScreen.tsx` (377); `apiClient` 358→373, `_layout`
+  480→482, `(auth)/_layout` 12→13, `auth.types` 28→33, `useAuth` 39→42,
+  `useSignup` 62→125, `auth/index` 15→31, `SignupScreen` 164→210, `authStore`
+  134→154, `validation` 16→59, `useSetupWizard` 572→581, `server/index`
+  177→208, `serverStore` 175→181, `setupNavigation` 360→379,
+  `setupNavigation.test` 1229→1290 (+2 tests), `SettingsRow` 83→93,
+  `SettingsScreen` 86→143. Working tree: **250 files, 33,697 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
