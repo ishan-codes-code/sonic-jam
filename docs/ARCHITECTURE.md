@@ -203,6 +203,19 @@
   `setupNavigation.test` 1229→1290 (+2 tests), `SettingsRow` 83→93,
   `SettingsScreen` 86→143. Working tree: **250 files, 33,697 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (fix/history-token, long-lived history token for progress sync):
+  native progress-sync header moves from the 15-minute access token to a 30-day
+  history token (`POST /auth/history-token`, fetched when missing or < 7 days to
+  expiry; silent failures keep the old token; access-token fallback = old behavior
+  on old backends). +`auth/utils/historyToken.ts` (182, lifecycle)
+  +`auth/utils/historyTokenPolicy.ts` (110, pure predicates)
+  +`auth/utils/historyTokenPolicy.test.ts` (234, 21 tests); `apiClient` 373→368
+  + `tokenManager` 186→180 (header pushes removed); `useProgressSyncAuth` 50→61
+  (mount + foreground triggers); `tokenStorage` 95→121 (history key + stamped
+  save); `authStore` 154→167 (direct header clear); `auth.api` 21→37 +
+  `auth.types` 33→37; `requestPolicy` 52→62 + `requestPolicy.test` 114→139
+  (+2 tests); `playerSetup` 116→114. Working tree: **253 files, 34,326 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -330,14 +343,16 @@ src/features/
 │   └── store/versionStore.ts
 ├── artwork-colors/               # artwork palette extraction (3 files)
 │   ├── index.ts  hooks/useArtworkColors.ts  services/artworkColorService.ts
-├── auth/                         # authentication (15 files)
+├── auth/                         # authentication (22 files)
 │   ├── index.ts
 │   ├── api/auth.api.ts  api/auth.types.ts
 │   ├── components/AuthFooter.tsx  components/AuthHeader.tsx  components/SocialAuthButtons.tsx (dead)
 │   ├── hooks/useAuth.ts  hooks/useLogin.ts  hooks/useSignup.ts
 │   ├── screens/LoginScreen.tsx  screens/SignupScreen.tsx
 │   ├── store/authStore.ts
-│   └── utils/tokenManager.ts  utils/tokenStorage.ts  utils/validation.ts
+│   └── utils/historyToken.ts  utils/historyTokenPolicy.ts  utils/historyTokenPolicy.test.ts
+│       utils/pendingAdminToken.ts  utils/pendingAdminToken.test.ts  utils/refreshError.ts
+│       utils/tokenManager.ts  utils/tokenStorage.ts  utils/validation.ts  utils/validation.test.ts
 ├── collections/                  # unified album/playlist detail (8 files)
 │   ├── index.ts  types.ts
 │   ├── api/collections.api.ts         # fetchRemoteAlbum (iTunes lookup)

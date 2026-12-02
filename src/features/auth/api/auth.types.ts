@@ -3,6 +3,10 @@ export interface AuthTokens {
   refreshToken: string;
 }
 
+export interface HistoryTokenResponse {
+  historyToken: string;
+}
+
 export interface User {
   id: string;
   name?: string;

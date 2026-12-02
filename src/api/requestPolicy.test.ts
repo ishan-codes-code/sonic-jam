@@ -21,6 +21,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isAdminUsersRequest,
+  isHistoryTokenRequest,
   isLoginRequest,
   isSignupRequest,
   shouldSkipRefresh,
@@ -82,6 +83,17 @@ describe('401 refresh skip', () => {
     assert.equal(shouldSkipRefresh('/playlists'), false);
     assert.equal(shouldSkipRefresh(undefined), false);
   });
+
+  test('history-token 401s enter refresh so the retry uses a fresh token', () => {
+    // A 401 here means the access token has no sessionId: the interceptor
+    // refreshes, then retries once. Skipping would strand the retry on the
+    // same session-less token.
+    assert.equal(shouldSkipRefresh('/auth/history-token'), false);
+    assert.equal(
+      shouldSkipRefresh('https://sonic.example.com/auth/history-token'),
+      false,
+    );
+  });
 });
 
 describe('toast suppression', () => {
@@ -110,5 +122,18 @@ describe('toast suppression', () => {
     assert.equal(shouldSuppressErrorToast('/admin/storage'), false);
     assert.equal(shouldSuppressErrorToast('/playlists'), false);
     assert.equal(shouldSuppressErrorToast(undefined), false);
+  });
+
+  test('history-token failures stay silent (old token kept, retried later)', () => {
+    assert.equal(isHistoryTokenRequest('/auth/history-token'), true);
+    assert.equal(
+      isHistoryTokenRequest('https://sonic.example.com/auth/history-token'),
+      true,
+    );
+    assert.equal(isHistoryTokenRequest(undefined), false);
+    assert.equal(isHistoryTokenRequest('/auth/history'), false);
+    assert.equal(shouldSuppressErrorToast('/auth/history-token'), true);
+    // Success needs no suppression: the response carries no message.
+    assert.equal(shouldSuppressSuccessToast('/auth/history-token'), false);
   });
 });

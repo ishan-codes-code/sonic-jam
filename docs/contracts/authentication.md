@@ -32,13 +32,28 @@ client expectations; backend field names beyond these are unverified).
 ## `POST /auth/refresh` — **[Confirmed]**
 
 - Body: `{ refreshToken: string }`. Response: `{ accessToken, refreshToken }` (rotation).
+  The refresh keeps the same session ID, and new access tokens contain a `sessionId` claim.
 - Used by: boot `checkAuth()`, the 401 interceptor (direct `axios.post`, bypassing interceptors,
   for every 401 EXCEPT `/auth/login`), and the pre-flight `ensureFreshToken()` (`fetch`). All three
-  persist the rotated pair and push the new access token into the native progress-sync headers.
+  persist the rotated pair. None of them touches the native progress-sync header — it carries
+  the history token (below), which survives access rotation by design.
 - Failure: no token or a refresh the server answers with an error status clears tokens +
   `resetAuth()` → `unauthenticated`. A network-level failure (no HTTP response: backend restart,
   outage, client timeout — `isNetworkRefreshError()`) PRESERVES the session instead, so a backend
   restart never logs the user out; the failed request rejects retryably.
+
+## `POST /auth/history-token` — **[Confirmed]** (client expectation; missing on older backends)
+
+- Auth: Bearer access token required. No body. Response: `{ historyToken: string }` (valid 30 days).
+- A 401 means the access token has no `sessionId` (an old token): the client refreshes, then
+  retries once — via the normal interceptor flow, so no new refresh code exists for this endpoint.
+  The token is accepted only by `POST /listening/progress-sync`; every other endpoint rejects it
+  with 401. It stops working after logout, when its session is gone, or after 30 days.
+- Client use: fetched after login, at app start when signed in, and on foreground return — but
+  only when missing or within 7 days of expiry (`exp` decoded from the JWT). Failures never log
+  out and never toast: the old token is kept and the fetch retried at the next trigger. An
+  expired history token is never sent. Unknown endpoint (404 on old backends) keeps the old
+  behavior (access token in the progress-sync header).
 
 ## `POST /auth/logout` — **[Partial]**
 
@@ -61,7 +76,8 @@ client expectations; backend field names beyond these are unverified).
 
 ## Session notes
 
-- Token storage keys: `sonic_access_token`, `sonic_refresh_token` (SecureStore). No other session
-  persistence exists; the refresh token alone rehydrates the session at boot.
+- Token storage keys: `sonic_access_token`, `sonic_refresh_token`, `sonic_history_token`
+  (SecureStore). The history token rides along in `clearTokens()` on every session end. No other
+  session persistence exists; the refresh token alone rehydrates the session at boot.
 - Access tokens are JWTs with an `exp` claim — the client decodes it for pre-flight refresh with a
   60s buffer. Undecodable tokens are trusted as-is (graceful degradation).

@@ -188,17 +188,29 @@
 > `setupNavigation.test` 1229→1290 (+2 tests), `SettingsRow` 83→93,
 > `SettingsScreen` 86→143. Working tree: **250 files, 33,697 lines**.
 > Re-baseline on commit.
+> Structural delta (fix/history-token, long-lived history token for progress sync):
+> +`auth/utils/historyToken.ts` (182, fetch-if-needed + header push/restore/clear)
+> +`auth/utils/historyTokenPolicy.ts` (110, pure 7-day refresh/usability/selection/session
+> predicates) +`auth/utils/historyTokenPolicy.test.ts` (234, 21 tests);
+> `apiClient` 373→368 + `tokenManager` 186→180 (refreshed-access header pushes
+> removed); `useProgressSyncAuth` 50→61 (mount + foreground history sync, dead
+> cleanup removed); `tokenStorage` 95→121 (history key + stamped save, rides in
+> clear); `authStore` 154→167 (direct header clear on session ends); `auth.api`
+> 21→37 + `auth.types` 33→37 (`historyToken` endpoint); `requestPolicy` 52→62 +
+> `requestPolicy.test` 114→139 (+2 tests: history-token toast silence + refresh
+> entry); `playerSetup` 116→114 (restore helper). Working tree:
+> **253 files, 34,326 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
 
-## `src/api` — 3 files, 539 lines
+## `src/api` — 3 files, 569 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/api/apiClient.ts` | 373 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`) |
-| `src/api/requestPolicy.ts` | 52 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users |
-| `src/api/requestPolicy.test.ts` | 114 | `node:test` (8): login skip vs other-401 refresh, toast suppression matrix |
+| `src/api/apiClient.ts` | 368 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`; refresh no longer touches the progress-sync header) |
+| `src/api/requestPolicy.ts` | 62 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors |
+| `src/api/requestPolicy.test.ts` | 139 | `node:test` (10): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token) |
 
 ## `src/app` — 28 files, 936 lines
 
@@ -301,29 +313,32 @@
 | `src/features/artwork-colors/hooks/useArtworkColors.ts` | 75 | Cache-seeded hook with stale-URL guard |
 | `src/features/artwork-colors/services/artworkColorService.ts` | 160 | Palette extraction + 150-entry LRU cache + fallback |
 
-## `src/features/auth` — 19 files, 1509 lines
+## `src/features/auth` — 22 files, 2089 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/auth/index.ts` | 31 | Public barrel (screens, hooks, API, validation, pending admin token) |
-| `src/features/auth/api/auth.api.ts` | 21 | `authApi`: signup/login/refresh/logout/`getMe` |
-| `src/features/auth/api/auth.types.ts` | 33 | `AuthTokens`, `User` (incl. optional `role`), login/signup payloads (signup carries optional `setupToken`) |
+| `src/features/auth/api/auth.api.ts` | 37 | `authApi`: signup/login/refresh/logout/`getMe`/`historyToken` |
+| `src/features/auth/api/auth.types.ts` | 37 | `AuthTokens`, `HistoryTokenResponse`, `User` (incl. optional `role`), login/signup payloads (signup carries optional `setupToken`) |
 | `src/features/auth/components/AuthFooter.tsx` | 23 | Auth screen footer link row † |
 | `src/features/auth/components/AuthHeader.tsx` | 38 | Auth screen header art + title † |
 | `src/features/auth/components/SocialAuthButtons.tsx` | 49 | DEAD: Google/Apple buttons with no handlers, unimported |
 | `src/features/auth/hooks/useAuth.ts` | 42 | Stable-reference wrapper over `useAuthStore` (incl. quiet `refreshUser`) |
 | `src/features/auth/hooks/useLogin.ts` | 44 | Login form state + validation + submit |
-| `src/features/auth/hooks/useSignup.ts` | 125 | Signup form state + optional setup-token field (toggle clears, blank-when-shown errors, cross-server submit block) + single server-message toast + redirect |
+| `src/features/auth/hooks/useSignup.ts` | 126 | Signup form state + optional setup-token field (toggle clears, blank-when-shown errors, cross-server submit block) + single server-message toast + redirect |
 | `src/features/auth/screens/LoginScreen.tsx` | 155 | Login form UI + back button to Server Setup review + dynamic keyboard padding/scroll wiring |
 | `src/features/auth/screens/SignupScreen.tsx` | 210 | Signup form UI (title/subtitle + token prefill props for the admin flow) + "Have an admin token?" toggle with `SecretInput` + dynamic keyboard padding/scroll wiring |
-| `src/features/auth/store/authStore.ts` | 154 | Session state: login/signup (returns server message)/logout/`checkAuth`/quiet stale-guarded `refreshUser`/`resetAuth` |
+| `src/features/auth/store/authStore.ts` | 167 | Session state: login/signup (returns server message)/logout/`checkAuth`/quiet stale-guarded `refreshUser`/`resetAuth` (session ends also clear the native progress-sync header directly) |
 | `src/features/auth/utils/refreshError.ts` | 46 | Pure `isNetworkRefreshError()` classifier: network-level refresh failures (no response) preserve the session |
-| `src/features/auth/utils/tokenManager.ts` | 186 | JWT expiry decode + `ensureFreshToken()` pre-flight refresh (generation-guarded, takeover, ownership-guarded finally, captured-URL + stamped save) |
-| `src/features/auth/utils/tokenStorage.ts` | 95 | Serialized SecureStore token get/save/clear + generation-stamped `saveTokensIfCurrent` |
+| `src/features/auth/utils/tokenManager.ts` | 180 | JWT expiry decode + `ensureFreshToken()` pre-flight refresh (generation-guarded, takeover, ownership-guarded finally, captured-URL + stamped save; no longer touches the progress-sync header) |
+| `src/features/auth/utils/tokenStorage.ts` | 121 | Serialized SecureStore token get/save/clear (history key rides in clear) + generation-stamped `saveTokensIfCurrent`/`saveHistoryTokenIfCurrent` |
 | `src/features/auth/utils/validation.ts` | 59 | `validateLogin`/`validateSignup`/`validateSetupToken` field rules + `buildSignupPayload` (token key omitted unless shown) |
 | `src/features/auth/utils/validation.test.ts` | 73 | `node:test` (5): shown-blank token error, payload with/without token, trim/lowercase rules |
 | `src/features/auth/utils/pendingAdminToken.ts` | 48 | Memory-only wizard → signup setup-token handoff, server-bound reads, explicit clear |
 | `src/features/auth/utils/pendingAdminToken.test.ts` | 77 | `node:test` (5): issue-server reads, cross-server unreadability, clearing, replacement |
+| `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
+| `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
+| `src/features/auth/utils/historyTokenPolicy.test.ts` | 234 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
 ## `src/features/collections` — 8 files, 1,364 lines
 
 | File | Lines | Responsibility |
@@ -413,7 +428,7 @@
 | `src/features/playback/api/recommendationApi.ts` | 51 | `getRecommendations()` mapping + silent `[]` on error |
 | `src/features/playback/hooks/index.ts` | 2 | Re-exports `usePlayer`, `useSmartQueue` |
 | `src/features/playback/hooks/usePlayer.ts` | 989 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps |
-| `src/features/playback/hooks/useProgressSyncAuth.ts` | 50 | Native progress-sync header auth (`setProgressSyncToken` + hook) |
+| `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
 | `src/features/playback/screens/PlayerScreen.tsx` | 148 | Full player screen composition (memoized, shallow store select) |
 | `src/features/playback/services/index.ts` | 39 | Service barrel (named exports, incl. playlist pending-track pipelines) |
@@ -422,7 +437,7 @@
 | `src/features/playback/services/playlistPendingService.ts` | 409 | Playlist pending-track runs: per-entry owned pipelines (pending/resolving/inserting/ready/failed), sequential background queue, serialized inserts, injected effects, joinable runs, run invalidation |
 | `src/features/playback/services/playlistPendingService.test.ts` | 577 | `node:test` (12): tap-join, double tap, no-duplicate-insert, failure+retry, replacement mid-resolve/mid-insert, order, joinability, sequential queue, tap-during-queue, failure-no-starve, chain stop |
 | `src/features/playback/services/nativeSync.ts` | 152 | Shared native→store resync (`syncPlayerFromNative` + `syncTrackMetadata` + `resolveStoreStatus`); lazy store imports for headless use |
-| `src/features/playback/services/playerSetup.ts` | 89 | `buildPlayerConfig()` (lazy, uses runtime server) + `setupPlayer()` (cache, notification, progressSync URL) + `recreatePlayer()` for server switch |
+| `src/features/playback/services/playerSetup.ts` | 114 | `buildPlayerConfig()` (lazy, uses runtime server) + `setupPlayer()` (cache, notification, progressSync URL) + `recreatePlayer()` for server switch (restores the history-token header) |
 | `src/features/playback/services/pollingResolver.ts` | 285 | `pollJobStatus()` backoff loop with busy/retryAfter handling + HTTP 429 wait (Retry-After honor, cancellable sleep, timeout-exempt) + generation-guarded `cancelAllJobPolling()` (incl. error/timeout paths) + expected-generation entry check + owner abort (cancellation error shared via `jobCancellation`) |
 | `src/features/playback/services/rateLimit.ts` | 92 | Pure 429 parsing: status check, Retry-After exact/suffixed/case-insensitive header, seconds/HTTP-date values, body fallback |
 | `src/features/playback/services/rateLimit.test.ts` | 184 | `node:test` (9): status detection, header variants, dates, arrays, body fallback, unparseable shapes |
