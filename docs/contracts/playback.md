@@ -54,7 +54,10 @@ All endpoints require Bearer auth unless noted.
 ## Native progress sync — **[Partial]**
 
 - The native player POSTs to `{BASE_URL}/listening/progress-sync` every 30s (configured at setup).
-  `Authorization: Bearer <accessToken>` headers are pushed from JS on login/refresh/mount and cleared on logout.
+  `Authorization: Bearer <historyToken>` headers are pushed from JS on mount/foreground (fetched
+  when missing or < 7 days to expiry), restored after player recreation, and cleared on every
+  session end. With no usable history token (old backend, fetch failure) the header falls back
+  to the access token — the old behavior.
 - Request body and response shapes are owned by the native module and were not verified — do not document
   further without reading `@rntp/player` or backend code.
 

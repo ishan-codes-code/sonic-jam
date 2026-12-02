@@ -21,6 +21,11 @@ export function isAdminUsersRequest(url: string | undefined): boolean {
   return typeof url === 'string' && url.includes('/admin/users');
 }
 
+/** True for the listening-history token request (relative or absolute URL). */
+export function isHistoryTokenRequest(url: string | undefined): boolean {
+  return typeof url === 'string' && url.includes('/auth/history-token');
+}
+
 /**
  * True when a 401 must NOT enter the token refresh flow. Login carries no
  * session yet, so refreshing would replace the server's error (bad password,
@@ -43,10 +48,15 @@ export function shouldSuppressSuccessToast(url: string | undefined): boolean {
 /**
  * True when an error toast must NOT be shown. Login/signup errors render
  * inline in the form, and admin user errors render inline on the users
- * screen — a toast as well would show the same message twice.
+ * screen — a toast as well would show the same message twice. History-token
+ * fetches are silent background maintenance: a failure (old backend, second
+ * 401, network) keeps the old token and retries later, never toast.
  */
 export function shouldSuppressErrorToast(url: string | undefined): boolean {
   return (
-    isLoginRequest(url) || isSignupRequest(url) || isAdminUsersRequest(url)
+    isLoginRequest(url) ||
+    isSignupRequest(url) ||
+    isAdminUsersRequest(url) ||
+    isHistoryTokenRequest(url)
   );
 }

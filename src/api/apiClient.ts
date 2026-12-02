@@ -318,16 +318,11 @@ apiClient.interceptors.response.use(
         return Promise.reject(staleError);
       }
 
-      // Update native progressSync headers with the new token
-      // Lazy imported to prevent circular dependencies (apiClient -> authStore)
-      const { setProgressSyncToken } =
-        await import("@/features/playback/hooks/useProgressSyncAuth");
-      if (isStale()) {
-        const staleError = new Error("Session changed during token refresh");
-        processQueue(staleError, null, refreshGeneration);
-        return Promise.reject(staleError);
-      }
-      setProgressSyncToken(newAccessToken);
+      // The native progress-sync header is NOT updated here: it carries the
+      // long-lived history token (see historyToken.ts), which survives access
+      // rotation by design. (The stale check that guarded the old header push
+      // is gone with it — no await remains between the save above and the
+      // queue flush below, so a switch cannot land between them.)
 
       processQueue(null, newAccessToken, refreshGeneration);
       originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;

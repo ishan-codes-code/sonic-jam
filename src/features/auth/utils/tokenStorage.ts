@@ -3,6 +3,9 @@ import { getSessionGeneration } from '@/features/server/utils/sessionGeneration'
 
 const ACCESS_TOKEN_KEY = 'sonic_access_token';
 const REFRESH_TOKEN_KEY = 'sonic_refresh_token';
+// Long-lived listening-history token (POST /auth/history-token). Its own
+// key, separate from the session pair; cleared with it on every session end.
+const HISTORY_TOKEN_KEY = 'sonic_history_token';
 
 // --------------------------------------------------------------------------
 // Serialized token mutations.
@@ -45,6 +48,7 @@ async function clearTokensOp(): Promise<void> {
   await Promise.all([
     SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
     SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+    SecureStore.deleteItemAsync(HISTORY_TOKEN_KEY),
   ]);
 }
 
@@ -81,6 +85,28 @@ export const tokenStorage = {
 
   async getRefreshToken(): Promise<string | null> {
     return SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  },
+
+  async getHistoryToken(): Promise<string | null> {
+    return SecureStore.getItemAsync(HISTORY_TOKEN_KEY);
+  },
+
+  /**
+   * Save the history token only if `generation` is still current — the same
+   * generation-validated, serialized discipline as saveTokensIfCurrent, in
+   * the same mutation order. Returns false (writing nothing) when stale.
+   */
+  async saveHistoryTokenIfCurrent(
+    historyToken: string,
+    generation: number,
+  ): Promise<boolean> {
+    return serializeMutation(async () => {
+      if (generation !== getSessionGeneration()) {
+        return false;
+      }
+      await SecureStore.setItemAsync(HISTORY_TOKEN_KEY, historyToken);
+      return true;
+    });
   },
 
   async updateAccessToken(accessToken: string): Promise<void> {

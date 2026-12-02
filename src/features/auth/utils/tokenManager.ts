@@ -123,17 +123,11 @@ async function doRefresh(): Promise<string | null> {
       return null;
     }
 
-    // Keep the native player's progressSync headers up to date
-    const { setProgressSyncToken } = await import(
-      '@/features/playback/hooks/useProgressSyncAuth'
-    );
-    if (isStale()) return null;
-    await setProgressSyncToken(data.accessToken);
-
-    // The sole caller feeds this return value straight into setProgressSyncToken,
-    // so a switch inside the await above must downgrade it to null rather than
-    // hand out the old session's access token.
-    if (isStale()) return null;
+    // The native progress-sync header is NOT updated here: it carries the
+    // long-lived history token (see historyToken.ts), which survives access
+    // rotation by design. (The stale check that guarded the old header push
+    // is gone with it — no await remains between the save above and the
+    // return below, so a switch cannot land between them.)
     return data.accessToken;
   } catch {
     return null;

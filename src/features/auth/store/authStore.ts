@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { authApi } from '@/features/auth/api/auth.api';
 import type { LoginPayload, SignupPayload, User } from '@/features/auth/api/auth.types';
 import { tokenStorage } from '../utils/tokenStorage';
+import { clearProgressSyncHeader } from '../utils/historyToken';
 import { getSessionGeneration } from '@/features/server/utils/sessionGeneration';
 
 // --------------------------------------------------------------------------
@@ -21,7 +22,7 @@ interface AuthState {
   checkAuth: () => Promise<void>;
   refreshUser: () => Promise<void>;
   clearError: () => void;
-  /** Called by the Axios interceptor to reset auth state on refresh failure */
+  /** Session end (refresh failure, switch, first-time setup): clears auth state + native header */
   resetAuth: () => void;
 }
 
@@ -76,6 +77,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       // Best-effort: continue clearing local state even if server call fails
     } finally {
       await tokenStorage.clearTokens();
+      // Direct: the progress-sync hook unmounts with the authenticated tree,
+      // so its own cleanup cannot be relied on to clear the native header.
+      clearProgressSyncHeader();
       set({ user: null, status: 'unauthenticated', error: null });
     }
   },
@@ -97,6 +101,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({ user, status: 'authenticated' });
     } catch {
       await tokenStorage.clearTokens();
+      // Direct (see logout): the native header must not keep a dead token.
+      clearProgressSyncHeader();
       set({ user: null, status: 'unauthenticated' });
     }
   },
@@ -129,7 +135,14 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   clearError: () => set({ error: null }),
 
-  resetAuth: () => set({ user: null, status: 'unauthenticated', error: null }),
+  // Called by the Axios interceptor and tokenManager on refresh failure, by
+  // the server switch, and by first-time setup: every one of those is a
+  // session end, so the native progress-sync header is cleared here too
+  // (directly — the unmounted hook's cleanup cannot do it).
+  resetAuth: () => {
+    clearProgressSyncHeader();
+    set({ user: null, status: 'unauthenticated', error: null });
+  },
 }));
 
 // --------------------------------------------------------------------------
