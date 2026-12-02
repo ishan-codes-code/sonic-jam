@@ -3,9 +3,12 @@ import { useCallback, useRef } from "react";
 import { recreatePlayer, setupPlayer } from "../services/playerSetup";
 import { isNativePlayerDead, waitForNativeQueue } from "../services/nativeSync";
 import { resolveStream } from "../api/playbackApi";
+import { sendTasteSignal } from "../api/recommendationApi";
 import { RepeatManager } from "../services/repeatManager";
 import {
+  cancelSmartQueueWork,
   ensureSmartQueueActive,
+  reseedRadioForIntentChange,
   resetSmartQueueRadio,
 } from "../services/smartQueueService";
 import { usePlaybackStore } from "../store/usePlaybackStore";
@@ -235,7 +238,7 @@ export function usePlayer() {
           return;
         }
 
-        const { track } = await resolveAndCreateTrack(payload, source);
+        const { song, track } = await resolveAndCreateTrack(payload, source);
 
         // Re-reads the live index so the retry (after a recreate the queue
         // is empty) degrades to add + play by itself.
@@ -262,6 +265,11 @@ export function usePlayer() {
           text1: "Playing next...",
         });
         store.notifyQueueUpdate();
+        // Manual intent only: other sources (if any) never seed the radio.
+        if (source === "playNext") {
+          const signal = sendTasteSignal(song.id, "play_next");
+          reseedRadioForIntentChange(signal, "play_next");
+        }
       } catch (error: any) {
         if (isJobPollingCancelled(error)) return;
         console.error("[usePlayer] playNext error:", error);
@@ -286,7 +294,7 @@ export function usePlayer() {
           return;
         }
 
-        const { track } = await resolveAndCreateTrack(payload, source);
+        const { song, track } = await resolveAndCreateTrack(payload, source);
 
         // Just append — no index math needed
         const loadAppend = async () => {
@@ -312,6 +320,11 @@ export function usePlayer() {
           text1: "Added to queue",
         });
         store.notifyQueueUpdate();
+        // Manual intent only: other sources (if any) never seed the radio.
+        if (source === "addToQueue") {
+          const signal = sendTasteSignal(song.id, "manual_queue");
+          reseedRadioForIntentChange(signal, "manual_queue");
+        }
       } catch (error: any) {
         if (isJobPollingCancelled(error)) return;
         console.error("[usePlayer] addToQueue error:", error);
@@ -781,6 +794,11 @@ export function usePlayer() {
     // of writing stale state after the reset.
     playOpRef.current++;
     cancelPlaylistResolution();
+    // Session end (logout calls stop via AuthGuard): invalidate in-flight
+    // smart-queue work and clear its store (tracks, consumedIds) together
+    // with the native queue, like server switch and admin reset already do.
+    cancelSmartQueueWork();
+    resetSmartQueueRadio();
     try {
       TrackPlayer.stop();
       TrackPlayer.clear();
