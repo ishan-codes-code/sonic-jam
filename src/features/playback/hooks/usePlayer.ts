@@ -63,20 +63,21 @@ const playlistPendingDeps: PlaylistPendingDeps<Song, PlaybackTrack> = {
   notifyQueueUpdate: () => usePlaybackStore.getState().notifyQueueUpdate(),
 };
 
+// ── Mutex: serialize playNext / addToQueue ops ──────────────────────
+// Module-level: every song card calls usePlayer() itself, so a per-hook
+// ref would give each card its own lock and taps on different cards would
+// not serialize. Each op chains onto the previous one via .current.
+const queueOpLock = { current: Promise.resolve() };
+
+// ── Ticket chain: order manual inserts by tap order ─────────────────
+// Module-level like the lock above: playNext and addToQueue share one
+// chain across all hook instances. Each op takes the current tail before
+// resolving, then awaits it after resolving, so inserts run in tap order
+// even when a later tap resolves first. Resolves stay parallel.
+const manualTicketTail = { current: Promise.resolve() };
+
 export function usePlayer() {
   const isSettingUp = useRef(false);
-
-  // ── Mutex: serialize playNext / addToQueue ops ──────────────────
-  // Prevents race conditions when user taps rapidly. Each op chains
-  // onto the previous one, so queue state is always consistent.
-  const queueOpLock = useRef<Promise<void>>(Promise.resolve());
-
-  // ── Ticket chain: order manual inserts by tap order ───────────────
-  // playNext and addToQueue share one chain: each op takes the current tail
-  // before resolving, then awaits it after resolving, so inserts run in tap
-  // order even when a later tap resolves first. Resolves stay parallel; the
-  // withQueueLock section inside stays as the index-computation guard.
-  const manualTicketTail = useRef<Promise<void>>(Promise.resolve());
 
   // Monotonic play-op id: play()/playPlaylist()/stop() bump it so a newer
   // op (or stop) invalidates in-flight retry loops, which then bail instead
