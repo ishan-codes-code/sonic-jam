@@ -475,6 +475,7 @@ async function enrichTrack(track: SmartQueueTrack) {
   if (enrichingBatch.current.has(track.id)) return;
   enrichingBatch.current.add(track.id);
   const generation = radioGeneration;
+  const epoch = recommendationEpoch;
 
   try {
     if (useSmartQueueStore.getState().cancelledIds.has(track.id)) {
@@ -496,8 +497,11 @@ async function enrichTrack(track: SmartQueueTrack) {
 
     // Stale enrichment must not write into the new session's store, and must
     // not touch enrichingBatch (the switch cleared it; the id may already
-    // belong to the new session's in-flight work).
+    // belong to the new session's in-flight work). A superseded epoch must
+    // not rewrite a replacement same-id entry either (the new epoch
+    // re-enriches it); either write below could regress it out of "ready".
     if (generation !== radioGeneration) return;
+    if (epoch !== recommendationEpoch) return;
 
     if (useSmartQueueStore.getState().cancelledIds.has(track.id)) {
       useSmartQueueStore
@@ -549,6 +553,9 @@ async function enrichTrack(track: SmartQueueTrack) {
     // Stale (fetch failed only because the session moved on): exit silently
     // without updating the new store or chaining more work.
     if (generation !== radioGeneration) return;
+    // Superseded by a re-seed/reset likewise: the replacement entry belongs
+    // to the new epoch, which re-enriches it on its own.
+    if (epoch !== recommendationEpoch) return;
     console.error("[smartQueueService] enrichTrack error:", error);
     if (!useSmartQueueStore.getState().cancelledIds.has(track.id)) {
       useSmartQueueStore.getState().updateTrackStatus(track.id, {

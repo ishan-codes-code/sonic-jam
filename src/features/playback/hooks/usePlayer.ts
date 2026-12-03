@@ -264,12 +264,17 @@ export function usePlayer() {
         }
 
         // Ticket before the resolve (resolves stay parallel): the insert
-        // below awaits the previous ticket so taps land in tap order.
+        // below awaits the previous ticket so taps land in tap order. The
+        // published tail depends on the previous ticket AND this op's own
+        // completion, so a failed op releasing early still waits behind
+        // unresolved earlier tickets instead of letting later taps bypass
+        // them. Neither promise ever rejects, so the chain can't wedge.
         const prevTicket = manualTicketTail.current;
         let releaseTicket: () => void = () => undefined;
-        manualTicketTail.current = new Promise<void>((resolve) => {
+        const ownTicket = new Promise<void>((resolve) => {
           releaseTicket = resolve;
         });
+        manualTicketTail.current = prevTicket.then(() => ownTicket);
 
         // A failed resolve releases its ticket (rethrowing to the handler
         // below) so it never blocks later taps.
@@ -353,12 +358,17 @@ export function usePlayer() {
         }
 
         // Ticket before the resolve (resolves stay parallel): the insert
-        // below awaits the previous ticket so taps land in tap order.
+        // below awaits the previous ticket so taps land in tap order. The
+        // published tail depends on the previous ticket AND this op's own
+        // completion, so a failed op releasing early still waits behind
+        // unresolved earlier tickets instead of letting later taps bypass
+        // them. Neither promise ever rejects, so the chain can't wedge.
         const prevTicket = manualTicketTail.current;
         let releaseTicket: () => void = () => undefined;
-        manualTicketTail.current = new Promise<void>((resolve) => {
+        const ownTicket = new Promise<void>((resolve) => {
           releaseTicket = resolve;
         });
+        manualTicketTail.current = prevTicket.then(() => ownTicket);
 
         // A failed resolve releases its ticket (rethrowing to the handler
         // below) so it never blocks later taps.
