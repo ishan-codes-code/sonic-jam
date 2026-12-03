@@ -185,10 +185,14 @@ function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
 // Remove the stale committed radio tail: every non-manual item after the
 // current song and its contiguous manual block. Never touches the current
 // song, manual picks (trackMap playNext/addToQueue), or items without a
-// mediaId (unverifiable). Highest index first so earlier indices stay valid.
-// Returns false when the session moved on — the caller must bail WITHOUT
-// clearing the flag (a reset already cleared it, or a newer re-seed owns it).
-// Otherwise returns the number of items removed.
+// mediaId (unverifiable). Each removal re-resolves the item's CURRENT index
+// from the live queue by mediaId, so a manual add landing mid-trim can never
+// shift a removal onto the wrong item. Returns false when the session moved
+// on — the caller must bail WITHOUT clearing the flag (a reset already
+// cleared it, or a newer re-seed owns it). Otherwise returns the number of
+// items actually removed. Succeeded removals sync to trackMap even on a
+// mid-loop throw (fresh session only — a stale trim must not touch the new
+// session's map).
 async function trimStaleTail(
   queue: MediaItem[],
   activeIndex: number | null | undefined,
@@ -204,31 +208,45 @@ async function trimStaleTail(
   let start = (activeIndex ?? -1) + 1;
   while (start < queue.length && isManual(queue[start].mediaId)) start++;
 
-  const stale: { index: number; mediaId: string }[] = [];
+  const stale: string[] = [];
   for (let i = start; i < queue.length; i++) {
     const mediaId = queue[i].mediaId;
-    if (mediaId && !isManual(mediaId)) stale.push({ index: i, mediaId });
+    if (mediaId && !isManual(mediaId)) stale.push(mediaId);
   }
 
-  for (let i = stale.length - 1; i >= 0; i--) {
-    if (generation !== radioGeneration) {
-      trimStaleRadioTail = false;
-      return false;
+  const removedIds: string[] = [];
+  try {
+    for (let i = stale.length - 1; i >= 0; i--) {
+      if (generation !== radioGeneration) {
+        trimStaleRadioTail = false;
+        return false;
+      }
+      if (epoch !== recommendationEpoch) return false;
+      const mediaId = stale[i];
+      const liveQueue = await TrackPlayer.getQueue();
+      const liveActiveIndex = await TrackPlayer.getActiveMediaItemIndex();
+      if (generation !== radioGeneration) {
+        trimStaleRadioTail = false;
+        return false;
+      }
+      if (epoch !== recommendationEpoch) return false;
+      const liveIndex = liveQueue.findIndex(
+        (item) => item.mediaId === mediaId,
+      );
+      if (liveIndex === -1) continue;
+      if (liveIndex <= (liveActiveIndex ?? -1)) continue;
+      const liveSource =
+        usePlaybackStore.getState().trackMap[mediaId]?.source;
+      if (liveSource === "playNext" || liveSource === "addToQueue") continue;
+      await TrackPlayer.removeMediaItem(liveIndex);
+      removedIds.push(mediaId);
     }
-    if (epoch !== recommendationEpoch) return false;
-    await TrackPlayer.removeMediaItem(stale[i].index);
+  } finally {
+    if (generation === radioGeneration && removedIds.length > 0) {
+      usePlaybackStore.getState().removeTracksFromMap(removedIds);
+    }
   }
-
-  if (generation !== radioGeneration) {
-    trimStaleRadioTail = false;
-    return false;
-  }
-  if (stale.length > 0) {
-    usePlaybackStore
-      .getState()
-      .removeTracksFromMap(stale.map((s) => s.mediaId));
-  }
-  return stale.length;
+  return removedIds.length;
 }
 
 async function tryFillRNTPQueue() {
@@ -281,17 +299,23 @@ async function tryFillRNTPQueue() {
       !isTrimmingTail.current
     ) {
       isTrimmingTail.current = true;
-      const removed = await trimStaleTail(
-        queue,
-        activeIndex,
-        generation,
-        recommendationEpoch,
-      );
-      isTrimmingTail.current = false;
-      if (removed === false) return;
-      trimStaleRadioTail = false;
-      trimmedCount = removed;
-      remainingNative = Math.max(remainingNative - removed, 0);
+      try {
+        const removed = await trimStaleTail(
+          queue,
+          activeIndex,
+          generation,
+          recommendationEpoch,
+        );
+        if (removed === false) return;
+        trimStaleRadioTail = false;
+        trimmedCount = removed;
+        remainingNative = Math.max(remainingNative - removed, 0);
+      } finally {
+        // An old op must not clear a newer session's claim (a reset already
+        // cleared it then). On a throw the flag above stays set, so a later
+        // fill retries the trim; removals that succeeded stay removed.
+        if (generation === radioGeneration) isTrimmingTail.current = false;
+      }
     }
 
     // Late commit: only top the native queue up to MIN_NATIVE_QUEUE_AHEAD;
@@ -315,6 +339,14 @@ async function tryFillRNTPQueue() {
       // A stale fill must not add old-server tracks to RNTP, change the
       // current song, or pollute the new session's trackMap.
       if (generation !== radioGeneration) return;
+
+      // Dropped mid-fill (e.g. a re-seed cleared the store while this track
+      // was resolving): skip before touching the native queue or trackMap.
+      if (
+        !useSmartQueueStore.getState().tracks.some((t) => t.id === track.id)
+      ) {
+        continue;
+      }
 
       if (!hasStartedPlayback.current && currentQueueLength === 0) {
         hasStartedPlayback.current = true;
@@ -367,7 +399,11 @@ async function processBatch() {
     .getState()
     .tracks.filter((t) => t.status === "ready").length;
   const nativeAhead = getRemainingNativeTracks(queue.length, activeIndex);
-  if (nativeAhead + readyInStore >= RESOLVE_LOOKAHEAD) return;
+  // A flagged stale tail is about to be replaced, so it never blocks
+  // resolving; the first ready track triggers the trim that clears it.
+  const capped =
+    !trimStaleRadioTail && nativeAhead + readyInStore >= RESOLVE_LOOKAHEAD;
+  if (capped) return;
 
   // Re-check and re-pick after the awaits: a concurrent batch may have
   // claimed isResolving meanwhile, and the entry snapshot may be stale.
@@ -656,6 +692,13 @@ async function executeReseed(): Promise<void> {
   isFetchingRecommendations.current = false;
   trimStaleRadioTail = true;
   const dropped = store.tracks.length;
+  // Dropped ids must be enrichable again if the refetch returns them:
+  // enrichTrack skips ids already in its batch set, which otherwise only
+  // resetRuntime clears. (resolvingBatch needs none of this — processBatch's
+  // finally deletes its own id.)
+  for (const track of store.tracks) {
+    enrichingBatch.current.delete(track.id);
+  }
   store.dropUncommittedTracks();
   console.log(
     `[smartQueueService] reseed: dropped ${dropped} uncommitted (${signalType})`,

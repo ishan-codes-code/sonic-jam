@@ -71,6 +71,13 @@ export function usePlayer() {
   // onto the previous one, so queue state is always consistent.
   const queueOpLock = useRef<Promise<void>>(Promise.resolve());
 
+  // ── Ticket chain: order manual inserts by tap order ───────────────
+  // playNext and addToQueue share one chain: each op takes the current tail
+  // before resolving, then awaits it after resolving, so inserts run in tap
+  // order even when a later tap resolves first. Resolves stay parallel; the
+  // withQueueLock section inside stays as the index-computation guard.
+  const manualTicketTail = useRef<Promise<void>>(Promise.resolve());
+
   // Monotonic play-op id: play()/playPlaylist()/stop() bump it so a newer
   // op (or stop) invalidates in-flight retry loops, which then bail instead
   // of writing stale state.
@@ -255,7 +262,23 @@ export function usePlayer() {
           return;
         }
 
-        const { song, track } = await resolveAndCreateTrack(payload, source);
+        // Ticket before the resolve (resolves stay parallel): the insert
+        // below awaits the previous ticket so taps land in tap order.
+        const prevTicket = manualTicketTail.current;
+        let releaseTicket: () => void = () => undefined;
+        manualTicketTail.current = new Promise<void>((resolve) => {
+          releaseTicket = resolve;
+        });
+
+        // A failed resolve releases its ticket (rethrowing to the handler
+        // below) so it never blocks later taps.
+        const { song, track } = await resolveAndCreateTrack(
+          payload,
+          source,
+        ).catch((error) => {
+          releaseTicket();
+          throw error;
+        });
 
         // Re-reads the live index so the retry (after a recreate the queue
         // is empty) degrades to add + play by itself. Serialized with other
@@ -272,13 +295,20 @@ export function usePlayer() {
           });
         };
 
-        await tryRebuild(loadNext);
-        if (!(await ensureNativeQueue(loadNext, isCurrent))) {
-          console.warn(
-            "[usePlayer] playNext: native queue still empty after recreate retries",
-          );
-          store.setError("Couldn't start playback. Tap the song to try again.");
-          return;
+        await prevTicket;
+        try {
+          await tryRebuild(loadNext);
+          if (!(await ensureNativeQueue(loadNext, isCurrent))) {
+            console.warn(
+              "[usePlayer] playNext: native queue still empty after recreate retries",
+            );
+            store.setError(
+              "Couldn't start playback. Tap the song to try again.",
+            );
+            return;
+          }
+        } finally {
+          releaseTicket();
         }
         toastImperative.show({
           type: "info",
@@ -321,7 +351,23 @@ export function usePlayer() {
           return;
         }
 
-        const { song, track } = await resolveAndCreateTrack(payload, source);
+        // Ticket before the resolve (resolves stay parallel): the insert
+        // below awaits the previous ticket so taps land in tap order.
+        const prevTicket = manualTicketTail.current;
+        let releaseTicket: () => void = () => undefined;
+        manualTicketTail.current = new Promise<void>((resolve) => {
+          releaseTicket = resolve;
+        });
+
+        // A failed resolve releases its ticket (rethrowing to the handler
+        // below) so it never blocks later taps.
+        const { song, track } = await resolveAndCreateTrack(
+          payload,
+          source,
+        ).catch((error) => {
+          releaseTicket();
+          throw error;
+        });
 
         // Index is computed live, after the resolve, inside the queue lock,
         // so quick taps queue up in tap order instead of colliding.
@@ -343,13 +389,20 @@ export function usePlayer() {
           });
         };
 
-        await tryRebuild(loadAppend);
-        if (!(await ensureNativeQueue(loadAppend, isCurrent))) {
-          console.warn(
-            "[usePlayer] addToQueue: native queue still empty after recreate retries",
-          );
-          store.setError("Couldn't start playback. Tap the song to try again.");
-          return;
+        await prevTicket;
+        try {
+          await tryRebuild(loadAppend);
+          if (!(await ensureNativeQueue(loadAppend, isCurrent))) {
+            console.warn(
+              "[usePlayer] addToQueue: native queue still empty after recreate retries",
+            );
+            store.setError(
+              "Couldn't start playback. Tap the song to try again.",
+            );
+            return;
+          }
+        } finally {
+          releaseTicket();
         }
         toastImperative.show({
           type: "info",
