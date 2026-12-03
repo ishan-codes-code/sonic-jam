@@ -1,4 +1,5 @@
 import TrackPlayer from "@rntp/player";
+import type { MediaItem } from "@rntp/player";
 import { getRecommendations } from "../api/recommendationApi";
 import type { TasteSignalType } from "../api/recommendationApi";
 import { resolveStream } from "../api/playbackApi";
@@ -30,6 +31,8 @@ let recommendationEpoch = 0;
 let reseedTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingReseedSignals: Promise<unknown>[] = [];
 let pendingReseedSignalType: TasteSignalType = "manual_queue";
+let trimStaleRadioTail = false;
+const isTrimmingTail = { current: false };
 
 function resetRuntime() {
   hasStartedPlayback.current = false;
@@ -41,6 +44,8 @@ function resetRuntime() {
   // A fresh session also supersedes recommendation work: an already-executing
   // re-seed must not drop the new session's tracks (see executeReseed).
   recommendationEpoch += 1;
+  trimStaleRadioTail = false;
+  isTrimmingTail.current = false;
   if (reseedTimer) clearTimeout(reseedTimer);
   reseedTimer = null;
   pendingReseedSignals = [];
@@ -177,6 +182,54 @@ function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
   };
 }
 
+// Remove the stale committed radio tail: every non-manual item after the
+// current song and its contiguous manual block. Never touches the current
+// song, manual picks (trackMap playNext/addToQueue), or items without a
+// mediaId (unverifiable). Highest index first so earlier indices stay valid.
+// Returns false when the session moved on — the caller must bail WITHOUT
+// clearing the flag (a reset already cleared it, or a newer re-seed owns it).
+async function trimStaleTail(
+  queue: MediaItem[],
+  activeIndex: number | null | undefined,
+  generation: number,
+  epoch: number,
+): Promise<boolean> {
+  const { trackMap } = usePlaybackStore.getState();
+  const isManual = (mediaId?: string) => {
+    const source = mediaId ? trackMap[mediaId]?.source : undefined;
+    return source === "playNext" || source === "addToQueue";
+  };
+
+  let start = (activeIndex ?? -1) + 1;
+  while (start < queue.length && isManual(queue[start].mediaId)) start++;
+
+  const stale: { index: number; mediaId: string }[] = [];
+  for (let i = start; i < queue.length; i++) {
+    const mediaId = queue[i].mediaId;
+    if (mediaId && !isManual(mediaId)) stale.push({ index: i, mediaId });
+  }
+
+  for (let i = stale.length - 1; i >= 0; i--) {
+    if (generation !== radioGeneration) {
+      trimStaleRadioTail = false;
+      return false;
+    }
+    if (epoch !== recommendationEpoch) return false;
+    await TrackPlayer.removeMediaItem(stale[i].index);
+  }
+
+  if (generation !== radioGeneration) {
+    trimStaleRadioTail = false;
+    return false;
+  }
+  if (stale.length > 0) {
+    usePlaybackStore
+      .getState()
+      .removeTracksFromMap(stale.map((s) => s.mediaId));
+  }
+  return true;
+}
+
 async function tryFillRNTPQueue() {
   const storeState = useSmartQueueStore.getState();
   if (!storeState.isActive) return;
@@ -191,7 +244,10 @@ async function tryFillRNTPQueue() {
       queue.map((item) => item.mediaId).filter(Boolean),
     );
 
-    if (generation !== radioGeneration) return;
+    if (generation !== radioGeneration) {
+      trimStaleRadioTail = false;
+      return;
+    }
 
     // Ready tracks already sitting in the native queue are consumed, not
     // committable: removing them (instead of skipping) keeps them from
@@ -216,13 +272,31 @@ async function tryFillRNTPQueue() {
     // one when dry so the queue never runs empty.
     const commitBudget =
       remainingNative === 0
-        ? Math.max(MIN_NATIVE_QUEUE_AHEAD, 1)
+        ? MIN_NATIVE_QUEUE_AHEAD
         : Math.max(MIN_NATIVE_QUEUE_AHEAD - remainingNative, 0);
+    const toCommit = readyTracks.slice(0, commitBudget);
+
+    // A re-seed marked the committed radio tail stale: drop it now that
+    // fresh tracks are ready, so the queue never goes empty if the fetch
+    // had failed. The trim keeps the current song and manual picks. One
+    // trim at a time: overlapping fills would remove by shifted indices.
+    if (trimStaleRadioTail && toCommit.length > 0 && !isTrimmingTail.current) {
+      isTrimmingTail.current = true;
+      const trimmed = await trimStaleTail(
+        queue,
+        activeIndex,
+        generation,
+        recommendationEpoch,
+      );
+      isTrimmingTail.current = false;
+      if (!trimmed) return;
+      trimStaleRadioTail = false;
+    }
 
     const playbackStore = usePlaybackStore.getState();
     const addedTrackIds: string[] = [];
 
-    for (const track of readyTracks.slice(0, commitBudget)) {
+    for (const track of toCommit) {
       if (generation !== radioGeneration) return;
       if (!track.song) continue;
 
@@ -561,8 +635,11 @@ async function executeReseed(): Promise<void> {
   if (!store.isActive) return;
   // Supersede any in-flight fetch (its seeds predate the signal) and take
   // its flag, so our own fetch below is never skipped as a duplicate.
+  // The committed radio tail is stale from here: tryFill drops it once
+  // fresh tracks are ready to take its place (never before).
   recommendationEpoch += 1;
   isFetchingRecommendations.current = false;
+  trimStaleRadioTail = true;
   const dropped = store.tracks.length;
   store.dropUncommittedTracks();
   console.log(

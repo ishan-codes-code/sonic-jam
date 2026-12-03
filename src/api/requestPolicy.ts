@@ -26,6 +26,11 @@ export function isHistoryTokenRequest(url: string | undefined): boolean {
   return typeof url === 'string' && url.includes('/auth/history-token');
 }
 
+/** True for fire-and-forget taste signals (relative or absolute URL). */
+export function isTasteSignalRequest(url: string | undefined): boolean {
+  return typeof url === 'string' && url.includes('/listening/taste-signal');
+}
+
 /**
  * True when a 401 must NOT enter the token refresh flow. Login carries no
  * session yet, so refreshing would replace the server's error (bad password,
@@ -39,10 +44,16 @@ export function shouldSkipRefresh(url: string | undefined): boolean {
 /**
  * True when a success toast must NOT be shown. Signup's server message is
  * shown once by the signup hook on the login screen; the admin users screen
- * shows action results inline. Everything else keeps the global toast.
+ * shows action results inline. Taste signals are fire-and-forget: a toast
+ * would misattribute background work to the user's tap. Everything else
+ * keeps the global toast.
  */
 export function shouldSuppressSuccessToast(url: string | undefined): boolean {
-  return isSignupRequest(url) || isAdminUsersRequest(url);
+  return (
+    isSignupRequest(url) ||
+    isAdminUsersRequest(url) ||
+    isTasteSignalRequest(url)
+  );
 }
 
 /**
@@ -50,13 +61,15 @@ export function shouldSuppressSuccessToast(url: string | undefined): boolean {
  * inline in the form, and admin user errors render inline on the users
  * screen — a toast as well would show the same message twice. History-token
  * fetches are silent background maintenance: a failure (old backend, second
- * 401, network) keeps the old token and retries later, never toast.
+ * 401, network) keeps the old token and retries later, never toast. Taste
+ * signals are fire-and-forget for the same reason: never toast.
  */
 export function shouldSuppressErrorToast(url: string | undefined): boolean {
   return (
     isLoginRequest(url) ||
     isSignupRequest(url) ||
     isAdminUsersRequest(url) ||
-    isHistoryTokenRequest(url)
+    isHistoryTokenRequest(url) ||
+    isTasteSignalRequest(url)
   );
 }

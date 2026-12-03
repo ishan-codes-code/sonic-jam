@@ -199,28 +199,45 @@ export function usePlayer() {
     [],
   );
 
-  // ── Helper: Find last manual insert position ─────────────────────
-  // Scans the live queue backwards from the end, stopping at the first
-  // track with source "playNext" or "addToQueue". Returns the index
-  // AFTER that track (i.e., where the next addToQueue should insert).
-  // Falls back to currentIndex + 1 if no manual tracks exist ahead.
-  //
-  // This is safe against index shifts because it reads the live queue
-  // state at call time — there's no stale integer to go wrong.
+  // ── Mutex: serialize manual queue inserts ────────────────────────
+  // Two quick adds must not compute the same insert index: without this,
+  // two addToQueue taps both land at one index and the second jumps ahead
+  // of the first (LIFO). Lock scope is compute + insert only — resolves
+  // stay parallel outside the lock, and retries re-acquire per attempt,
+  // so nothing can deadlock. The chain itself never rejects: a failed op
+  // must not wedge later ops (the caller still sees its own error).
+  const withQueueLock = useCallback(
+    async (op: () => Promise<void>): Promise<void> => {
+      const run = queueOpLock.current.then(op);
+      queueOpLock.current = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      await run;
+    },
+    [],
+  );
+
+  // ── Helper: addToQueue insert index ──────────────────────────────
+  // First index AFTER the contiguous manual block following the current
+  // song, so the new item lands below earlier manual adds but above
+  // radio/playlist items. Falls back to currentIndex + 1 when no manual
+  // block exists. Sources come from trackMap (native items lose custom
+  // props). Reads the live queue, live active index, and live trackMap at
+  // call time — call it after the resolve finishes, inside the queue lock.
   const findAddToQueueInsertIndex = useCallback(async (): Promise<number> => {
     const queue = await TrackPlayer.getQueue();
     const currentIndex = (await TrackPlayer.getActiveMediaItemIndex()) ?? -1;
+    const { trackMap } = usePlaybackStore.getState();
 
-    // Scan backwards from end, stop at first manual track past currentIndex
-    for (let i = queue.length - 1; i > currentIndex; i--) {
-      const t = queue[i] as PlaybackTrack;
-      if (t.source === "playNext" || t.source === "addToQueue") {
-        return i + 1; // insert after this track
-      }
+    let index = currentIndex + 1;
+    for (let i = currentIndex + 1; i < queue.length; i++) {
+      const mediaId = queue[i].mediaId;
+      const source = mediaId ? trackMap[mediaId]?.source : undefined;
+      if (source !== "playNext" && source !== "addToQueue") break;
+      index = i + 1;
     }
-
-    // No manual tracks ahead — insert right after current
-    return currentIndex + 1;
+    return index;
   }, []);
 
   // Play Next — drop immediately after current song
@@ -241,15 +258,18 @@ export function usePlayer() {
         const { song, track } = await resolveAndCreateTrack(payload, source);
 
         // Re-reads the live index so the retry (after a recreate the queue
-        // is empty) degrades to add + play by itself.
+        // is empty) degrades to add + play by itself. Serialized with other
+        // manual inserts so quick taps land in tap order (newest first).
         const loadNext = async () => {
-          const currentIndex = await TrackPlayer.getActiveMediaItemIndex();
-          if (currentIndex === null || currentIndex === undefined) {
-            await TrackPlayer.addMediaItem(track as any);
-            await TrackPlayer.play();
-          } else {
-            await TrackPlayer.insertMediaItem(currentIndex + 1, track as any);
-          }
+          await withQueueLock(async () => {
+            const currentIndex = await TrackPlayer.getActiveMediaItemIndex();
+            if (currentIndex === null || currentIndex === undefined) {
+              await TrackPlayer.addMediaItem(track as any);
+              await TrackPlayer.play();
+            } else {
+              await TrackPlayer.insertMediaItem(currentIndex + 1, track as any);
+            }
+          });
         };
 
         await tryRebuild(loadNext);
@@ -276,10 +296,17 @@ export function usePlayer() {
         store.setError(error?.message ?? "Failed to play next");
       }
     },
-    [ensureSetup, ensureNativeQueue, resolveAndCreateTrack, tryRebuild],
+    [
+      ensureSetup,
+      ensureNativeQueue,
+      resolveAndCreateTrack,
+      tryRebuild,
+      withQueueLock,
+    ],
   );
 
-  // Add to Queue — FIFO append to the end
+  // Add to Queue — insert after the manual block (FIFO among manual adds),
+  // above radio/playlist items, on every queue type
   const addToQueue = useCallback(
     async (payload: PlaySongDto, source: TrackSource = "addToQueue") => {
       const store = getStore();
@@ -296,15 +323,24 @@ export function usePlayer() {
 
         const { song, track } = await resolveAndCreateTrack(payload, source);
 
-        // Just append — no index math needed
+        // Index is computed live, after the resolve, inside the queue lock,
+        // so quick taps queue up in tap order instead of colliding.
         const loadAppend = async () => {
-          await TrackPlayer.addMediaItem(track as any);
+          await withQueueLock(async () => {
+            const index = await findAddToQueueInsertIndex();
+            const queue = await TrackPlayer.getQueue();
+            if (index >= queue.length) {
+              await TrackPlayer.addMediaItem(track as any);
+            } else {
+              await TrackPlayer.insertMediaItem(index, track as any);
+            }
 
-          const queue = await TrackPlayer.getQueue();
-          if (queue.length === 1) {
-            // Was empty, start playing
-            await TrackPlayer.play();
-          }
+            const after = await TrackPlayer.getQueue();
+            if (after.length === 1) {
+              // Was empty, start playing
+              await TrackPlayer.play();
+            }
+          });
         };
 
         await tryRebuild(loadAppend);
@@ -331,7 +367,14 @@ export function usePlayer() {
         store.setError(error?.message ?? "Failed to add to queue");
       }
     },
-    [ensureSetup, ensureNativeQueue, resolveAndCreateTrack, tryRebuild],
+    [
+      ensureSetup,
+      ensureNativeQueue,
+      findAddToQueueInsertIndex,
+      resolveAndCreateTrack,
+      tryRebuild,
+      withQueueLock,
+    ],
   );
 
   // ── Queue: Remove from Queue ──────────────────────────────────
