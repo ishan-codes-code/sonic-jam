@@ -188,12 +188,13 @@ function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
 // mediaId (unverifiable). Highest index first so earlier indices stay valid.
 // Returns false when the session moved on — the caller must bail WITHOUT
 // clearing the flag (a reset already cleared it, or a newer re-seed owns it).
+// Otherwise returns the number of items removed.
 async function trimStaleTail(
   queue: MediaItem[],
   activeIndex: number | null | undefined,
   generation: number,
   epoch: number,
-): Promise<boolean> {
+): Promise<number | false> {
   const { trackMap } = usePlaybackStore.getState();
   const isManual = (mediaId?: string) => {
     const source = mediaId ? trackMap[mediaId]?.source : undefined;
@@ -227,7 +228,7 @@ async function trimStaleTail(
       .getState()
       .removeTracksFromMap(stale.map((s) => s.mediaId));
   }
-  return true;
+  return stale.length;
 }
 
 async function tryFillRNTPQueue() {
@@ -239,7 +240,7 @@ async function tryFillRNTPQueue() {
     const queue = await TrackPlayer.getQueue();
     const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
     const currentQueueLength = queue.length;
-    const remainingNative = getRemainingNativeTracks(queue.length, activeIndex);
+    let remainingNative = getRemainingNativeTracks(queue.length, activeIndex);
     const queuedMediaIds = new Set(
       queue.map((item) => item.mediaId).filter(Boolean),
     );
@@ -267,6 +268,32 @@ async function tryFillRNTPQueue() {
     }
     if (staleIds.length > 0) storeState.removeTracks(staleIds);
 
+    // A re-seed marked the committed radio tail stale: drop it as soon as a
+    // fresh track is ready, so the queue never goes empty if the fetch had
+    // failed. The trim keeps the current song and manual picks. One trim at
+    // a time: overlapping fills would remove by shifted indices. Runs even
+    // when the pre-trim budget is 0 (a full stale tail leaves no room) —
+    // the budget below is recomputed from the trimmed queue.
+    let trimmedCount = 0;
+    if (
+      trimStaleRadioTail &&
+      readyTracks.length > 0 &&
+      !isTrimmingTail.current
+    ) {
+      isTrimmingTail.current = true;
+      const removed = await trimStaleTail(
+        queue,
+        activeIndex,
+        generation,
+        recommendationEpoch,
+      );
+      isTrimmingTail.current = false;
+      if (removed === false) return;
+      trimStaleRadioTail = false;
+      trimmedCount = removed;
+      remainingNative = Math.max(remainingNative - removed, 0);
+    }
+
     // Late commit: only top the native queue up to MIN_NATIVE_QUEUE_AHEAD;
     // the rest stay ready in the store for later transitions. Always commit
     // one when dry so the queue never runs empty.
@@ -275,23 +302,6 @@ async function tryFillRNTPQueue() {
         ? MIN_NATIVE_QUEUE_AHEAD
         : Math.max(MIN_NATIVE_QUEUE_AHEAD - remainingNative, 0);
     const toCommit = readyTracks.slice(0, commitBudget);
-
-    // A re-seed marked the committed radio tail stale: drop it now that
-    // fresh tracks are ready, so the queue never goes empty if the fetch
-    // had failed. The trim keeps the current song and manual picks. One
-    // trim at a time: overlapping fills would remove by shifted indices.
-    if (trimStaleRadioTail && toCommit.length > 0 && !isTrimmingTail.current) {
-      isTrimmingTail.current = true;
-      const trimmed = await trimStaleTail(
-        queue,
-        activeIndex,
-        generation,
-        recommendationEpoch,
-      );
-      isTrimmingTail.current = false;
-      if (!trimmed) return;
-      trimStaleRadioTail = false;
-    }
 
     const playbackStore = usePlaybackStore.getState();
     const addedTrackIds: string[] = [];
@@ -329,6 +339,11 @@ async function tryFillRNTPQueue() {
       console.log(
         `[smartQueueService] committed ${addedTrackIds.length} track(s), ahead=${remainingNative + addedTrackIds.length}`,
       );
+      // A trim just freed resolve-cap room: resume resolving now.
+      // processBatch's finally already chains after a resolve, but that
+      // chained call can observe pre-trim counts and stop at the cap —
+      // this one runs after the trim+commit landed.
+      if (trimmedCount > 0) void processBatch();
     }
   } catch (error) {
     console.error("[smartQueueService] tryFillRNTPQueue error:", error);
