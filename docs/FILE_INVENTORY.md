@@ -212,6 +212,12 @@
 > unchanged. Suites 330 green (318 + 12 new), `tsc --noEmit` clean, lint
 > findings identical to base (26E/102W). Working tree:
 > **255 files, 35,224 lines**. Re-baseline on commit.
+> Structural delta (fix/radio-anchor, kill-before-trim + resume retry):
+> `usePlayer` 1153→1173 (fresh-tap kill-block: cancel/reset/trim in one
+> lock with an inside recheck, single anchored start after; resume path
+> retries via `ensureSmartQueueActive`). Suites 330 green, `tsc --noEmit`
+> clean, lint findings identical to base (26E/102W). Working tree:
+> **255 files, 35,244 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -425,7 +431,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 194 | Persistent mini player (artwork, toggle, progress, playlist shortcut) |
 
-## `src/features/playback` — 50 files, 7,617 lines
+## `src/features/playback` — 50 files, 7,637 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -441,7 +447,7 @@
 | `src/features/playback/api/recommendParams.test.ts` | 62 | `node:test` (3): limit default/passthrough, seed sent-only-when-set |
 | `src/features/playback/api/recommendationApi.ts` | 74 | `getRecommendations(limit?, seedSongId?)` mapping + silent `[]` on error (query via `recommendParams`) |
 | `src/features/playback/hooks/index.ts` | 2 | Re-exports `usePlayer`, `useSmartQueue` |
-| `src/features/playback/hooks/usePlayer.ts` | 1153 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active + trims tail + restarts anchored radio |
+| `src/features/playback/hooks/usePlayer.ts` | 1173 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
 | `src/features/playback/screens/PlayerScreen.tsx` | 148 | Full player screen composition (memoized, shallow store select) |

@@ -7,6 +7,7 @@ import { sendTasteSignal } from "../api/recommendationApi";
 import { RepeatManager } from "../services/repeatManager";
 import {
   cancelSmartQueueWork,
+  ensureSmartQueueActive,
   reseedRadioForIntentChange,
   resetSmartQueueRadio,
   startSmartQueueRadio,
@@ -608,14 +609,23 @@ export function usePlayer() {
           return undefined;
         }
 
-        // A fresh song tap starts a fresh radio: drop the old session's
-        // upcoming tail (manual picks stay put), then cancel + reset + start
-        // anchored on the tapped song. Only while current — a failed or
-        // superseded tap leaves the old radio untouched. The playlist path
-        // cleared the queue up front, so there is no tail to trim; tapping
-        // the active song resumes without touching the queue or the radio.
+        // A fresh song tap starts a fresh radio: kill the old session BEFORE
+        // trimming, so its in-flight work (including an in-flight re-seed
+        // trim, whose claim the reset releases) cannot write into the trim
+        // or the new session. Then drop the old upcoming tail (manual picks
+        // stay put) and start anchored on the tapped song. Only while
+        // current — a failed or superseded tap leaves the old radio
+        // untouched, and two quick taps leave only the second song's radio.
+        // The playlist path cleared the queue up front, so there is no tail
+        // to trim; tapping the active song resumes without touching the
+        // queue or the radio session.
         if (!forceQueueReplacement && !tappedActiveSong && isCurrent()) {
           await withQueueLock(async () => {
+            // Re-check inside: a newer tap may have superseded us while we
+            // waited for the lock.
+            if (!isCurrent()) return;
+            cancelSmartQueueWork();
+            resetSmartQueueRadio();
             try {
               await trimTailForSongTap(song.id);
             } catch (error) {
@@ -632,12 +642,22 @@ export function usePlayer() {
         }
         store.notifyQueueUpdate();
         if (isCurrent() && !tappedActiveSong) {
-          // Both: reset alone does not bump radioGeneration, so in-flight
-          // work from the old session could otherwise write into the new
-          // one. Two quick taps leave only the second song's radio.
-          cancelSmartQueueWork();
-          resetSmartQueueRadio();
+          if (forceQueueReplacement) {
+            // No kill-block ran above on this path (the queue was cleared
+            // up front instead): cancel + reset here, exactly once per
+            // path. Both calls: reset alone does not bump
+            // radioGeneration, so in-flight work from the old session
+            // could otherwise write into the new one.
+            cancelSmartQueueWork();
+            resetSmartQueueRadio();
+          }
           void startSmartQueueRadio(undefined, song.id);
+        }
+        if (isCurrent() && tappedActiveSong) {
+          // Resume path: the session stays untouched — no cancel, no reset.
+          // Just retry radio when it went inactive or starved; with a
+          // healthy radio this only tops up the window.
+          void ensureSmartQueueActive();
         }
 
         return track;
