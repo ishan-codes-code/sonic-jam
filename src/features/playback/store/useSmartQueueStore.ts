@@ -7,6 +7,7 @@ interface SmartQueueState {
   isActive: boolean;
   viewMode: "smart" | "rntp";
   cancelledIds: Set<string>;
+  consumedIds: Set<string>;
   initSmartQueue: (recommendations: RecommendationTrack[]) => void;
   appendRecommendations: (
     recommendations: RecommendationTrack[],
@@ -14,6 +15,7 @@ interface SmartQueueState {
   updateTrackStatus: (id: string, patch: Partial<SmartQueueTrack>) => void;
   cancelTrack: (id: string) => void;
   removeTracks: (ids: string[]) => void;
+  dropUncommittedTracks: () => void;
   setViewMode: (mode: "smart" | "rntp") => void;
   reset: () => void;
 }
@@ -23,6 +25,7 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
   isActive: false,
   viewMode: "rntp",
   cancelledIds: new Set(),
+  consumedIds: new Set(),
 
   initSmartQueue: (recommendations) => {
     const tracks: SmartQueueTrack[] = recommendations.map((rec) => {
@@ -41,6 +44,7 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
       tracks,
       isActive: true,
       cancelledIds: new Set(),
+      consumedIds: new Set(),
     });
   },
 
@@ -51,6 +55,7 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
       const existingIds = new Set([
         ...state.tracks.map((track) => track.id),
         ...state.cancelledIds,
+        ...state.consumedIds,
       ]);
 
       appendedTracks = recommendations.flatMap((rec) => {
@@ -103,9 +108,21 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
   },
 
   removeTracks: (ids) => {
-    set((state) => ({
-      tracks: state.tracks.filter((track) => !ids.includes(track.id)),
-    }));
+    set((state) => {
+      const consumedIds = new Set(state.consumedIds);
+      ids.forEach((id) => consumedIds.add(id));
+
+      return {
+        tracks: state.tracks.filter((track) => !ids.includes(track.id)),
+        consumedIds,
+      };
+    });
+  },
+
+  // Intent re-seed: drop everything still in the store WITHOUT consuming it,
+  // so the next fetch may legitimately return the same recommendations.
+  dropUncommittedTracks: () => {
+    set({ tracks: [] });
   },
 
   setViewMode: (mode) => {
@@ -117,6 +134,7 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
       tracks: [],
       isActive: false,
       cancelledIds: new Set(),
+      consumedIds: new Set(),
     });
   },
 }));

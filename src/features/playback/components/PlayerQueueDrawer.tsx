@@ -18,6 +18,8 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const currentSong = usePlaybackStore((s) => s.currentSong);
   const currentTrack = usePlaybackStore((s) => s.currentTrack);
   const queueRevision = usePlaybackStore((s) => s.queueRevision);
+  const trackMap = usePlaybackStore((s) => s.trackMap);
+  const queueType = usePlaybackStore((s) => s.queueType);
 
   const {
     viewMode,
@@ -102,6 +104,30 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const upcomingQueue = useMemo(() => nextQueue.slice(1), [nextQueue]);
   const hasQueueNext = upcomingQueue.length > 0;
 
+  // Leading manual block (playNext/addToQueue picks) within the upcoming
+  // queue. Native items lose custom props, so sources come from trackMap by
+  // mediaId — no native calls, one memo over the already-fetched queue.
+  const manualCount = useMemo(() => {
+    let count = 0;
+    for (const item of upcomingQueue) {
+      const source = item.mediaId ? trackMap[item.mediaId]?.source : undefined;
+      if (source !== "playNext" && source !== "addToQueue") break;
+      count++;
+    }
+    return count;
+  }, [upcomingQueue, trackMap]);
+
+  // Section labels only when a manual block exists to set apart (and never
+  // shuffled: native order, not the manual lane, decides what plays next).
+  // The tail is "radio" only in radio mode — playlist/manual tails keep the
+  // existing UP NEXT heading without a second label.
+  const showManualHeader = manualCount > 0 && !isShuffleEnabled;
+  const showTailHeader =
+    manualCount > 0 &&
+    manualCount < upcomingQueue.length &&
+    queueType === "radio" &&
+    !isShuffleEnabled;
+
   const ListHeaderComponent = useMemo(
     () => (
       <RNTPQueueHeader
@@ -117,13 +143,31 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
 
   const renderRNTPItem = useCallback(
     ({ item, index }: { item: PlaybackTrack; index: number }) => (
-      <RNTPQueueItem
-        item={item}
-        onPress={() => handlePressTrack(index + 1)}
-        onRemove={() => handleRemoveTrack(index)}
-      />
+      <View>
+        {index === 0 && showManualHeader && (
+          <Text className="pb-1 text-xs font-extrabold tracking-widest text-white/40">
+            NEXT IN QUEUE
+          </Text>
+        )}
+        {index === manualCount && showTailHeader && (
+          <Text className="pb-1 text-xs font-extrabold tracking-widest text-white/40">
+            NEXT FROM RADIO
+          </Text>
+        )}
+        <RNTPQueueItem
+          item={item}
+          onPress={() => handlePressTrack(index + 1)}
+          onRemove={() => handleRemoveTrack(index)}
+        />
+      </View>
     ),
-    [handlePressTrack, handleRemoveTrack],
+    [
+      handlePressTrack,
+      handleRemoveTrack,
+      manualCount,
+      showManualHeader,
+      showTailHeader,
+    ],
   );
 
   const renderSmartQueueItem = useCallback(
@@ -139,7 +183,7 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   );
   const rntpQueueKeyExtractor = useCallback(
     (item: PlaybackTrack, index: number) =>
-      `${item.song?.id || item.title || index}-${index}`,
+      `${item.mediaId || item.song?.id || item.title || index}-${index}`,
     [],
   );
 

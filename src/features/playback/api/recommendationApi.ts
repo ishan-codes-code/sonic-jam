@@ -9,6 +9,8 @@ export interface RecommendationTrack {
   score: number;
 }
 
+export type TasteSignalType = "manual_queue" | "play_next";
+
 /**
  * Fetches personalized song recommendations based on recent listening habits.
  */
@@ -47,5 +49,24 @@ export const getRecommendations = async (params?: {
       );
     }
     return [];
+  }
+};
+
+/**
+ * Fire-and-forget taste signal: tells the backend the user manually queued
+ * a song, so it becomes a top-weighted seed for subsequent /recommend calls.
+ * Never throws — safe to call without awaiting in the UX path.
+ */
+export const sendTasteSignal = async (
+  songId: string,
+  signalType: TasteSignalType,
+): Promise<void> => {
+  try {
+    await apiClient.post("/listening/taste-signal", { songId, signalType });
+  } catch (error: any) {
+    console.warn(
+      "[recommendationApi] Failed to send taste signal:",
+      error?.response?.status || error?.message,
+    );
   }
 };

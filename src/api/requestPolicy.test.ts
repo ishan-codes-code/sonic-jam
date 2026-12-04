@@ -1,6 +1,6 @@
 // --------------------------------------------------------------------------
 // Tests for the apiClient request policy (login 401 refresh skip + toast
-// suppression for the inline-error screens).
+// suppression for the inline-error screens and silent background endpoints).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc src/api/requestPolicy.test.ts \
@@ -24,6 +24,7 @@ import {
   isHistoryTokenRequest,
   isLoginRequest,
   isSignupRequest,
+  isTasteSignalRequest,
   shouldSkipRefresh,
   shouldSuppressErrorToast,
   shouldSuppressSuccessToast,
@@ -135,5 +136,20 @@ describe('toast suppression', () => {
     assert.equal(shouldSuppressErrorToast('/auth/history-token'), true);
     // Success needs no suppression: the response carries no message.
     assert.equal(shouldSuppressSuccessToast('/auth/history-token'), false);
+  });
+
+  test('taste signals stay silent either way (fire-and-forget)', () => {
+    assert.equal(isTasteSignalRequest('/listening/taste-signal'), true);
+    assert.equal(
+      isTasteSignalRequest(
+        'https://sonic.example.com/listening/taste-signal',
+      ),
+      true,
+    );
+    assert.equal(isTasteSignalRequest(undefined), false);
+    assert.equal(isTasteSignalRequest('/listening/event'), false);
+    assert.equal(isTasteSignalRequest('/listening/history'), false);
+    assert.equal(shouldSuppressErrorToast('/listening/taste-signal'), true);
+    assert.equal(shouldSuppressSuccessToast('/listening/taste-signal'), true);
   });
 });

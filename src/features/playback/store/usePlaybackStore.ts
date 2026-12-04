@@ -60,6 +60,7 @@ type PlaybackActions = {
 
   // Map to keep track of full PlaybackTrack objects (since RNTP strips custom properties)
   addTrackToMap: (track: PlaybackTrack) => void;
+  removeTracksFromMap: (mediaIds: string[]) => void;
 };
 
 const initialState: PlaybackState = {
@@ -181,6 +182,20 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
             [track.mediaId]: track,
           },
         };
+      }),
+
+    removeTracksFromMap: (mediaIds) =>
+      set((state) => {
+        if (mediaIds.length === 0) return state;
+        const trackMap = { ...state.trackMap };
+        let changed = false;
+        for (const mediaId of mediaIds) {
+          if (mediaId in trackMap) {
+            delete trackMap[mediaId];
+            changed = true;
+          }
+        }
+        return changed ? { trackMap } : state;
       }),
 
     setRepeatMode: (repeatMode) => set({ repeatMode }),

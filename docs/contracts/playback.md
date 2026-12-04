@@ -66,3 +66,11 @@ All endpoints require Bearer auth unless noted.
 - Response: array of `{ trackName, artistName, image, duration, lastfmId, score }`, mapped by the
   client to `{ title, artist, image, duration, lastfmId, score }`.
 - Default `limit` is 20. 429 or any error → client returns `[]` (radio silently starves).
+
+## `POST /listening/taste-signal` — **[Partial]** (request confirmed, response unverified)
+
+- Body: `{ songId: string (Song.id UUID), signalType: "manual_queue" | "play_next" }`.
+- Sent fire-and-forget when the user manually queues a song via `addToQueue` (`manual_queue`)
+  or `playNext` (`play_next`); the client ignores the response and never throws.
+- Backend (unverified client-side): signals from the last 2 hours become the top-weighted
+  seeds of `/recommend`.
