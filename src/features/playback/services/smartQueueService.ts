@@ -7,6 +7,7 @@ import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
 import type { PlaySongMetadata, SmartQueueTrack } from "../types";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
+import { collectStaleTailMediaIds } from "../utils/streamHelpers";
 import {
   extractYear,
   formatDuration,
@@ -33,6 +34,10 @@ let pendingReseedSignals: Promise<unknown>[] = [];
 let pendingReseedSignalType: TasteSignalType = "manual_queue";
 let trimStaleRadioTail = false;
 const isTrimmingTail = { current: false };
+// Anchor seed for this radio session: the tapped song's id, sent as
+// `seedSongId` on every /recommend fetch (first load, append, reseed,
+// retry). Cleared with the rest of the session state below.
+let radioAnchorSongId: string | null = null;
 
 function resetRuntime() {
   hasStartedPlayback.current = false;
@@ -41,6 +46,7 @@ function resetRuntime() {
   isResolving.current = false;
   isFetchingRecommendations.current = false;
   isHandlingTransition.current = false;
+  radioAnchorSongId = null;
   // A fresh session also supersedes recommendation work: an already-executing
   // re-seed must not drop the new session's tracks (see executeReseed).
   recommendationEpoch += 1;
@@ -186,18 +192,23 @@ function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
 // current song and its contiguous manual block. Never touches the current
 // song, manual picks (trackMap playNext/addToQueue), or items without a
 // mediaId (unverifiable). Each removal re-resolves the item's CURRENT index
-// from the live queue by mediaId, so a manual add landing mid-trim can never
-// shift a removal onto the wrong item. Returns false when the session moved
+// from the live queue by mediaId, strictly after the live active item, so a
+// manual add landing mid-trim can never shift a removal onto the wrong item —
+// and an upcoming duplicate of the active song is removed without touching
+// the active item itself. Returns false when the session moved
 // on — the caller must bail WITHOUT clearing the flag (a reset already
 // cleared it, or a newer re-seed owns it). Otherwise returns the number of
 // items actually removed. Succeeded removals sync to trackMap even on a
 // mid-loop throw (fresh session only — a stale trim must not touch the new
-// session's map).
+// session's map), except the active item's entry: a removed id matching the
+// snapshot-active, the latest live-active, or the caller's protected id is
+// an upcoming duplicate whose map entry belongs to the item still playing.
 async function trimStaleTail(
   queue: MediaItem[],
   activeIndex: number | null | undefined,
   generation: number,
   epoch: number,
+  protectMediaId?: string,
 ): Promise<number | false> {
   const { trackMap } = usePlaybackStore.getState();
   const isManual = (mediaId?: string) => {
@@ -205,14 +216,13 @@ async function trimStaleTail(
     return source === "playNext" || source === "addToQueue";
   };
 
-  let start = (activeIndex ?? -1) + 1;
-  while (start < queue.length && isManual(queue[start].mediaId)) start++;
+  const stale = collectStaleTailMediaIds(queue, activeIndex, isManual);
 
-  const stale: string[] = [];
-  for (let i = start; i < queue.length; i++) {
-    const mediaId = queue[i].mediaId;
-    if (mediaId && !isManual(mediaId)) stale.push(mediaId);
-  }
+  const snapshotActiveMediaId =
+    activeIndex === null || activeIndex === undefined
+      ? undefined
+      : queue[activeIndex]?.mediaId;
+  let lastLiveActiveMediaId: string | undefined;
 
   const removedIds: string[] = [];
   try {
@@ -230,11 +240,13 @@ async function trimStaleTail(
         return false;
       }
       if (epoch !== recommendationEpoch) return false;
+      if (liveActiveIndex !== null && liveActiveIndex !== undefined) {
+        lastLiveActiveMediaId = liveQueue[liveActiveIndex]?.mediaId;
+      }
       const liveIndex = liveQueue.findIndex(
-        (item) => item.mediaId === mediaId,
+        (item, idx) => idx > (liveActiveIndex ?? -1) && item.mediaId === mediaId,
       );
       if (liveIndex === -1) continue;
-      if (liveIndex <= (liveActiveIndex ?? -1)) continue;
       const liveSource =
         usePlaybackStore.getState().trackMap[mediaId]?.source;
       if (liveSource === "playNext" || liveSource === "addToQueue") continue;
@@ -243,10 +255,53 @@ async function trimStaleTail(
     }
   } finally {
     if (generation === radioGeneration && removedIds.length > 0) {
-      usePlaybackStore.getState().removeTracksFromMap(removedIds);
+      usePlaybackStore.getState().removeTracksFromMap(
+        removedIds.filter(
+          (id) =>
+            id !== snapshotActiveMediaId &&
+            id !== lastLiveActiveMediaId &&
+            id !== protectMediaId,
+        ),
+      );
     }
   }
   return removedIds.length;
+}
+
+/**
+ * Song-tap trim: drop the old session's upcoming tail (every non-manual item
+ * after the active song, including upcoming duplicates of the tapped song)
+ * while keeping manual picks in place. The active item and its trackMap
+ * entry survive. Takes the same trim claim as the re-seed path so the two
+ * can never overlap — when a re-seed trim is already in flight it covers the
+ * same tail (duplicates included), so this returns 0 instead of waiting.
+ * Returns false when the session moved on mid-trim.
+ */
+export async function trimTailForSongTap(
+  protectMediaId: string,
+): Promise<number | false> {
+  const generation = radioGeneration;
+  const epoch = recommendationEpoch;
+  if (isTrimmingTail.current) return 0;
+  isTrimmingTail.current = true;
+  try {
+    const queue = await TrackPlayer.getQueue();
+    const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
+    if (generation !== radioGeneration || epoch !== recommendationEpoch) {
+      return false;
+    }
+    return await trimStaleTail(
+      queue,
+      activeIndex,
+      generation,
+      epoch,
+      protectMediaId,
+    );
+  } finally {
+    if (generation === radioGeneration) {
+      isTrimmingTail.current = false;
+    }
+  }
 }
 
 async function tryFillRNTPQueue() {
@@ -579,7 +634,10 @@ async function appendRecommendations(limit = DEFAULT_RECOMMENDATION_LIMIT) {
   const epoch = recommendationEpoch;
 
   try {
-    const recs = await getRecommendations({ limit });
+    const recs = await getRecommendations({
+      limit,
+      seedSongId: radioAnchorSongId ?? undefined,
+    });
     if (generation !== radioGeneration) return;
     if (epoch !== recommendationEpoch) return;
     if (recs.length === 0) return;
@@ -715,12 +773,18 @@ async function executeReseed(): Promise<void> {
 
 export async function startSmartQueueRadio(
   limit = DEFAULT_RECOMMENDATION_LIMIT,
+  seedSongId?: string,
 ) {
   resetRuntime();
+  // Set AFTER the reset above, which clears it.
+  radioAnchorSongId = seedSongId ?? null;
   usePlaybackStore.getState().setQueueType("radio");
   const generation = radioGeneration;
 
-  const recs = await getRecommendations({ limit });
+  const recs = await getRecommendations({
+    limit,
+    seedSongId: radioAnchorSongId ?? undefined,
+  });
   if (generation !== radioGeneration) {
     // A server switch reset the session mid-fetch: drop the stale result.
     // The switch already performed the reset; touching global state here
@@ -743,7 +807,13 @@ export async function ensureSmartQueueActive() {
     return;
   }
 
-  await startSmartQueueRadio();
+  // Retry keeps the session's anchor (a previous start may have set one and
+  // then starved on an empty fetch); startSmartQueueRadio resets first, so
+  // the anchor must ride along as its seed.
+  await startSmartQueueRadio(
+    DEFAULT_RECOMMENDATION_LIMIT,
+    radioAnchorSongId ?? undefined,
+  );
 }
 
 export function resetSmartQueueRadio() {

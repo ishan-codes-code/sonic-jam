@@ -1,11 +1,12 @@
 // --------------------------------------------------------------------------
-// Pure stream-URL + playlist-pending helpers (zero imports).
+// Pure stream-URL, playlist-pending + queue-planning helpers (zero imports).
 //
 // Single source of truth for "is this track playable right now": a track is
 // playable only with a non-blank stream URL. A Local backend returns playlist
 // tracks whose file is missing as `streamUrl: ''` plus the `jobId` to poll —
 // those must resolve through the job endpoint before they may enter the
-// native queue. This module stays dependency-free so the node:test suite next
+// native queue. Also plans song-tap inserts and stale-tail trims from queue
+// snapshots. This module stays dependency-free so the node:test suite next
 // to it executes the EXACT predicates the player runs.
 // --------------------------------------------------------------------------
 
@@ -103,6 +104,71 @@ export function countEnqueuedBefore(
     if (enqueued[i]) count++;
   }
   return count;
+}
+
+/** Minimal shape the queue planners need — RNTP `MediaItem` satisfies it. */
+export interface QueuePlanItem {
+  mediaId?: string | null;
+}
+
+export type FreshTapTarget =
+  /** Empty queue: the tapped track becomes the whole queue. */
+  | { action: "set" }
+  /** Tapped song is already the active item: resume, touch nothing. */
+  | { action: "resume" }
+  /** Insert after the active item (`index` is always `< length` here). */
+  | { action: "insert"; index: number }
+  /** Active item is last (or unknown): append, then skip to it. */
+  | { action: "append" };
+
+/**
+ * Where a tapped song lands in the live native queue: after the active item
+ * so the previous song stays behind it ("Previous" returns to it), never at
+ * the active index (which would replay the previous song next). Tapping the
+ * active song resumes without touching the queue.
+ */
+export function freshTapTarget(
+  items: readonly QueuePlanItem[],
+  activeIndex: number | null | undefined,
+  songId: string,
+): FreshTapTarget {
+  if (items.length === 0) return { action: "set" };
+  const activeMediaId =
+    activeIndex === null || activeIndex === undefined
+      ? undefined
+      : items[activeIndex]?.mediaId;
+  if (activeMediaId === songId) return { action: "resume" };
+  const insertIndex =
+    activeIndex === null || activeIndex === undefined
+      ? items.length
+      : activeIndex + 1;
+  if (insertIndex >= items.length) return { action: "append" };
+  return { action: "insert", index: insertIndex };
+}
+
+/**
+ * MediaIds of the stale radio tail: every non-manual item after the active
+ * song and its contiguous manual block. Manual picks (`isManual`) anywhere
+ * later in the queue are excluded, as are the active item, everything before
+ * it, and items without a mediaId. Upcoming duplicates of the active song
+ * ARE included — the caller removes them from the native queue while keeping
+ * the active item and its track-map entry.
+ */
+export function collectStaleTailMediaIds(
+  items: readonly QueuePlanItem[],
+  activeIndex: number | null | undefined,
+  isManual: (mediaId: string | undefined) => boolean,
+): string[] {
+  let start = (activeIndex ?? -1) + 1;
+  while (start < items.length && isManual(items[start].mediaId ?? undefined)) {
+    start++;
+  }
+  const stale: string[] = [];
+  for (let i = start; i < items.length; i++) {
+    const mediaId = items[i].mediaId;
+    if (mediaId && !isManual(mediaId)) stale.push(mediaId);
+  }
+  return stale;
 }
 
 /**

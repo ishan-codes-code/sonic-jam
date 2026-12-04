@@ -1,6 +1,7 @@
 // --------------------------------------------------------------------------
 // Tests for the pure stream-URL + playlist-pending predicates the player
-// runs (playability, pending detection, RNTP header shape, queue positions).
+// runs (playability, pending detection, RNTP header shape, queue positions,
+// song-tap targets, stale-tail collection).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc src/features/playback/utils/streamHelpers.test.ts \
@@ -16,7 +17,9 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildPlaybackHeaders,
+  collectStaleTailMediaIds,
   countEnqueuedBefore,
+  freshTapTarget,
   hasUsableStreamUrl,
   isPendingPlaylistTrack,
   nearestReadyIndex,
@@ -192,5 +195,117 @@ describe('nearestReadyIndex', () => {
   test('reports -1 when nothing is playable', () => {
     assert.equal(nearestReadyIndex([false, false], 0), -1);
     assert.equal(nearestReadyIndex([], 0), -1);
+  });
+});
+
+describe('freshTapTarget', () => {
+  const item = (mediaId?: string | null) => ({ mediaId });
+
+  test('inserts after the active item so Previous returns to it', () => {
+    assert.deepEqual(
+      freshTapTarget([item('a'), item('b'), item('c')], 0, 'tapped'),
+      { action: 'insert', index: 1 },
+    );
+    assert.deepEqual(
+      freshTapTarget([item('a'), item('b'), item('c')], 1, 'tapped'),
+      { action: 'insert', index: 2 },
+    );
+  });
+
+  test('appends when the active item is last or unknown', () => {
+    assert.deepEqual(
+      freshTapTarget([item('a'), item('b')], 1, 'tapped'),
+      { action: 'append' },
+    );
+    assert.deepEqual(
+      freshTapTarget([item('a'), item('b')], null, 'tapped'),
+      { action: 'append' },
+    );
+    assert.deepEqual(
+      freshTapTarget([item('a'), item('b')], undefined, 'tapped'),
+      { action: 'append' },
+    );
+  });
+
+  test('sets the whole queue when empty', () => {
+    assert.deepEqual(freshTapTarget([], 0, 'tapped'), { action: 'set' });
+    assert.deepEqual(freshTapTarget([], null, 'tapped'), { action: 'set' });
+  });
+
+  test('resumes without touching the queue when tapping the active song', () => {
+    assert.deepEqual(
+      freshTapTarget([item('a'), item('tapped'), item('c')], 1, 'tapped'),
+      { action: 'resume' },
+    );
+    // The same song elsewhere in the queue still inserts after active.
+    assert.deepEqual(
+      freshTapTarget([item('tapped'), item('b'), item('c')], 1, 'tapped'),
+      { action: 'insert', index: 2 },
+    );
+  });
+});
+
+describe('collectStaleTailMediaIds', () => {
+  const item = (mediaId?: string | null) => ({ mediaId });
+  const manual = (ids: string[]) => (mediaId: string | undefined) =>
+    mediaId !== undefined && ids.includes(mediaId);
+
+  test('collects every non-manual item after the active song', () => {
+    assert.deepEqual(
+      collectStaleTailMediaIds(
+        [item('a'), item('b'), item('c'), item('d')],
+        0,
+        manual([]),
+      ),
+      ['b', 'c', 'd'],
+    );
+  });
+
+  test('skips the contiguous manual block and keeps later manual picks', () => {
+    assert.deepEqual(
+      collectStaleTailMediaIds(
+        [item('a'), item('m1'), item('m2'), item('r1'), item('m3'), item('r2')],
+        0,
+        manual(['m1', 'm2', 'm3']),
+      ),
+      ['r1', 'r2'],
+    );
+  });
+
+  test('never collects the active item, earlier items, or missing mediaIds', () => {
+    assert.deepEqual(
+      collectStaleTailMediaIds(
+        [item('a'), item(), item('c'), item(null)],
+        1,
+        manual([]),
+      ),
+      ['c'],
+    );
+    assert.deepEqual(collectStaleTailMediaIds([item('a')], 0, manual([])), []);
+    assert.deepEqual(collectStaleTailMediaIds([], 0, manual([])), []);
+  });
+
+  test('collects from the head when nothing is active', () => {
+    assert.deepEqual(
+      collectStaleTailMediaIds([item('a'), item('b')], null, manual([])),
+      ['a', 'b'],
+    );
+    assert.deepEqual(
+      collectStaleTailMediaIds([item('m'), item('b')], null, manual(['m'])),
+      ['b'],
+    );
+  });
+
+  test('includes upcoming duplicates of the active song', () => {
+    // The caller removes these from the native queue while keeping the
+    // active item and its track-map entry.
+    assert.deepEqual(
+      collectStaleTailMediaIds(
+        [item('a'), item('tapped'), item('r'), item('tapped')],
+        1,
+        manual([]),
+      ),
+      ['r', 'tapped'],
+    );
   });
 });

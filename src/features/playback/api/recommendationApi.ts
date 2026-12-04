@@ -1,4 +1,6 @@
 import { apiClient } from "@/api/apiClient";
+import { buildRecommendParams } from "./recommendParams";
+import type { RecommendQuery } from "./recommendParams";
 
 export interface RecommendationTrack {
   title: string;
@@ -13,16 +15,16 @@ export type TasteSignalType = "manual_queue" | "play_next";
 
 /**
  * Fetches personalized song recommendations based on recent listening habits.
+ * The optional anchor seed becomes the backend's top seed and is excluded
+ * from the results; it is sent only when set.
  */
-export const getRecommendations = async (params?: {
-  limit?: number;
-}): Promise<RecommendationTrack[]> => {
+export const getRecommendations = async (
+  params?: RecommendQuery,
+): Promise<RecommendationTrack[]> => {
   try {
     // The apiClient interceptor will automatically attach the Bearer token.
     const { data } = await apiClient.get("/recommend", {
-      params: {
-        limit: params?.limit || 20,
-      },
+      params: buildRecommendParams(params),
     });
 
     const recommendations = (data || []).map((item: any) => {

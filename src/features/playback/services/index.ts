@@ -36,4 +36,5 @@ export {
   handleSmartQueueMediaTransition,
   resetSmartQueueRadio,
   startSmartQueueRadio,
+  trimTailForSongTap,
 } from "./smartQueueService";

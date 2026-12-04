@@ -200,6 +200,18 @@
 > `requestPolicy.test` 114→139 (+2 tests: history-token toast silence + refresh
 > entry); `playerSetup` 116→114 (restore helper). Working tree:
 > **253 files, 34,326 lines**. Re-baseline on commit.
+> Structural delta (fix/radio-anchor, tapped-song radio anchor): every song
+> tap restarts radio anchored on the tapped song (`usePlayer` 1114→1153:
+> insert-after-active under the queue lock + tail trim + cancel/reset/start
+> with seed; `smartQueueService` 752→822: session anchor on every fetch +
+> shared trim with after-active duplicates + song-tap entry;
+> `recommendationApi` 72→74 via +`playback/api/recommendParams.ts` (29, pure
+> query builder) +`recommendParams.test.ts` (62, 3 tests); `streamHelpers`
+> 124→190 + `streamHelpers.test` 196→311 with 20 tests (tap targets + tail
+> collection); services barrel 39→40). Unanchored `/recommend` callers
+> unchanged. Suites 330 green (318 + 12 new), `tsc --noEmit` clean, lint
+> findings identical to base (26E/102W). Working tree:
+> **255 files, 35,224 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -413,25 +425,27 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 194 | Persistent mini player (artwork, toggle, progress, playlist shortcut) |
 
-## `src/features/playback` — 40 files, 4,305 lines
+## `src/features/playback` — 50 files, 7,617 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/playback/index.ts` | 6 | Barrel re-exporting api/components/hooks/services/store/types |
 | `src/features/playback/types/index.ts` | 188 | `Song`, `PlaylistTrack` (playlist `jobId`), `PlaySongDto`, `PlayResponseDto`, `PlaybackTrack`, store-state types |
 | `src/features/playback/utils/playbackHelpers.ts` | 47 | `createPlaybackTrack()` (verbatim `streamUrl` + playback-token headers, throws on empty URL), no-op `syncQueueTokens()` |
-| `src/features/playback/utils/streamHelpers.ts` | 124 | Pure playability predicates (`hasUsableStreamUrl`, pending detection, partition, header builder, insert positions, ready fallback) |
-| `src/features/playback/utils/streamHelpers.test.ts` | 196 | `node:test` (11): playability/pending/partition/headers/positions/fallback |
+| `src/features/playback/utils/streamHelpers.ts` | 190 | Pure playability predicates (`hasUsableStreamUrl`, pending detection, partition, header builder, insert positions, ready fallback) + tap-target/tail-collection planners |
+| `src/features/playback/utils/streamHelpers.test.ts` | 311 | `node:test` (20): playability/pending/partition/headers/positions/fallback/tap-targets/tail |
 | `src/features/playback/api/index.ts` | 1 | Re-exports `playbackApi` resolver module |
 | `src/features/playback/api/playback.api.ts` | 25 | Endpoints: `POST /song/play`, `GET /song/job/:id`, `POST /listening/event` |
 | `src/features/playback/api/playbackApi.ts` | 56 | `resolveStream()`: ready-vs-job dispatch + payload validation + pre-request polling-generation capture |
-| `src/features/playback/api/recommendationApi.ts` | 51 | `getRecommendations()` mapping + silent `[]` on error |
+| `src/features/playback/api/recommendParams.ts` | 29 | Pure `/recommend` query builder (`buildRecommendParams`: defaulted limit + seed only when set) |
+| `src/features/playback/api/recommendParams.test.ts` | 62 | `node:test` (3): limit default/passthrough, seed sent-only-when-set |
+| `src/features/playback/api/recommendationApi.ts` | 74 | `getRecommendations(limit?, seedSongId?)` mapping + silent `[]` on error (query via `recommendParams`) |
 | `src/features/playback/hooks/index.ts` | 2 | Re-exports `usePlayer`, `useSmartQueue` |
-| `src/features/playback/hooks/usePlayer.ts` | 989 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps |
+| `src/features/playback/hooks/usePlayer.ts` | 1153 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active + trims tail + restarts anchored radio |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
 | `src/features/playback/screens/PlayerScreen.tsx` | 148 | Full player screen composition (memoized, shallow store select) |
-| `src/features/playback/services/index.ts` | 39 | Service barrel (named exports, incl. playlist pending-track pipelines) |
+| `src/features/playback/services/index.ts` | 40 | Service barrel (named exports, incl. playlist pending-track pipelines + song-tap trim) |
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
 | `src/features/playback/services/jobCancellation.ts` | 21 | Shared `JobPollingCancelledError` + predicate (zero imports; re-exported by the poller) |
 | `src/features/playback/services/playlistPendingService.ts` | 409 | Playlist pending-track runs: per-entry owned pipelines (pending/resolving/inserting/ready/failed), sequential background queue, serialized inserts, injected effects, joinable runs, run invalidation |
@@ -442,7 +456,7 @@
 | `src/features/playback/services/rateLimit.ts` | 92 | Pure 429 parsing: status check, Retry-After exact/suffixed/case-insensitive header, seconds/HTTP-date values, body fallback |
 | `src/features/playback/services/rateLimit.test.ts` | 184 | `node:test` (9): status detection, header variants, dates, arrays, body fallback, unparseable shapes |
 | `src/features/playback/services/repeatManager.ts` | 44 | Off↔track repeat toggle; end-handlers are no-ops |
-| `src/features/playback/services/smartQueueService.ts` | 491 | Radio pipeline: recommend → enrich → resolve → fill native queue; consistent radio-generation checks on every async path |
+| `src/features/playback/services/smartQueueService.ts` | 822 | Radio pipeline: recommend → enrich → resolve → fill native queue; consistent radio-generation checks on every async path; session anchor seed on every fetch; shared stale-tail trim (song-tap entry) |
 | `src/features/playback/services/trackPlayerService.ts` | 91 | Headless `PlaybackService`: remote controls + background transition + native resync |
 | `src/features/playback/store/index.ts` | 3 | Re-exports the three playback stores |
 | `src/features/playback/store/useJobStore.ts` | 77 | Job registry (`waiting/active/completed/failed`) + `clearJobs()` for session reset |

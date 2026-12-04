@@ -7,9 +7,10 @@ import { sendTasteSignal } from "../api/recommendationApi";
 import { RepeatManager } from "../services/repeatManager";
 import {
   cancelSmartQueueWork,
-  ensureSmartQueueActive,
   reseedRadioForIntentChange,
   resetSmartQueueRadio,
+  startSmartQueueRadio,
+  trimTailForSongTap,
 } from "../services/smartQueueService";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useJobStore } from "../store/useJobStore";
@@ -22,6 +23,7 @@ import type {
 } from "../types";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
 import {
+  freshTapTarget,
   hasUsableStreamUrl,
   nearestReadyIndex,
   normalizeJobId,
@@ -559,25 +561,37 @@ export function usePlayer() {
 
         store.addTrackToMap(track);
 
+        // Set by loadTrack when the tapped song is already the active item:
+        // assigned (not just set) on every run so a recreate retry, which
+        // reloads into an empty queue, observably unsets it.
+        let tappedActiveSong = false;
+
         // Re-runnable: on retry after a recreate the queue is empty, so
         // the insert path degrades to setMediaItems by itself.
         const loadTrack = async () => {
           if (forceQueueReplacement) {
             await TrackPlayer.setMediaItems([track]);
           } else {
-            const queue = await TrackPlayer.getQueue();
-            const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
-            const insertIndex =
-              activeIndex === null || activeIndex === undefined
-                ? queue.length
-                : Math.max(activeIndex, 0);
-
-            if (queue.length === 0) {
-              await TrackPlayer.setMediaItems([track]);
-            } else {
-              await TrackPlayer.insertMediaItem(insertIndex, track as any);
-              await TrackPlayer.skipToIndex(insertIndex);
-            }
+            // Same module-level lock as manual adds: a tap racing playNext /
+            // addToQueue must not compute its position against a shifting
+            // queue. Retries re-acquire per attempt like the manual ops do.
+            await withQueueLock(async () => {
+              const queue = await TrackPlayer.getQueue();
+              const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
+              const target = freshTapTarget(queue, activeIndex, song.id);
+              tappedActiveSong = target.action === "resume";
+              if (target.action === "set") {
+                await TrackPlayer.setMediaItems([track]);
+              } else if (target.action === "resume") {
+                // Already playing: no insert — the play() below resumes.
+              } else if (target.action === "append") {
+                await TrackPlayer.addMediaItem(track as any);
+                await TrackPlayer.skipToIndex(queue.length);
+              } else {
+                await TrackPlayer.insertMediaItem(target.index, track as any);
+                await TrackPlayer.skipToIndex(target.index);
+              }
+            });
           }
 
           await TrackPlayer.play();
@@ -594,12 +608,37 @@ export function usePlayer() {
           return undefined;
         }
 
+        // A fresh song tap starts a fresh radio: drop the old session's
+        // upcoming tail (manual picks stay put), then cancel + reset + start
+        // anchored on the tapped song. Only while current — a failed or
+        // superseded tap leaves the old radio untouched. The playlist path
+        // cleared the queue up front, so there is no tail to trim; tapping
+        // the active song resumes without touching the queue or the radio.
+        if (!forceQueueReplacement && !tappedActiveSong && isCurrent()) {
+          await withQueueLock(async () => {
+            try {
+              await trimTailForSongTap(song.id);
+            } catch (error) {
+              // The song is already playing: a failed trim must not fail
+              // the tap, it just leaves the old tail behind.
+              console.warn("[usePlayer] song-tap trim failed:", error);
+            }
+          });
+        }
+
         if (isCurrent()) {
           store.setCurrentSong(song, track);
           store.setDuration(song.duration);
         }
         store.notifyQueueUpdate();
-        void ensureSmartQueueActive();
+        if (isCurrent() && !tappedActiveSong) {
+          // Both: reset alone does not bump radioGeneration, so in-flight
+          // work from the old session could otherwise write into the new
+          // one. Two quick taps leave only the second song's radio.
+          cancelSmartQueueWork();
+          resetSmartQueueRadio();
+          void startSmartQueueRadio(undefined, song.id);
+        }
 
         return track;
       } catch (error: any) {
@@ -615,7 +654,7 @@ export function usePlayer() {
         return undefined;
       }
     },
-    [ensureSetup, ensureNativeQueue, tryRebuild],
+    [ensureSetup, ensureNativeQueue, tryRebuild, withQueueLock],
   );
 
   // ── Playlist: Play ───────────────────────────────────────────
