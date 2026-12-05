@@ -21,6 +21,7 @@ const DEFAULT_RECOMMENDATION_LIMIT = 50;
 const RESOLVE_LOOKAHEAD = 9;
 const RESEED_DEBOUNCE_MS = 1500;
 const TASTE_SIGNAL_WAIT_MS = 3000;
+const ENRICH_TIMEOUT_MS = 5000;
 
 const hasStartedPlayback = { current: false };
 const resolvingBatch = { current: new Set<string>() };
@@ -576,10 +577,21 @@ async function enrichTrack(track: SmartQueueTrack) {
     const query = encodeURIComponent(
       `${track.recommendation.title} ${track.recommendation.artist}`,
     );
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${query}&media=music&entity=song&country=in&limit=1`,
-    );
-    const data = await res.json();
+    // Bounded lookup: abort covers the fetch AND the body read, and the
+    // timer is always cleared. An abort lands in the catch below and takes
+    // the existing failure path (resolve with the raw recommendation).
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), ENRICH_TIMEOUT_MS);
+    let data: any;
+    try {
+      const res = await fetch(
+        `https://itunes.apple.com/search?term=${query}&media=music&entity=song&country=in&limit=1`,
+        { signal: controller.signal },
+      );
+      data = await res.json();
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     // Stale enrichment must not write into the new session's store, and must
     // not touch enrichingBatch (the switch cleared it; the id may already

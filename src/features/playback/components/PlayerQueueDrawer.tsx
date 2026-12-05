@@ -68,7 +68,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
           return;
         }
         if (liveIndex === liveActiveIndex + 1) {
-          await TrackPlayer.skipToNext();
+          // skipToIndex, not skipToNext: shuffle must not redirect to a
+          // different song than the tapped row.
+          await TrackPlayer.skipToIndex(liveIndex);
           await TrackPlayer.play();
         } else {
           const destinationIndex = liveActiveIndex + 1;
