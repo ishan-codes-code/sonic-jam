@@ -226,6 +226,24 @@
 > 9-lookahead); audit ≥5→≥7. Suites 330 green, `tsc --noEmit` clean, lint
 > findings identical to base (26E/102W). Working tree:
 > **255 files, 35,234 lines**. Re-baseline on commit.
+> Structural delta (feat/radio-quality, radio window + lazy lookup + drawer):
+> radio asks for 50 (`smartQueueService` 805→853: limit 20→50, lazy iTunes
+> enrich inside processBatch under the 9-lookahead cap with first-load /
+> append / reseed kicks, trim finally notifies even when committing
+> nothing); dead `recordListeningEvent` removed (`playback.api` 25→14);
+> queue drawer is one list (`PlayerQueueDrawer` 293→326: Now playing /
+> Next in queue / Next from radio vs plain Up next, shuffle keeps
+> Shuffling-from, song-identity tap/remove via live lookup,
+> mediaId+occurrence keys, SleepTimerDrawer Timer with active state,
+> empty "Nothing up next"); `PlayerQueueHeader` 40→24 (now-playing only) +
+> `PlayerQueueFooter` 32→16 (quiet "Adding more songs…" via radio / <7 /
+> non-failed); -`SmartQueueItem.tsx` (83) -`SmartQueueEmpty.tsx` (30) +
+> `utils/queueDrawerHelpers.ts` (112, pure lookup/keys/footer) +
+> `queueDrawerHelpers.test.ts` (205, 14 node:test); `useSmartQueueStore`
+> 140→133 (viewMode removed, cancel/consumed untouched). Suites 344 green
+> (330 + 14 new), `tsc --noEmit` clean, lint 24E/102W (base 26E/102W, -2
+> dead display-name errors). Working tree:
+> **255 files, 35,469 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.

@@ -11,15 +11,4 @@ export const playbackApi = {
         const { data } = await apiClient.get(`/song/job/${jobId}`);
         return data;
     },
-
-    recordListeningEvent: async (payload: {
-        id?: string;
-        songId?: string;
-        durationListenedSeconds?: number;
-        completed?: boolean;
-        isManualAdd?: boolean;
-    }) => {
-        const { data } = await apiClient.post("/listening/event", payload);
-        return data;
-    },
 };
