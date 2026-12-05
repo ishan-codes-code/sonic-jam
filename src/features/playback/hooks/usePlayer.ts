@@ -560,39 +560,46 @@ export function usePlayer() {
           isManualAdd: true,
         });
 
-        store.addTrackToMap(track);
-
         // Set by loadTrack when the tapped song is already the active item:
         // assigned (not just set) on every run so a recreate retry, which
         // reloads into an empty queue, observably unsets it.
         let tappedActiveSong = false;
 
         // Re-runnable: on retry after a recreate the queue is empty, so
-        // the insert path degrades to setMediaItems by itself.
+        // the insert path degrades to setMediaItems by itself. A stale run
+        // changes nothing — not even play().
         const loadTrack = async () => {
           if (forceQueueReplacement) {
+            if (!isCurrent()) return;
+            store.addTrackToMap(track);
             await TrackPlayer.setMediaItems([track]);
           } else {
             // Same module-level lock as manual adds: a tap racing playNext /
             // addToQueue must not compute its position against a shifting
             // queue. Retries re-acquire per attempt like the manual ops do.
             await withQueueLock(async () => {
+              if (!isCurrent()) return;
               const queue = await TrackPlayer.getQueue();
               const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
               const target = freshTapTarget(queue, activeIndex, song.id);
               tappedActiveSong = target.action === "resume";
+              // Publish here, right before the native load, so retries
+              // republish the entry (nothing between the resolve and this
+              // load reads it).
+              store.addTrackToMap(track);
               if (target.action === "set") {
                 await TrackPlayer.setMediaItems([track]);
               } else if (target.action === "resume") {
                 // Already playing: no insert — the play() below resumes.
               } else if (target.action === "append") {
-                await TrackPlayer.addMediaItem(track as any);
+                await TrackPlayer.insertMediaItem(queue.length, track as any);
                 await TrackPlayer.skipToIndex(queue.length);
               } else {
                 await TrackPlayer.insertMediaItem(target.index, track as any);
                 await TrackPlayer.skipToIndex(target.index);
               }
             });
+            if (!isCurrent()) return;
           }
 
           await TrackPlayer.play();
@@ -627,7 +634,7 @@ export function usePlayer() {
             cancelSmartQueueWork();
             resetSmartQueueRadio();
             try {
-              await trimTailForSongTap(song.id);
+              await trimTailForSongTap();
             } catch (error) {
               // The song is already playing: a failed trim must not fail
               // the tap, it just leaves the old tail behind.

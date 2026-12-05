@@ -15,10 +15,10 @@ import {
 } from "@/features/search/utils/itunesHelpers";
 import type { CleanedSearchResult } from "@/features/search";
 
-const MIN_NATIVE_QUEUE_AHEAD = 5;
+const MIN_NATIVE_QUEUE_AHEAD = 7;
 const MIN_PREPARED_QUEUE_WINDOW = 10;
 const DEFAULT_RECOMMENDATION_LIMIT = 20;
-const RESOLVE_LOOKAHEAD = 6;
+const RESOLVE_LOOKAHEAD = 9;
 const RESEED_DEBOUNCE_MS = 1500;
 const TASTE_SIGNAL_WAIT_MS = 3000;
 
@@ -200,15 +200,14 @@ function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
 // cleared it, or a newer re-seed owns it). Otherwise returns the number of
 // items actually removed. Succeeded removals sync to trackMap even on a
 // mid-loop throw (fresh session only — a stale trim must not touch the new
-// session's map), except the active item's entry: a removed id matching the
-// snapshot-active, the latest live-active, or the caller's protected id is
-// an upcoming duplicate whose map entry belongs to the item still playing.
+// session's map). Map entries are deleted only for removed ids that no longer
+// appear anywhere in the live queue: a removed upcoming duplicate shares its
+// entry with the copy still queued (e.g. the active tapped song).
 async function trimStaleTail(
   queue: MediaItem[],
   activeIndex: number | null | undefined,
   generation: number,
   epoch: number,
-  protectMediaId?: string,
 ): Promise<number | false> {
   const { trackMap } = usePlaybackStore.getState();
   const isManual = (mediaId?: string) => {
@@ -217,12 +216,6 @@ async function trimStaleTail(
   };
 
   const stale = collectStaleTailMediaIds(queue, activeIndex, isManual);
-
-  const snapshotActiveMediaId =
-    activeIndex === null || activeIndex === undefined
-      ? undefined
-      : queue[activeIndex]?.mediaId;
-  let lastLiveActiveMediaId: string | undefined;
 
   const removedIds: string[] = [];
   try {
@@ -240,9 +233,6 @@ async function trimStaleTail(
         return false;
       }
       if (epoch !== recommendationEpoch) return false;
-      if (liveActiveIndex !== null && liveActiveIndex !== undefined) {
-        lastLiveActiveMediaId = liveQueue[liveActiveIndex]?.mediaId;
-      }
       const liveIndex = liveQueue.findIndex(
         (item, idx) => idx > (liveActiveIndex ?? -1) && item.mediaId === mediaId,
       );
@@ -255,14 +245,15 @@ async function trimStaleTail(
     }
   } finally {
     if (generation === radioGeneration && removedIds.length > 0) {
-      usePlaybackStore.getState().removeTracksFromMap(
-        removedIds.filter(
-          (id) =>
-            id !== snapshotActiveMediaId &&
-            id !== lastLiveActiveMediaId &&
-            id !== protectMediaId,
-        ),
-      );
+      const liveQueue = await TrackPlayer.getQueue();
+      if (generation === radioGeneration) {
+        const liveIds = new Set(
+          liveQueue.map((item) => item.mediaId).filter(Boolean),
+        );
+        usePlaybackStore.getState().removeTracksFromMap(
+          removedIds.filter((id) => !liveIds.has(id)),
+        );
+      }
     }
   }
   return removedIds.length;
@@ -277,9 +268,7 @@ async function trimStaleTail(
  * same tail (duplicates included), so this returns 0 instead of waiting.
  * Returns false when the session moved on mid-trim.
  */
-export async function trimTailForSongTap(
-  protectMediaId: string,
-): Promise<number | false> {
+export async function trimTailForSongTap(): Promise<number | false> {
   const generation = radioGeneration;
   const epoch = recommendationEpoch;
   if (isTrimmingTail.current) return 0;
@@ -290,13 +279,7 @@ export async function trimTailForSongTap(
     if (generation !== radioGeneration || epoch !== recommendationEpoch) {
       return false;
     }
-    return await trimStaleTail(
-      queue,
-      activeIndex,
-      generation,
-      epoch,
-      protectMediaId,
-    );
+    return await trimStaleTail(queue, activeIndex, generation, epoch);
   } finally {
     if (generation === radioGeneration) {
       isTrimmingTail.current = false;
@@ -702,7 +685,7 @@ export async function handleSmartQueueMediaTransition() {
   try {
     await tryFillRNTPQueue();
     void processBatch();
-    await ensureSmartQueueWindow();
+    void ensureSmartQueueWindow();
   } finally {
     // Only release our own claim (see processBatch): a stale transition must
     // not unlock the new session's in-flight transition handling.
