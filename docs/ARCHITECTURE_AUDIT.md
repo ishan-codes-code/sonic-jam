@@ -186,7 +186,7 @@ Findings that shape everything else:
   `SleepTimerTriggered` → `setSleepTimer(null)`. Uses lazy `usePlaybackStore` import (required headless).
 - **Smart radio. [Verified]** `services/smartQueueService.ts`: `start/ensureSmartQueueActive` set `queueType: radio`,
   fetch `/recommend`, `enrichTrack()` via iTunes Search (soft token match), `processBatch()` serially resolves via
-  `resolveStream()`, `tryFillRNTPQueue()` appends ready tracks, `ensureSmartQueueWindow()` keeps ≥5 native-ahead and
+  `resolveStream()`, `tryFillRNTPQueue()` appends ready tracks, `ensureSmartQueueWindow()` keeps ≥7 native-ahead and
   ≥10 prepared. Module-level singletons (`hasStartedPlayback`, `resolvingBatch`, flags) reset only by
   `resetSmartQueueRadio()`. `getRecommendations()` swallows all errors → `[]`.
 - **Progress sync. [Verified]** Two systems: UI poll (`useProgress(1)` in `PlaybackSync`) and native HTTP
