@@ -5,7 +5,6 @@ import { RecommendationTrack } from "../api/recommendationApi";
 interface SmartQueueState {
   tracks: SmartQueueTrack[];
   isActive: boolean;
-  viewMode: "smart" | "rntp";
   cancelledIds: Set<string>;
   consumedIds: Set<string>;
   initSmartQueue: (recommendations: RecommendationTrack[]) => void;
@@ -16,14 +15,12 @@ interface SmartQueueState {
   cancelTrack: (id: string) => void;
   removeTracks: (ids: string[]) => void;
   dropUncommittedTracks: () => void;
-  setViewMode: (mode: "smart" | "rntp") => void;
   reset: () => void;
 }
 
 export const useSmartQueueStore = create<SmartQueueState>((set) => ({
   tracks: [],
   isActive: false,
-  viewMode: "rntp",
   cancelledIds: new Set(),
   consumedIds: new Set(),
 
@@ -123,10 +120,6 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
   // so the next fetch may legitimately return the same recommendations.
   dropUncommittedTracks: () => {
     set({ tracks: [] });
-  },
-
-  setViewMode: (mode) => {
-    set({ viewMode: mode });
   },
 
   reset: () => {

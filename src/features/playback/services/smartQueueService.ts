@@ -17,10 +17,11 @@ import type { CleanedSearchResult } from "@/features/search";
 
 const MIN_NATIVE_QUEUE_AHEAD = 7;
 const MIN_PREPARED_QUEUE_WINDOW = 10;
-const DEFAULT_RECOMMENDATION_LIMIT = 20;
+const DEFAULT_RECOMMENDATION_LIMIT = 50;
 const RESOLVE_LOOKAHEAD = 9;
 const RESEED_DEBOUNCE_MS = 1500;
 const TASTE_SIGNAL_WAIT_MS = 3000;
+const ENRICH_TIMEOUT_MS = 5000;
 
 const hasStartedPlayback = { current: false };
 const resolvingBatch = { current: new Set<string>() };
@@ -127,12 +128,16 @@ function getSmartQueueWindowLength(tracks: SmartQueueTrack[]) {
   ).length;
 }
 
-function getResolvableTracks(): SmartQueueTrack[] {
+// Lazy enrichment: tracks waiting for work, in queue order — either still
+// needing their iTunes lookup ("enriching") or already enriched and ready to
+// resolve ("resolving"). processBatch picks the first and enriches it just
+// before resolving, one at a time.
+function getPendingTracks(): SmartQueueTrack[] {
   const { tracks, cancelledIds } = useSmartQueueStore.getState();
 
   return tracks.filter(
     (track) =>
-      track.status === "resolving" &&
+      (track.status === "resolving" || track.status === "enriching") &&
       !track.jobId &&
       !track.song &&
       !resolvingBatch.current.has(track.id) &&
@@ -253,6 +258,9 @@ async function trimStaleTail(
         usePlaybackStore.getState().removeTracksFromMap(
           removedIds.filter((id) => !liveIds.has(id)),
         );
+        // Trims that commit nothing still change the queue — refresh the
+        // drawer even when no new tracks were added.
+        usePlaybackStore.getState().notifyQueueUpdate();
       }
     }
   }
@@ -424,12 +432,14 @@ async function processBatch() {
   const storeState = useSmartQueueStore.getState();
   if (!storeState.isActive || isResolving.current) return;
   const generation = radioGeneration;
+  const epoch = recommendationEpoch;
 
-  if (getResolvableTracks().length === 0) return;
+  if (getPendingTracks().length === 0) return;
 
   // Resolve look-ahead cap: only resolve while native-ahead + ready-in-store
   // stays below RESOLVE_LOOKAHEAD. Commits and transitions re-trigger this,
   // so hitting the cap just pauses resolution instead of stalling it.
+  // Lazy enrichment runs inside this same cap, just before resolving.
   const queue = await TrackPlayer.getQueue();
   const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
   if (generation !== radioGeneration) return;
@@ -446,7 +456,7 @@ async function processBatch() {
   // Re-check and re-pick after the awaits: a concurrent batch may have
   // claimed isResolving meanwhile, and the entry snapshot may be stale.
   if (!useSmartQueueStore.getState().isActive || isResolving.current) return;
-  const pendingTracks = getResolvableTracks();
+  const pendingTracks = getPendingTracks();
   if (pendingTracks.length === 0) return;
   isResolving.current = true;
   const track = pendingTracks[0];
@@ -460,7 +470,44 @@ async function processBatch() {
       return;
     }
 
-    const payload = buildResolvePayload(track);
+    // Lazy iTunes lookup: enrich the next track in queue order just before
+    // resolving it, one at a time, under the same cap above. A failed or
+    // stale lookup never stalls the loop — the finally below always chains
+    // to the next track while this generation is current.
+    let currentTrack = track;
+    if (track.status === "enriching") {
+      await enrichTrack(track);
+      if (generation !== radioGeneration) return;
+      if (epoch !== recommendationEpoch) return;
+      const live = useSmartQueueStore
+        .getState()
+        .tracks.find((t) => t.id === track.id);
+      if (!live) return;
+      if (useSmartQueueStore.getState().cancelledIds.has(track.id)) {
+        useSmartQueueStore
+          .getState()
+          .updateTrackStatus(track.id, { status: "failed" });
+        return;
+      }
+      if (live.status === "failed") return;
+      if (live.status === "enriching") {
+        // Enrichment left it untouched (already claimed elsewhere): fall
+        // back to the raw recommendation so the loop still makes progress.
+        useSmartQueueStore.getState().updateTrackStatus(track.id, {
+          status: "resolving",
+          enrichedTrack: null,
+        });
+        currentTrack = {
+          ...live,
+          status: "resolving",
+          enrichedTrack: null,
+        };
+      } else {
+        currentTrack = live;
+      }
+    }
+
+    const payload = buildResolvePayload(currentTrack);
     const resolveStart = Date.now();
     // NOTE: onJob fires synchronously right after resolveStream's own
     // generation check, so it can only ever run while fresh — no check needed.
@@ -509,6 +556,9 @@ async function processBatch() {
   }
 }
 
+// Single iTunes lookup, awaited by processBatch just before resolving.
+// Never chains work itself — the caller drives the loop, so a failed or
+// stale lookup returns here and the caller still makes progress.
 async function enrichTrack(track: SmartQueueTrack) {
   if (enrichingBatch.current.has(track.id)) return;
   enrichingBatch.current.add(track.id);
@@ -520,7 +570,6 @@ async function enrichTrack(track: SmartQueueTrack) {
       useSmartQueueStore
         .getState()
         .updateTrackStatus(track.id, { status: "failed" });
-      void processBatch();
       return;
     }
 
@@ -528,10 +577,21 @@ async function enrichTrack(track: SmartQueueTrack) {
     const query = encodeURIComponent(
       `${track.recommendation.title} ${track.recommendation.artist}`,
     );
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${query}&media=music&entity=song&country=in&limit=1`,
-    );
-    const data = await res.json();
+    // Bounded lookup: abort covers the fetch AND the body read, and the
+    // timer is always cleared. An abort lands in the catch below and takes
+    // the existing failure path (resolve with the raw recommendation).
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), ENRICH_TIMEOUT_MS);
+    let data: any;
+    try {
+      const res = await fetch(
+        `https://itunes.apple.com/search?term=${query}&media=music&entity=song&country=in&limit=1`,
+        { signal: controller.signal },
+      );
+      data = await res.json();
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     // Stale enrichment must not write into the new session's store, and must
     // not touch enrichingBatch (the switch cleared it; the id may already
@@ -545,7 +605,6 @@ async function enrichTrack(track: SmartQueueTrack) {
       useSmartQueueStore
         .getState()
         .updateTrackStatus(track.id, { status: "failed" });
-      void processBatch();
       return;
     }
 
@@ -586,10 +645,9 @@ async function enrichTrack(track: SmartQueueTrack) {
     console.log(
       `[smartQueueService] enriched "${track.recommendation.title}" in ${Date.now() - enrichStart}ms`,
     );
-    void processBatch();
   } catch (error) {
     // Stale (fetch failed only because the session moved on): exit silently
-    // without updating the new store or chaining more work.
+    // without updating the new store. The caller still chains its own loop.
     if (generation !== radioGeneration) return;
     // Superseded by a re-seed/reset likewise: the replacement entry belongs
     // to the new epoch, which re-enriches it on its own.
@@ -605,7 +663,6 @@ async function enrichTrack(track: SmartQueueTrack) {
         .getState()
         .updateTrackStatus(track.id, { status: "failed" });
     }
-    void processBatch();
   }
 }
 
@@ -628,9 +685,9 @@ async function appendRecommendations(limit = DEFAULT_RECOMMENDATION_LIMIT) {
     const appendedTracks = useSmartQueueStore
       .getState()
       .appendRecommendations(recs);
-    appendedTracks.forEach((track) => {
-      void enrichTrack(track);
-    });
+    // Lazy enrichment no longer kicks the loop itself — start it here so the
+    // new tracks enrich + resolve in queue order.
+    if (appendedTracks.length > 0) void processBatch();
   } catch (error) {
     console.error("[smartQueueService] appendRecommendations error:", error);
   } finally {
@@ -752,6 +809,9 @@ async function executeReseed(): Promise<void> {
     `[smartQueueService] reseed: dropped ${dropped} uncommitted (${signalType})`,
   );
   await appendRecommendations();
+  // appendRecommendations already kicked the loop when it added tracks; this
+  // covers the empty-refetch case so a reseed never leaves the loop idle.
+  void processBatch();
 }
 
 export async function startSmartQueueRadio(
@@ -777,9 +837,9 @@ export async function startSmartQueueRadio(
   if (recs.length === 0) return;
 
   useSmartQueueStore.getState().initSmartQueue(recs);
-  useSmartQueueStore.getState().tracks.forEach((track) => {
-    void enrichTrack(track);
-  });
+  // Lazy enrichment no longer kicks the loop itself — start it here so the
+  // first load enriches + resolves in queue order.
+  void processBatch();
 }
 
 export async function ensureSmartQueueActive() {

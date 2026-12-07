@@ -4,15 +4,27 @@ import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { usePlaybackStore, usePlayer } from "@/features/playback";
 import TrackPlayer, { Event } from "@rntp/player";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { Shuffle, Timer, ChevronLeft } from "lucide-react-native";
-import type { SmartQueueTrack, PlaybackTrack } from "../types";
+import { useBottomSheet } from "@/features/drawer";
+import { Shuffle, Timer } from "lucide-react-native";
+import type { PlaybackTrack } from "../types";
 import { RNTPQueueItem } from "./PlayerQueueItem";
-import { SmartQueueItem } from "./SmartQueueItem";
 import { RNTPQueueHeader } from "./PlayerQueueHeader";
 import { RNTPQueueFooter } from "./PlayerQueueFooter";
+import { SleepTimerDrawer } from "./SleepTimerDrawer";
+import {
+  findRowIndexAfterActive,
+  getDrawerItemId,
+  getOccurrenceInList,
+  getUpcomingRowKey,
+  shouldShowAddingMore,
+} from "../utils/queueDrawerHelpers";
 
 // --- Main Drawer Component ---
+
+const SECTION_LABEL_CLASS =
+  "text-xs font-extrabold tracking-widest text-white/40";
+const SHUFFLE_LABEL_CLASS =
+  "text-xs font-extrabold tracking-widest italic text-white/60";
 
 export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const currentSong = usePlaybackStore((s) => s.currentSong);
@@ -20,54 +32,86 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const queueRevision = usePlaybackStore((s) => s.queueRevision);
   const trackMap = usePlaybackStore((s) => s.trackMap);
   const queueType = usePlaybackStore((s) => s.queueType);
+  const sleepTimer = usePlaybackStore((s) => s.sleepTimer);
 
-  const {
-    viewMode,
-    setViewMode,
-    tracks: smartTracks,
-    cancelTrack,
-  } = useSmartQueueStore();
+  const smartTracks = useSmartQueueStore((s) => s.tracks);
   const { toggleShuffle } = usePlayer();
+  const { open } = useBottomSheet();
   const isShuffleEnabled = usePlaybackStore((state) => state.shuffleEnabled);
 
-  const handlePressTrigger = useCallback(() => {
-    setViewMode("smart");
-  }, [setViewMode]);
+  const handleOpenSleepTimer = useCallback(() => {
+    open(<SleepTimerDrawer />, ["62%"]);
+  }, [open]);
 
-  const handlePressTrack = useCallback(async (relativeIndex: number) => {
-    try {
-      const currentIdx = (await TrackPlayer.getActiveMediaItemIndex()) ?? 0;
-      if (relativeIndex === 0) {
-        await TrackPlayer.play();
-      } else if (relativeIndex === 1) {
-        await TrackPlayer.skipToNext();
-        await TrackPlayer.play();
-      } else {
-        const sourceIndex = currentIdx + relativeIndex;
-        const destinationIndex = currentIdx + 1;
-        await TrackPlayer.moveMediaItem(sourceIndex, destinationIndex);
-        await TrackPlayer.skipToIndex(destinationIndex);
-        await TrackPlayer.play();
+  // Song-identity tap: find this row's song in the LIVE queue after the
+  // active item (nth occurrence for duplicates). Gone means stale — refresh
+  // instead of acting on a shifted position.
+  const handlePressTrack = useCallback(
+    async (mediaId: string, occurrence: number) => {
+      try {
+        const liveQueue = await TrackPlayer.getQueue();
+        const liveActiveIndex =
+          await TrackPlayer.getActiveMediaItemIndex();
+        const liveIndex = findRowIndexAfterActive(
+          liveQueue,
+          liveActiveIndex,
+          mediaId,
+          occurrence,
+        );
+        if (liveIndex === -1) {
+          usePlaybackStore.getState().notifyQueueUpdate();
+          return;
+        }
+        if (liveActiveIndex === null || liveActiveIndex === undefined) {
+          await TrackPlayer.skipToIndex(liveIndex);
+          await TrackPlayer.play();
+          return;
+        }
+        if (liveIndex === liveActiveIndex + 1) {
+          // skipToIndex, not skipToNext: shuffle must not redirect to a
+          // different song than the tapped row.
+          await TrackPlayer.skipToIndex(liveIndex);
+          await TrackPlayer.play();
+        } else {
+          const destinationIndex = liveActiveIndex + 1;
+          await TrackPlayer.moveMediaItem(liveIndex, destinationIndex);
+          await TrackPlayer.skipToIndex(destinationIndex);
+          await TrackPlayer.play();
+        }
+      } catch (e) {
+        console.error("[PlayerQueueDrawer] Failed to skip/move track:", e);
       }
-    } catch (e) {
-      console.error("[PlayerQueueDrawer] Failed to skip/move track:", e);
-    }
-  }, []);
+    },
+    [],
+  );
 
   const [queue, setQueue] = React.useState<PlaybackTrack[]>([]);
   const [activeIndex, setActiveIndex] = React.useState(0);
 
+  // Song-identity remove: same live lookup as tap. Gone means stale.
   const handleRemoveTrack = useCallback(
-    async (index: number) => {
+    async (mediaId: string, occurrence: number) => {
       try {
-        const removeIndex = activeIndex + index + 1;
-        await TrackPlayer.removeMediaItem(removeIndex);
+        const liveQueue = await TrackPlayer.getQueue();
+        const liveActiveIndex =
+          await TrackPlayer.getActiveMediaItemIndex();
+        const liveIndex = findRowIndexAfterActive(
+          liveQueue,
+          liveActiveIndex,
+          mediaId,
+          occurrence,
+        );
+        if (liveIndex === -1) {
+          usePlaybackStore.getState().notifyQueueUpdate();
+          return;
+        }
+        await TrackPlayer.removeMediaItem(liveIndex);
         usePlaybackStore.getState().notifyQueueUpdate();
       } catch (e) {
         console.error("[PlayerQueueDrawer] Failed to remove track:", e);
       }
     },
-    [activeIndex],
+    [],
   );
 
   React.useEffect(() => {
@@ -102,7 +146,6 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
     [nextQueue, currentTrack],
   );
   const upcomingQueue = useMemo(() => nextQueue.slice(1), [nextQueue]);
-  const hasQueueNext = upcomingQueue.length > 0;
 
   // Leading manual block (playNext/addToQueue picks) within the upcoming
   // queue. Native items lose custom props, so sources come from trackMap by
@@ -117,154 +160,136 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
     return count;
   }, [upcomingQueue, trackMap]);
 
-  // Section labels only when a manual block exists to set apart (and never
-  // shuffled: native order, not the manual lane, decides what plays next).
-  // The tail is "radio" only in radio mode — playlist/manual tails keep the
-  // existing UP NEXT heading without a second label.
-  const showManualHeader = manualCount > 0 && !isShuffleEnabled;
-  const showTailHeader =
-    manualCount > 0 &&
+  const isRadio = queueType === "radio";
+  // Shuffle keeps today's behaviour: one "shuffling from" list, never split
+  // into manual/radio — native order decides what plays next.
+  const showShuffleHeader = isShuffleEnabled && upcomingQueue.length > 0;
+  const showManualHeader =
+    !isShuffleEnabled && isRadio && manualCount > 0;
+  const showRadioHeader =
+    !isShuffleEnabled &&
+    isRadio &&
     manualCount < upcomingQueue.length &&
-    queueType === "radio" &&
-    !isShuffleEnabled;
+    upcomingQueue.length > 0;
+  const showUpNextHeader =
+    !isShuffleEnabled && !isRadio && upcomingQueue.length > 0;
+
+  const showAddingMore = useMemo(
+    () =>
+      shouldShowAddingMore({
+        queueType,
+        upcomingCount: upcomingQueue.length,
+        smartTracks,
+      }),
+    [queueType, upcomingQueue.length, smartTracks],
+  );
 
   const ListHeaderComponent = useMemo(
-    () => (
-      <RNTPQueueHeader
-        currentTrack={queueHeaderTrack}
-        hasNextQueue={hasQueueNext}
-        isShuffleEnabled={isShuffleEnabled}
-      />
-    ),
-    [queueHeaderTrack, hasQueueNext, isShuffleEnabled],
+    () => <RNTPQueueHeader currentTrack={queueHeaderTrack} />,
+    [queueHeaderTrack],
+  );
+
+  const ListFooterComponent = useMemo(
+    () => <RNTPQueueFooter visible={showAddingMore} />,
+    [showAddingMore],
+  );
+
+  const ListEmptyComponent = useMemo(
+    () =>
+      showAddingMore ? null : (
+        <Text className="py-3 text-center text-xs text-white/40">
+          Nothing up next
+        </Text>
+      ),
+    [showAddingMore],
   );
 
   // --- Memoized Render Functions for FlatList ---
 
   const renderRNTPItem = useCallback(
-    ({ item, index }: { item: PlaybackTrack; index: number }) => (
-      <View>
-        {index === 0 && showManualHeader && (
-          <Text className="pb-1 text-xs font-extrabold tracking-widest text-white/40">
-            NEXT IN QUEUE
-          </Text>
-        )}
-        {index === manualCount && showTailHeader && (
-          <Text className="pb-1 text-xs font-extrabold tracking-widest text-white/40">
-            NEXT FROM RADIO
-          </Text>
-        )}
-        <RNTPQueueItem
-          item={item}
-          onPress={() => handlePressTrack(index + 1)}
-          onRemove={() => handleRemoveTrack(index)}
-        />
-      </View>
-    ),
+    ({ item, index }: { item: PlaybackTrack; index: number }) => {
+      const mediaId = getDrawerItemId(item);
+      const occurrence = getOccurrenceInList(upcomingQueue, index);
+      let sectionLabel: string | null = null;
+      if (index === 0) {
+        if (showShuffleHeader) sectionLabel = "SHUFFLING FROM";
+        else if (showManualHeader) sectionLabel = "NEXT IN QUEUE";
+        else if (showRadioHeader) sectionLabel = "NEXT FROM RADIO";
+        else if (showUpNextHeader) sectionLabel = "UP NEXT";
+      } else if (
+        index === manualCount &&
+        showRadioHeader &&
+        manualCount > 0
+      ) {
+        sectionLabel = "NEXT FROM RADIO";
+      }
+      return (
+        <View>
+          {sectionLabel && (
+            <View className="pt-3 pb-1">
+              <Text
+                className={
+                  showShuffleHeader
+                    ? SHUFFLE_LABEL_CLASS
+                    : SECTION_LABEL_CLASS
+                }
+              >
+                {sectionLabel}
+              </Text>
+            </View>
+          )}
+          <RNTPQueueItem
+            item={item}
+            onPress={() => handlePressTrack(mediaId, occurrence)}
+            onRemove={() => handleRemoveTrack(mediaId, occurrence)}
+          />
+        </View>
+      );
+    },
     [
       handlePressTrack,
       handleRemoveTrack,
       manualCount,
       showManualHeader,
-      showTailHeader,
+      showRadioHeader,
+      showShuffleHeader,
+      showUpNextHeader,
+      upcomingQueue,
     ],
   );
 
-  const renderSmartQueueItem = useCallback(
-    ({ item }: { item: SmartQueueTrack }) => (
-      <SmartQueueItem item={item} onCancel={cancelTrack} />
-    ),
-    [cancelTrack],
-  );
-
-  const smartQueueKeyExtractor = useCallback(
-    (item: SmartQueueTrack) => item.id,
-    [],
-  );
   const rntpQueueKeyExtractor = useCallback(
-    (item: PlaybackTrack, index: number) =>
-      `${item.mediaId || item.song?.id || item.title || index}-${index}`,
-    [],
-  );
-
-  const hasActiveJobs = useMemo(() => {
-    return smartTracks.some(
-      (t) => t.status === "enriching" || t.status === "resolving",
-    );
-  }, [smartTracks]);
-
-  const ListFooterComponent = useMemo(
-    () => (
-      <RNTPQueueFooter
-        showTrigger={hasActiveJobs}
-        onPressTrigger={handlePressTrigger}
-      />
-    ),
-    [hasActiveJobs, handlePressTrigger],
+    (_item: PlaybackTrack, index: number) =>
+      getUpcomingRowKey(upcomingQueue, index),
+    [upcomingQueue],
   );
 
   return (
     <View className="flex-1 bg-[#121214]">
-      <Tabs
-        value={viewMode}
-        onValueChange={(val) => setViewMode(val as "smart" | "rntp")}
-        className="flex-1 flex-col"
-      >
-        {/* Header Section */}
-        <View className="px-5 pt-3 pb-2 flex-row items-center justify-between">
-          {viewMode === "smart" ? (
-            <TouchableOpacity
-              onPress={() => setViewMode("rntp")}
-              activeOpacity={0.7}
-              className="flex-row items-center gap-1 py-1"
-            >
-              <ChevronLeft size={26} color="white" />
-              <Text className="text-[22px] font-bold tracking-tight text-white">
-                Smart Queue
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <Text className="text-[22px] font-bold tracking-tight text-white py-1">
-              Queue
-            </Text>
-          )}
-        </View>
+      {/* Header Section */}
+      <View className="px-5 pt-3 pb-2 flex-row items-center justify-between">
+        <Text className="text-[22px] font-bold tracking-tight text-white py-1">
+          Queue
+        </Text>
+      </View>
 
-        {/* Content Section */}
-        <TabsContent value="rntp" className="flex-1 mt-0">
-          <BottomSheetFlatList
-            className="flex-1"
-            data={upcomingQueue}
-            keyExtractor={rntpQueueKeyExtractor}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
-            showsVerticalScrollIndicator={false}
-            ListHeaderComponent={ListHeaderComponent}
-            ListFooterComponent={ListFooterComponent}
-            renderItem={renderRNTPItem}
-            initialNumToRender={10}
-            maxToRenderPerBatch={10}
-            windowSize={5}
-          />
-        </TabsContent>
-
-        <TabsContent value="smart" className="flex-1 mt-0">
-          <BottomSheetFlatList
-            className="flex-1"
-            data={smartTracks}
-            keyExtractor={smartQueueKeyExtractor}
-            contentContainerStyle={{
-              paddingHorizontal: 16,
-              paddingBottom: 16,
-              flexGrow: 1,
-            }}
-            showsVerticalScrollIndicator={false}
-            renderItem={renderSmartQueueItem}
-            initialNumToRender={10}
-            maxToRenderPerBatch={10}
-            windowSize={5}
-          />
-        </TabsContent>
-      </Tabs>
+      {/* Content Section */}
+      <View className="flex-1">
+        <BottomSheetFlatList
+          className="flex-1"
+          data={upcomingQueue}
+          keyExtractor={rntpQueueKeyExtractor}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={ListHeaderComponent}
+          ListFooterComponent={ListFooterComponent}
+          ListEmptyComponent={ListEmptyComponent}
+          renderItem={renderRNTPItem}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+        />
+      </View>
 
       {/* Footer Action Bar */}
       {(currentSong || nextQueue.length > 0) && (
@@ -282,9 +307,19 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity className="flex-1 flex-row items-center justify-center gap-2.5 rounded-xl h-[52px] bg-white/5">
-            <Timer size={20} color="white" />
-            <Text className="text-[15px] font-semibold text-white">Timer</Text>
+          <TouchableOpacity
+            onPress={handleOpenSleepTimer}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Open sleep timer"
+            className="flex-1 flex-row items-center justify-center gap-2.5 rounded-xl h-[52px] bg-white/5"
+          >
+            <Timer size={20} color={sleepTimer ? "#facc15" : "white"} />
+            <Text
+              className={`text-[15px] font-semibold ${sleepTimer ? "text-yellow-400" : "text-white"}`}
+            >
+              Timer
+            </Text>
           </TouchableOpacity>
         </View>
       )}
