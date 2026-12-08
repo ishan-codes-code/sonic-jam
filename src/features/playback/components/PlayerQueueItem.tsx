@@ -20,7 +20,7 @@ function isTrackActive(currentSong: Song | null, item: PlaybackTrack) {
         currentSong.id === item.mediaId ||
         currentSong.id === song?.id ||
         (!!currentSong.externalId && currentSong.externalId === song?.externalId) ||
-        (!!currentSong.lastfmId && currentSong.lastfmId === song?.lastfmId)
+        (!!currentSong.trackKey && currentSong.trackKey === song?.trackKey)
     );
 }
 

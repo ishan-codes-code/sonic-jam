@@ -18,7 +18,7 @@ export type Song = {
   duration: number;
   image: string;
   externalId?: string | null;
-  lastfmId?: string | null;
+  trackKey?: string | null;
   youtubeId: string;
   artists: Artist[];
   createdAt: Date;
@@ -30,7 +30,7 @@ export type Song = {
 //   artistName: string;
 //   image?: string | null;
 //   externalId?: string;
-//   lastfmId?: string;
+//   trackKey?: string;
 //   duration?: number;
 // };
 
@@ -44,10 +44,10 @@ export type PlaySongMetadata =
   | (BaseMetadata & {
       externalId: string;
       image?: string | null;
-      lastfmId?: string;
+      trackKey?: string;
     })
   | (BaseMetadata & {
-      lastfmId: string;
+      trackKey: string;
       externalId?: undefined;
       image?: string | null;
     });

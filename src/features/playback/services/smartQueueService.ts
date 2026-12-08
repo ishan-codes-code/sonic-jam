@@ -179,7 +179,7 @@ function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
       artistName: itunes.artist,
       image: itunes.artwork ?? rec.image ?? null,
       duration: durationSeconds ?? rec.duration ?? undefined,
-      lastfmId: rec.lastfmId,
+      trackKey: rec.trackKey,
       externalId: itunes.id,
     };
   }
@@ -189,7 +189,7 @@ function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
     artistName: rec.artist,
     image: rec.image ?? null,
     duration: rec.duration ?? undefined,
-    lastfmId: rec.lastfmId,
+    trackKey: rec.trackKey,
   };
 }
 

@@ -327,7 +327,7 @@ export const CollectionScreen = () => {
             const isActive = !!currentSong && (
                 (!!item.songId && item.songId === currentSong.id) ||
                 item.id === currentSong.externalId ||
-                item.id === currentSong.lastfmId ||
+                item.id === currentSong.trackKey ||
                 item.id === currentSong.id
             );
             return (
