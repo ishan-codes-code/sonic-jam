@@ -7,7 +7,7 @@ All endpoints require Bearer auth unless noted.
 
 ## Shared shapes — **[Confirmed]** (client types)
 
-- `Song`: `{ id, trackName, albumName?, duration: number (seconds), image: string, externalId?, lastfmId?,
+- `Song`: `{ id, trackName, albumName?, duration: number (seconds), image: string, externalId?, trackKey?,
   youtubeId: string, artists: [{ id, name }], createdAt, streamUrl: string }`.
   Note: `createdAt` is typed `Date` but arrives over JSON (no runtime parsing observed) — treat as ISO string at runtime.
 - `PlaybackTrack` (client-only): RNTP `MediaItem` + `song: Song` + optional `isManualAdd`/`source`/`mimeType`.
@@ -17,7 +17,7 @@ All endpoints require Bearer auth unless noted.
 - Body — one of:
   - `{ songId: string }`, or
   - `{ trackName, artistName, duration?, image?, externalId }` (external/iTunes-origin), or
-  - `{ trackName, artistName, duration?, image?, lastfmId }` (recommendation-origin).
+  - `{ trackName, artistName, duration?, image?, trackKey }` (recommendation-origin).
   The client validates these shapes before sending (`resolveStream()`).
 - Response — one of:
   - Ready: `{ type: "ready", song: Song, playbackToken: string }`
@@ -63,8 +63,8 @@ All endpoints require Bearer auth unless noted.
 
 ## `GET /recommend?limit=&seedSongId=` — **[Confirmed]** (as consumed)
 
-- Response: array of `{ trackName, artistName, image, duration, lastfmId, score }`, mapped by the
-  client to `{ title, artist, image, duration, lastfmId, score }`.
+- Response: array of `{ trackName, artistName, image, duration, trackKey, score }`, mapped by the
+  client to `{ title, artist, image, duration, trackKey, score }`.
 - Default `limit` is 20. Optional `seedSongId` (UUID of a backend `Song`): per the backend
   contract it becomes the top seed and is excluded from the results. The client sends it only
   when the radio session has an anchor — the tapped song's id, kept in `smartQueueService`

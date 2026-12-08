@@ -7,7 +7,7 @@ export interface RecommendationTrack {
   artist: string;
   image?: string | null;
   duration?: number | null;
-  lastfmId: string;
+  trackKey: string;
   score: number;
 }
 
@@ -33,7 +33,7 @@ export const getRecommendations = async (
         artist: item.artistName,
         image: item.image,
         duration: item.duration,
-        lastfmId: item.lastfmId,
+        trackKey: item.trackKey,
         score: item.score,
       };
     });

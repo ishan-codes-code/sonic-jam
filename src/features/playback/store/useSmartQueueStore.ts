@@ -27,7 +27,7 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
   initSmartQueue: (recommendations) => {
     const tracks: SmartQueueTrack[] = recommendations.map((rec) => {
       return {
-        id: rec.lastfmId,
+        id: rec.trackKey,
         recommendation: rec,
         status: "enriching",
         song: null,
@@ -56,12 +56,12 @@ export const useSmartQueueStore = create<SmartQueueState>((set) => ({
       ]);
 
       appendedTracks = recommendations.flatMap((rec) => {
-        if (existingIds.has(rec.lastfmId)) return [];
+        if (existingIds.has(rec.trackKey)) return [];
 
-        existingIds.add(rec.lastfmId);
+        existingIds.add(rec.trackKey);
 
         return {
-          id: rec.lastfmId,
+          id: rec.trackKey,
           recommendation: rec,
           status: "enriching",
           song: null,
