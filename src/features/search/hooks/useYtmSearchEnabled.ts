@@ -1,41 +1,20 @@
-import { useState, useEffect, useCallback } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useMemo } from 'react';
+import { useSearchPrefsStore } from '../store/searchPrefsStore';
 
-// Persists the SearchFocusScreen "YouTube Music" toggle. Same lightweight
-// AsyncStorage pattern as useSearchHistory: failures are caught and logged,
-// and the toggle renders OFF (the default) when storage is unreadable.
-
-const YTM_SEARCH_ENABLED_KEY = '@sonic_search_ytm_enabled';
-
+// Thin selector over the pre-hydrated search prefs store: the toggle reads
+// its persisted value synchronously instead of flashing OFF while
+// AsyncStorage loads after mount. Public API unchanged.
 type UseYtmSearchEnabledReturn = {
   ytmEnabled: boolean;
   setYtmEnabled: (enabled: boolean) => Promise<void>;
 };
 
 export function useYtmSearchEnabled(): UseYtmSearchEnabledReturn {
-  const [ytmEnabled, setEnabled] = useState(false);
+  const ytmEnabled = useSearchPrefsStore((s) => s.ytm.value);
+  const setYtmEnabled = useSearchPrefsStore((s) => s.setYtmEnabled);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const stored = await AsyncStorage.getItem(YTM_SEARCH_ENABLED_KEY);
-        if (stored !== null) {
-          setEnabled(JSON.parse(stored) === true);
-        }
-      } catch (err) {
-        console.error('Failed to load YouTube Music search preference', err);
-      }
-    })();
-  }, []);
-
-  const setYtmEnabled = useCallback(async (enabled: boolean) => {
-    setEnabled(enabled);
-    try {
-      await AsyncStorage.setItem(YTM_SEARCH_ENABLED_KEY, JSON.stringify(enabled));
-    } catch (err) {
-      console.error('Failed to save YouTube Music search preference', err);
-    }
-  }, []);
-
-  return { ytmEnabled, setYtmEnabled };
+  return useMemo(
+    () => ({ ytmEnabled, setYtmEnabled }),
+    [ytmEnabled, setYtmEnabled],
+  );
 }

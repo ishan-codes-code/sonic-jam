@@ -47,4 +47,7 @@ function SearchScreen({ searchFocus, setSearchFocus }: SearchScreenState) {
     );
 }
 
-export default SearchScreen;
+// setSearchFocus is a stable setState fn; searchFocus flips when the overlay
+// shows/hides but this screen never reads it, so ignore it to keep the
+// genre grid from re-rendering.
+export default React.memo(SearchScreen, (prev, next) => prev.setSearchFocus === next.setSearchFocus);

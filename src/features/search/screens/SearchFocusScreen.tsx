@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
     View,
     FlatList,
@@ -10,6 +10,7 @@ import {
     Keyboard,
     Switch,
     Platform,
+    InteractionManager,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, ArrowLeft, Music } from 'lucide-react-native';
@@ -32,8 +33,10 @@ const styles = StyleSheet.create({
     listContent: { paddingBottom: 20 },
 });
 
-export default function SearchFocusScreen({ setSearchFocus }: SearchScreenState) {
+export default function SearchFocusScreen({ searchFocus, setSearchFocus }: SearchScreenState) {
     const [localQuery, setLocalQuery] = useState('');
+    const [contentReady, setContentReady] = useState(false);
+    const inputRef = useRef<TextInput>(null);
     const { ytmEnabled, setYtmEnabled } = useYtmSearchEnabled();
     const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes');
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
@@ -54,6 +57,34 @@ export default function SearchFocusScreen({ setSearchFocus }: SearchScreenState)
     const handleSubmit = useCallback(() => {
         Keyboard.dismiss();
     }, []);
+
+    // Open: focus the input after interactions settle so the keyboard doesn't
+    // jank the first frame (TextInput.focus is the cross-platform call that
+    // autoFocus uses internally). Close: reset the query (same as the old
+    // unmount) and blur the input.
+    useEffect(() => {
+        if (!searchFocus) {
+            setLocalQuery('');
+            inputRef.current?.blur();
+            return;
+        }
+        const task = InteractionManager.runAfterInteractions(() => {
+            inputRef.current?.focus();
+        });
+        return () => task.cancel();
+    }, [searchFocus]);
+
+    // Render the results/recent lists one tick after becoming visible so the
+    // first frame is only the header + toggle. While hidden, only the cheap
+    // shell below (header + toggle) renders.
+    useEffect(() => {
+        if (!searchFocus) {
+            setContentReady(false);
+            return;
+        }
+        const id = requestAnimationFrame(() => setContentReady(true));
+        return () => cancelAnimationFrame(id);
+    }, [searchFocus]);
 
     // ─── FlatList callbacks — all stable, zero inline arrows in JSX ───────────
     const keyExtractor = useCallback((item: CleanedSearchResult) => item.id, []);
@@ -80,7 +111,7 @@ export default function SearchFocusScreen({ setSearchFocus }: SearchScreenState)
                         <Icon as={ArrowLeft} color="#9ca3af" className='h-6 w-6' />
                     </TouchableOpacity>
                     <TextInput
-                        autoFocus
+                        ref={inputRef}
                         value={localQuery}
                         onChangeText={handleQueryChange}
                         placeholder="Search Songs..."
@@ -116,6 +147,8 @@ export default function SearchFocusScreen({ setSearchFocus }: SearchScreenState)
 
             {/* ── Content ────────────────────────────────────────────────────── */}
             <View className="flex-1">
+                {contentReady && (
+                    <>
                 {isLoading && results.length === 0 ? (
                     <View className="flex-1 items-center pt-20 px-6">
                         <ActivityIndicator size="large" color="#FFD54F" />
@@ -196,6 +229,8 @@ export default function SearchFocusScreen({ setSearchFocus }: SearchScreenState)
                                 </Text>
                             </View>
                         )}
+                    </>
+                )}
                     </>
                 )}
             </View>

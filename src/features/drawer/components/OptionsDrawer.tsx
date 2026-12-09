@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { View, Image, FlatList } from 'react-native';
+import { View, Image } from 'react-native';
 import AnimatedPressable from '../../../components/AnimatedPressable';
 import { PlaylistArtwork } from '@/features/library/components/PlaylistArtwork';
 import { Text } from '../../../components/ui/text';
@@ -19,7 +19,7 @@ interface MusicOptionsDrawerProps {
 }
 
 export function OptionsDrawer({ image, title, subtitle, actions }: MusicOptionsDrawerProps) {
-  const renderItem = ({ item }: { item: ActionItem }) => (
+  const renderAction = (item: ActionItem) => (
     <AnimatedPressable
       onPress={item.onPress}
       className='flex-row items-center py-[14px] px-4'
@@ -54,15 +54,14 @@ export function OptionsDrawer({ image, title, subtitle, actions }: MusicOptionsD
       {/* Divider */}
       <View className='w-full border-b border-muted mb-2' />
 
-      {/* Actions List */}
-      <FlatList
-        data={actions}
-        keyExtractor={(item, index) => `${item.label}-${index}`}
-        renderItem={renderItem}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: 4 }}
-        bounces={false}
-      />
+      {/* Actions List — static rows, no virtualization needed */}
+      <View style={{ paddingTop: 4 }}>
+        {actions.map((item, index) => (
+          <React.Fragment key={`${item.label}-${index}`}>
+            {renderAction(item)}
+          </React.Fragment>
+        ))}
+      </View>
     </View>
   );
 }
