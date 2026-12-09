@@ -257,6 +257,12 @@
 > 1,976 lines, incl. previously unrecorded YTM slice files). Suites 389
 > green, `tsc --noEmit` clean. Working tree:
 > **272 files, 36,738 lines**. Re-baseline on commit.
+> Structural delta (perf/navigation-feel, tab transitions): +`lib/tabTransitions.ts`
+> (67) +`lib/tabTransitions.test.ts` (85, 11 tests); `(tabs)/_layout` uses the
+> standard tabPress + navigate bar with custom scene interpolators;
+> `lib` section reconciled (4 files + global.css). Suites 400 green,
+> `tsc --noEmit` clean. Working tree:
+> **274 files, 36,986 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -327,12 +333,14 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 3 files, 144 lines
+## `src/lib` + `src/global.css` — 5 files, 296 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/lib/theme.ts` | 80 | `THEME` + `NAV_THEME` color tokens |
 | `src/lib/utils.ts` | 5 | `cn()` class-name merger |
+| `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
+| `src/lib/tabTransitions.test.ts` | 85 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
 | `src/global.css` | 59 | NativeWind global stylesheet entry |
 
 ## `src/features/Toast` — 3 files, 314 lines

@@ -439,12 +439,23 @@ export default function RootLayout() {
                           name="admin-storage"
                           options={{
                             gestureEnabled: false,
+                            animation: 'slide_from_right',
                           }}
                         />
 
-                        <Stack.Screen name="admin-songs" />
+                        <Stack.Screen
+                          name="admin-songs"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
 
-                        <Stack.Screen name="admin-users" />
+                        <Stack.Screen
+                          name="admin-users"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
 
 
                       </Stack>
