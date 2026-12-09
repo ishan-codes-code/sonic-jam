@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
     View,
     TouchableOpacity,
@@ -199,15 +199,25 @@ function WideGenreCard({
     );
 }
 
-export default function ExploreGenres() {
+function ExploreGenres() {
     const router = useRouter();
 
-    const handleGenrePress = (genre: string) => {
+    const handleGenrePress = useCallback((genre: string) => {
         router.push({
             pathname: '/search/[genre]',
             params: { genre },
         } as any);
-    };
+    }, [router]);
+
+    // One stable handler per genre (GENRES is static) so the cards never see
+    // a new closure.
+    const pressHandlers = useMemo(() => {
+        const handlers: Record<string, () => void> = {};
+        for (const genre of GENRES) {
+            handlers[genre.name] = () => handleGenrePress(genre.name);
+        }
+        return handlers;
+    }, [handleGenrePress]);
 
     const renderGrid = () => {
         const rows: React.ReactNode[] = [];
@@ -218,21 +228,21 @@ export default function ExploreGenres() {
 
             if (genre.size === 'large') {
                 rows.push(
-                    <LargeGenreCard key={genre.id} genre={genre} onPress={() => handleGenrePress(genre.name)} />
+                    <LargeGenreCard key={genre.id} genre={genre} onPress={pressHandlers[genre.name]} />
                 );
                 i++;
             } else if (genre.size === 'wide') {
                 rows.push(
-                    <WideGenreCard key={genre.id} genre={genre} onPress={() => handleGenrePress(genre.name)} />
+                    <WideGenreCard key={genre.id} genre={genre} onPress={pressHandlers[genre.name]} />
                 );
                 i++;
             } else {
                 const next = GENRES[i + 1];
                 rows.push(
                     <View key={`row-${i}`} className="flex-row" style={{ gap: CARD_GAP }}>
-                        <SmallGenreCard genre={genre} onPress={() => handleGenrePress(genre.name)} />
+                        <SmallGenreCard genre={genre} onPress={pressHandlers[genre.name]} />
                         {next ? (
-                            <SmallGenreCard genre={next} onPress={() => handleGenrePress(next.name)} />
+                            <SmallGenreCard genre={next} onPress={pressHandlers[next.name]} />
                         ) : (
                             <View className="flex-1" />
                         )}
@@ -254,3 +264,5 @@ export default function ExploreGenres() {
         </View>
     );
 }
+
+export default React.memo(ExploreGenres);

@@ -12,7 +12,10 @@ const BottomSheetWithLayout = BottomSheet as unknown as React.ComponentType<
 export const GlobalBottomSheet = () => {
   const sheetRef = useRef<BottomSheet>(null);
   const isMounted = useRef(false);
-  const { content, snapPoint, close, isOpen } = useDrawerStore();
+  const content = useDrawerStore((s) => s.content);
+  const snapPoint = useDrawerStore((s) => s.snapPoint);
+  const close = useDrawerStore((s) => s.close);
+  const isOpen = useDrawerStore((s) => s.isOpen);
 
   useEffect(() => {
     if (!isMounted.current) {
