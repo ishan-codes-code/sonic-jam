@@ -32,6 +32,10 @@ export const searchItunes = async (
     artwork: upgradeArtwork(item.artworkUrl100),
     preview: item.previewUrl,
     duration: formatDuration(item.trackTimeMillis),
+    durationSec:
+      item.trackTimeMillis > 0
+        ? Math.round(item.trackTimeMillis / 1000)
+        : undefined,
     year: extractYear(item.releaseDate),
     genre: item.primaryGenreName,
     type: "song",

@@ -5,9 +5,13 @@ import type { TasteSignalType } from "../api/recommendationApi";
 import { resolveStream } from "../api/playbackApi";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
-import type { PlaySongMetadata, SmartQueueTrack } from "../types";
+import type { SmartQueueTrack } from "../types";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
 import { collectStaleTailMediaIds } from "../utils/streamHelpers";
+import {
+  buildResolvePayload,
+  isSoftTrackMatch,
+} from "../utils/resolvePayload";
 import {
   extractYear,
   formatDuration,
@@ -74,52 +78,6 @@ export function cancelSmartQueueWork(): void {
   radioGeneration++;
 }
 
-function normalizeTrackText(value?: string) {
-  return (value ?? "")
-    .toLowerCase()
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
-    .replace(/feat\.?|ft\.?|with|&/g, " ")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function getSignificantTokens(value?: string) {
-  return normalizeTrackText(value)
-    .split(" ")
-    .filter((token) => token.length > 2);
-}
-
-function hasSoftTokenOverlap(source?: string, candidate?: string) {
-  const sourceTokens = getSignificantTokens(source);
-  if (sourceTokens.length === 0) return false;
-
-  const candidateText = normalizeTrackText(candidate);
-  if (!candidateText) return false;
-
-  const matchedTokens = sourceTokens.filter((token) =>
-    candidateText.includes(token),
-  ).length;
-
-  return matchedTokens / sourceTokens.length >= 0.5;
-}
-
-function isSoftTrackMatch(
-  recommendationTitle: string,
-  recommendationArtist: string,
-  resultTitle?: string,
-  resultArtist?: string,
-) {
-  const titleMatches =
-    hasSoftTokenOverlap(recommendationTitle, resultTitle) ||
-    hasSoftTokenOverlap(resultTitle, recommendationTitle);
-  const artistMatches =
-    hasSoftTokenOverlap(recommendationArtist, resultArtist) ||
-    hasSoftTokenOverlap(resultArtist, recommendationArtist);
-
-  return titleMatches && artistMatches;
-}
-
 function getSmartQueueWindowLength(tracks: SmartQueueTrack[]) {
   const { cancelledIds } = useSmartQueueStore.getState();
 
@@ -151,46 +109,6 @@ function getRemainingNativeTracks(
 ) {
   if (queueLength === 0) return 0;
   return Math.max(queueLength - ((activeIndex ?? 0) + 1), 0);
-}
-
-function buildResolvePayload(track: SmartQueueTrack): PlaySongMetadata {
-  const rec = track.recommendation;
-  const itunes = track.enrichedTrack;
-
-  if (
-    itunes &&
-    isSoftTrackMatch(rec.title, rec.artist, itunes.title, itunes.artist)
-  ) {
-    let durationSeconds: number | undefined;
-
-    if (itunes.duration) {
-      const parts = itunes.duration.split(":");
-      if (parts.length === 2) {
-        const mins = parseInt(parts[0], 10);
-        const secs = parseInt(parts[1], 10);
-        if (!isNaN(mins) && !isNaN(secs)) {
-          durationSeconds = mins * 60 + secs;
-        }
-      }
-    }
-
-    return {
-      trackName: itunes.title,
-      artistName: itunes.artist,
-      image: itunes.artwork ?? rec.image ?? null,
-      duration: durationSeconds ?? rec.duration ?? undefined,
-      trackKey: rec.trackKey,
-      externalId: itunes.id,
-    };
-  }
-
-  return {
-    trackName: rec.title,
-    artistName: rec.artist,
-    image: rec.image ?? null,
-    duration: rec.duration ?? undefined,
-    trackKey: rec.trackKey,
-  };
 }
 
 // Remove the stale committed radio tail: every non-manual item after the
@@ -632,6 +550,10 @@ async function enrichTrack(track: SmartQueueTrack) {
         artwork: enrichedArtwork || undefined,
         preview: item.previewUrl || "",
         duration: formatDuration(item.trackTimeMillis),
+        durationSec:
+          item.trackTimeMillis > 0
+            ? Math.round(item.trackTimeMillis / 1000)
+            : undefined,
         year: extractYear(item.releaseDate),
         genre: item.primaryGenreName || "",
         type: "song",

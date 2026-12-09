@@ -3,6 +3,7 @@ import { View, TouchableOpacity, ViewStyle, Share } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Image } from 'expo-image';
 import { CleanedSearchResult } from '@/features/search/types';
+import { buildPlayPayload } from '@/features/search/utils/playPayload';
 import { cn } from '@/lib/utils';
 import { Play, SkipForward, ListMusic, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
@@ -35,24 +36,12 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
 
     const handlePlayNext = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await playNext({
-            externalId: song.id,
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            duration: typeof song.duration === 'string' ? parseInt(song.duration, 10) : song.duration,
-        });
+        await playNext(buildPlayPayload(song));
     }, [playNext, song]);
 
     const handleAddToQueue = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await addToQueue({
-            externalId: song.id,
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            duration: typeof song.duration === 'string' ? parseInt(song.duration, 10) : song.duration,
-        });
+        await addToQueue(buildPlayPayload(song));
     }, [addToQueue, song]);
 
     const actions = useMemo(() => {

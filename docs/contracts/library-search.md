@@ -40,6 +40,21 @@ Backend implementation: `src/features/library/api/library.api.ts`, `src/features
 
 - `GET /discovery/genre?genre=<name>&limit=<n>` → `Song[]` (default limit 20). Client caches 10 minutes.
 
+## Backend song search (`GET /search`) — **[Confirmed]**
+
+- `GET /search?q=<query>&limit=<n>` → array of `{ youtubeId, trackName, artistName, albumName|null,
+  durationSec|null, image|null, source: 'ytm' }`. The client sends `limit: 15` and maps each item to a
+  `CleanedSearchResult` with `source: 'ytm'` and `id`/`youtubeId` set to the video id
+  (`search/api/ytmSearch.api.ts`, pure mapping in `search/utils/ytmHelpers.ts`).
+- Used two ways: forced when the SearchFocusScreen "YouTube Music" toggle is ON (persisted in
+  AsyncStorage, default OFF), or as an automatic fallback when the iTunes search returns nothing or
+  fails with a non-abort error (`searchWithFallback` in `search/utils/`; aborts propagate and never
+  fall back). Fallback rows carry `source: 'ytm'` like forced ones, so play payloads, the
+  queue card marker, and Share-hiding treat both identically.
+- `CleanedSearchResult` also carries `durationSec?` (exact seconds; the iTunes mappers set it from
+  `trackTimeMillis`, absent on rows persisted before it existed) alongside the `duration` display
+  string that older persisted rows still parse from.
+
 ## Third-party (NOT backend contracts)
 
 - iTunes Search (`itunes.apple.com/search`), iTunes Lookup (`itunes.apple.com/lookup`), and Apple RSS
