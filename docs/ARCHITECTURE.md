@@ -238,6 +238,41 @@
   admin screens + genre push `slide_from_right`. Suites 400 green,
   `tsc --noEmit` clean. Working tree: **274 files, 36,986 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (feat/search-redesign, search pages redesign):
+  +`search/components/SearchSourceChips.tsx` (69, memoized
+  Default/YouTube Music pills over the YTM-toggle selector) +
+  `search/components/SearchResultsSkeleton.tsx` (55, static 8-row loading
+  skeleton) +`search/utils/rowDuration.ts` (27, `formatRowDuration()`) +
+  `rowDuration.test.ts` (78, 11 tests); `SearchFocusScreen` 262→256 (chips
+  replace the Switch row, 44px back+input header, skeleton replaces the
+  spinner, results rows show duration); `SearchScreen` 53→52 (dead Camera
+  icon removed, Pressable fake bar); `RemoteSongListCard` 348→365 (optional
+  `showDuration`; the recorded 375 was stale). Search tree (§4) + inventory
+  reconciled (32 files, 2,198 lines). Suites 411 green, `tsc --noEmit`
+  clean. Working tree: **278 files, 37,225 lines**.
+  Re-baseline the commit hash on commit.
+- Structural delta (feat/search-redesign, row-duration revert):
+  -`search/utils/rowDuration.ts` (27) -`rowDuration.test.ts` (78, 11 tests);
+  `RemoteSongListCard` 365→348 (optional `showDuration` removed, row back to
+  its pre-redesign bytes); `SearchFocusScreen` 256→255. Search tree (§4) +
+  inventory reconciled (30 files, 2,092 lines). Suites 400 green,
+  `tsc --noEmit` clean. Working tree: **276 files, 37,102 lines**.
+  Re-baseline the commit hash on commit.
+- Structural delta (feat/search-redesign, chips fix): `SearchSourceChips`
+  69→52 (colors + layout via className like every other button in the app
+  — amber-400/black selected, #282828/grey unselected — after the
+  StyleSheet-delivered chip background did not render; opacity-only press
+  feedback); chips render only while a query is typed (hidden over
+  recents). Search tree (§4) + inventory reconciled (30 files, 2,075
+  lines). Suites 400 green, `tsc --noEmit` clean. Working tree:
+  **276 files, 37,085 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/search-redesign, history-row look): `HistorySongCard`
+  276→288 (row mirrors the song-row design: 48px artwork with ml-4/mr-3,
+  list-size URL + recyclingKey, same title/subtitle sizes, ghost icon
+  buttons with EllipsisVertical; playedAt line, remove flow and dialog
+  untouched). History section reconciled (5 files, 507 lines). Suites 400
+  green, `tsc --noEmit` clean. Working tree: **276 files, 37,104 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -431,7 +466,7 @@ src/features/
 │   └── utils/progress.ts  utils/song.ts
 ├── profile/                      # account screen (3 files)
 │   ├── components/index.ts  components/ProfileAvatar.tsx  screens/ProfileScreen.tsx
-├── search/                       # search + genres (28 files)
+├── search/                       # search + genres (30 files)
 │   ├── index.ts  types/index.ts  api/genre.api.ts  api/itunes.api.ts  api/ytmSearch.api.ts
 │   ├── store/searchPrefsStore.ts  hooks/useGenreTracks.ts  hooks/useRecentSongs.ts
 │   ├── hooks/useSearchHistory.ts  hooks/useSearchQuery.ts  hooks/useYtmSearchEnabled.ts
@@ -439,7 +474,8 @@ src/features/
 │   ├── utils/playPayload.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts
 │   ├── utils/*.test.ts (activeQuery, artwork, hydration, playPayload, searchWithFallback, ytmHelpers)
 │   ├── screens/GenreScreen.tsx  screens/SearchFocusScreen.tsx  screens/SearchScreen.tsx
-│   └── components/ExploreGenres.tsx
+│   └── components/ExploreGenres.tsx  components/SearchSourceChips.tsx
+│       components/SearchResultsSkeleton.tsx
 ├── server/                       # runtime server config + setup/switch UI (26 files)
 │   ├── index.ts  api/serverValidation.ts  api/serverValidation.test.ts
 │   ├── api/setupApi.ts  api/setupApi.test.ts  # setup token/config/poll

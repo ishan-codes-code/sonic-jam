@@ -2,18 +2,15 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
     View,
     FlatList,
-    ActivityIndicator,
     TouchableOpacity,
     TextInput,
     ListRenderItemInfo,
     StyleSheet,
     Keyboard,
-    Switch,
-    Platform,
     InteractionManager,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { X, ArrowLeft, Music } from 'lucide-react-native';
+import { X, ArrowLeft, Music, Search } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { useSearchQuery } from '../hooks/useSearchQuery';
 import { useRecentSongs } from '../hooks/useRecentSongs';
@@ -22,6 +19,8 @@ import { buildPlayPayload } from '../utils/playPayload';
 import { getListArtworkUrl } from '../utils/artwork';
 import { Image as ExpoImage } from 'expo-image';
 import { HistorySongCard } from '@/features/history/components/HistorySongCard';
+import SearchSourceChips from '../components/SearchSourceChips';
+import SearchResultsSkeleton from '../components/SearchResultsSkeleton';
 import { SearchScreenState, CleanedSearchResult } from '../types';
 import type { PlaySongMetadata } from '@/features/playback/types';
 import SongListCard from '../../../components/RemoteSongListCard';
@@ -40,7 +39,7 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
     const [localQuery, setLocalQuery] = useState('');
     const [contentReady, setContentReady] = useState(false);
     const inputRef = useRef<TextInput>(null);
-    const { ytmEnabled, setYtmEnabled } = useYtmSearchEnabled();
+    const { ytmEnabled } = useYtmSearchEnabled();
     const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes');
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
     const { play, playNext, addToQueue } = usePlayer();
@@ -139,16 +138,21 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
     return (
         <SafeAreaView className="flex-1 bg-background">
             {/* ── Search Header ──────────────────────────────────────────────── */}
-            <View className="flex-row items-center gap-3">
-                <View className="flex-1 flex-row items-center bg-[#282828] h-12 px-4 ">
-                    <TouchableOpacity onPress={handleCancel} activeOpacity={0.7}>
-                        <Icon as={ArrowLeft} color="#9ca3af" className='h-6 w-6' />
-                    </TouchableOpacity>
+            <View className="flex-row items-center mx-3 mt-2 mb-1">
+                <TouchableOpacity
+                    onPress={handleCancel}
+                    activeOpacity={0.7}
+                    className="w-11 h-11 items-center justify-center"
+                >
+                    <Icon as={ArrowLeft} color="#9ca3af" className='h-6 w-6' />
+                </TouchableOpacity>
+                <View className="flex-1 flex-row items-center bg-[#282828] h-11 rounded-xl px-3">
+                    <Search size={18} color="#9ca3af" />
                     <TextInput
                         ref={inputRef}
                         value={localQuery}
                         onChangeText={handleQueryChange}
-                        placeholder="Search Songs..."
+                        placeholder="Search songs..."
                         placeholderTextColor="#9ca3af"
                         className="flex-1 text-white text-md h-full px-2"
                         keyboardType="default"
@@ -168,26 +172,15 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
                 </View>
             </View>
 
-            {/* ── Search source toggle ───────────────────────────────────────── */}
-            <View className="flex-row items-center justify-between px-4 py-2">
-                <Text className="text-sm text-muted-foreground">YouTube Music</Text>
-                <Switch
-                    value={ytmEnabled}
-                    onValueChange={setYtmEnabled}
-                    trackColor={{ false: '#374151', true: '#fbbf24' }}
-                    thumbColor={Platform.OS === 'ios' ? undefined : '#fff'}
-                />
-            </View>
+            {/* ── Search source chips (only while a query is typed) ──────────── */}
+            {localQuery.trim().length > 0 && <SearchSourceChips />}
 
             {/* ── Content ────────────────────────────────────────────────────── */}
             <View className="flex-1">
                 {contentReady && (
                     <>
                 {isLoading && results.length === 0 ? (
-                    <View className="flex-1 items-center pt-20 px-6">
-                        <ActivityIndicator size="large" color="#FFD54F" />
-                        <Text className="mt-4 text-muted-foreground text-center">Scanning the internet for your next 3-day obsession...</Text>
-                    </View>
+                    <SearchResultsSkeleton />
 
                 ) : error ? (
                     <View className="flex-1 items-center justify-center pt-10">
