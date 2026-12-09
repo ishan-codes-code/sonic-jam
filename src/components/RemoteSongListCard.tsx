@@ -6,6 +6,7 @@ import { EllipsisVertical, Play, ListMusic, Mic2, SkipForward, Share2 } from 'lu
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { CleanedSearchResult } from '../features/search/types';
+import { buildPlayPayload } from '../features/search/utils/playPayload';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import AnimatedPressable from './AnimatedPressable';
 
@@ -84,29 +85,20 @@ const SongListCard = React.memo(({ song, onPress, menuActions }: SongListCardPro
         onPressRef.current?.();
     }, []);
 
+    // One payload per row: plain data, also safe to capture in the swipe worklet below.
+    const playPayload = useMemo(() => buildPlayPayload(song), [song]);
+
     // Memoized Play Next handler
     const handlePlayNext = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await playNext({
-            externalId: song.id,
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            duration: typeof song.duration === 'string' ? parseInt(song.duration, 10) : song.duration,
-        });
-    }, [playNext, song]);
+        await playNext(playPayload);
+    }, [playNext, playPayload]);
 
     // Memoized Add to Queue handler
     const handleAddToQueue = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await addToQueue({
-            externalId: song.id,
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            duration: typeof song.duration === 'string' ? parseInt(song.duration, 10) : song.duration,
-        });
-    }, [addToQueue, song]);
+        await addToQueue(playPayload);
+    }, [addToQueue, playPayload]);
 
     const actions = useMemo(() => {
         if (!onPressRef.current) return [];
@@ -133,14 +125,18 @@ const SongListCard = React.memo(({ song, onPress, menuActions }: SongListCardPro
                     close();
                 },
             },
-            {
-                label: 'Share',
-                icon: <Icon as={Share2} size={18} className="mr-2" />,
-                onPress: () => {
-                    shareSong(song.id, song.title, true);
-                    close();
+            // No Share for YouTube Music rows: share builds an iTunes lookup
+            // that cannot resolve a video id.
+            ...(song.source === 'ytm' ? [] : [
+                {
+                    label: 'Share',
+                    icon: <Icon as={Share2} size={18} className="mr-2" />,
+                    onPress: () => {
+                        shareSong(song.id, song.title, true);
+                        close();
+                    },
                 },
-            },
+            ]),
         ];
     }, [
         handlePress,
@@ -150,6 +146,7 @@ const SongListCard = React.memo(({ song, onPress, menuActions }: SongListCardPro
         shareSong,
         song.id,
         song.title,
+        song.source,
     ]);
 
     const handleOpenOptions = useCallback(() => {
@@ -237,13 +234,7 @@ const SongListCard = React.memo(({ song, onPress, menuActions }: SongListCardPro
                         translateX.value = withSpring(MAX_TRANSLATE, { ...SNAP_SPRING, velocity: event.velocityX }, (done) => {
                             'worklet';
                             if (done) {
-                                runOnJS(playNext)({
-                                    externalId: song.id,
-                                    trackName: song.title,
-                                    artistName: song.artist,
-                                    image: song.artwork,
-                                    duration: typeof song.duration === 'string' ? parseInt(song.duration, 10) : song.duration,
-                                });
+                                runOnJS(playNext)(playPayload);
                                 translateX.value = withDelay(60, withSpring(0, SPRING_CONFIG, (f) => {
                                     'worklet';
                                     if (f) hasTriggered.value = false;
@@ -254,7 +245,7 @@ const SongListCard = React.memo(({ song, onPress, menuActions }: SongListCardPro
                         translateX.value = withSpring(0, { ...SNAP_SPRING, velocity: event.velocityX });
                     }
                 }),
-        [hasTriggered, playNext, song, startX, startY, translateX]
+        [hasTriggered, playNext, playPayload, startX, startY, translateX]
     );
 
     const cardStyle = useAnimatedStyle(() => {
@@ -347,7 +338,7 @@ const SongListCard = React.memo(({ song, onPress, menuActions }: SongListCardPro
                                 {song.title}
                             </Text>
                             <Text numberOfLines={1} className="text-sm text-muted-foreground mt-0.5">
-                                {`Song • ${song.artist}`}
+                                {song.source === 'ytm' ? `Song • ${song.artist} • YouTube Music` : `Song • ${song.artist}`}
                             </Text>
                         </View>
 

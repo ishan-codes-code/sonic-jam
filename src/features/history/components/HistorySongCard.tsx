@@ -18,6 +18,7 @@ import { useDeleteHistory } from "../hooks/useHistory";
 import { Icon } from "@/components/ui/icon";
 import { ListeningEvent } from "../types";
 import { CleanedSearchResult } from "@/features/search";
+import { buildPlayPayload } from "@/features/search/utils/playPayload";
 import { useBottomSheet } from "@/features/drawer";
 import { OptionsDrawer } from "@/features/drawer/components/OptionsDrawer";
 import { usePlayer } from "@/features/playback/hooks/usePlayer";
@@ -85,13 +86,8 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
         image: event.song.image,
         duration: 0,
       }
-      : {
-        externalId: song?.id ?? "",
-        trackName: song?.title ?? "",
-        artistName: song?.artist ?? "",
-        image: song?.artwork,
-        duration: typeof song?.duration === "string" ? parseInt(song.duration, 10) : song?.duration ?? 0,
-      };
+      : song ? buildPlayPayload(song) : null;
+    if (!trackData) return;
     await playNext(trackData);
   }, [playNext, event, song]);
 
@@ -105,13 +101,8 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
         image: event.song.image,
         duration: 0,
       }
-      : {
-        externalId: song?.id ?? "",
-        trackName: song?.title ?? "",
-        artistName: song?.artist ?? "",
-        image: song?.artwork,
-        duration: typeof song?.duration === "string" ? parseInt(song.duration, 10) : song?.duration ?? 0,
-      };
+      : song ? buildPlayPayload(song) : null;
+    if (!trackData) return;
     await addToQueue(trackData);
   }, [addToQueue, event, song]);
 
@@ -146,7 +137,9 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
             close();
           }
         },
-        {
+        // No Share for YouTube Music recents: share builds an iTunes lookup
+        // that cannot resolve a video id.
+        ...(song?.source === 'ytm' ? [] : [{
           label: "Share",
           icon: <Icon as={Share2} size={18} className="mr-2" />,
           onPress: () => {
@@ -159,7 +152,7 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
             }
             close();
           },
-        }
+        }])
       ]
       : [];
 

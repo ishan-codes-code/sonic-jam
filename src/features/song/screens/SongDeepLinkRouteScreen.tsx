@@ -1,4 +1,5 @@
 import { usePlayer } from '@/features/playback';
+import { buildPlayPayload } from '@/features/search/utils/playPayload';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -74,6 +75,10 @@ function itunesToCleanResult(item: ItunesLookupResult) {
     artwork,
     preview: item.previewUrl,
     duration: durationStr,
+    durationSec:
+      item.trackTimeMillis > 0
+        ? Math.round(item.trackTimeMillis / 1000)
+        : undefined,
     year,
     genre: item.primaryGenreName,
     type: 'song' as const,
@@ -126,17 +131,7 @@ export default function SongDeepLinkRoute() {
           const itunesResult = await fetchItunesSong(id.trim());
           const song = itunesToCleanResult(itunesResult);
 
-          // Convert duration string ("3:45") back to seconds
-          const [mins, secs] = song.duration.split(':').map(Number);
-          const durationSeconds = mins * 60 + secs;
-
-          const trackPromise = play({
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            externalId: song.id,
-            duration: durationSeconds,
-          });
+          const trackPromise = play(buildPlayPayload(song));
 
           router.replace('/player');
 

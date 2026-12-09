@@ -8,12 +8,16 @@ import {
     ListRenderItemInfo,
     StyleSheet,
     Keyboard,
+    Switch,
+    Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, ArrowLeft, Music } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { useSearchQuery } from '../hooks/useSearchQuery';
 import { useRecentSongs } from '../hooks/useRecentSongs';
+import { useYtmSearchEnabled } from '../hooks/useYtmSearchEnabled';
+import { buildPlayPayload } from '../utils/playPayload';
 import { HistorySongCard } from '@/features/history/components/HistorySongCard';
 import { SearchScreenState, CleanedSearchResult } from '../types';
 import SongListCard from '../../../components/RemoteSongListCard';
@@ -30,19 +34,14 @@ const styles = StyleSheet.create({
 
 export default function SearchFocusScreen({ setSearchFocus }: SearchScreenState) {
     const [localQuery, setLocalQuery] = useState('');
-    const { data: results = [], isLoading, error } = useSearchQuery(localQuery);
+    const { ytmEnabled, setYtmEnabled } = useYtmSearchEnabled();
+    const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes');
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
     const { play } = usePlayer();
 
     const handleSongPlay = useCallback((song: CleanedSearchResult) => {
         addSong(song);
-        play({
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            externalId: song.id,
-            duration: Number(song.duration),
-        });
+        play(buildPlayPayload(song));
     }, [addSong, play]);
 
     // The useSearchQuery hook handles debouncing internally.
@@ -102,6 +101,17 @@ export default function SearchFocusScreen({ setSearchFocus }: SearchScreenState)
                         </TouchableOpacity>
                     )}
                 </View>
+            </View>
+
+            {/* ── Search source toggle ───────────────────────────────────────── */}
+            <View className="flex-row items-center justify-between px-4 py-2">
+                <Text className="text-sm text-muted-foreground">YouTube Music</Text>
+                <Switch
+                    value={ytmEnabled}
+                    onValueChange={setYtmEnabled}
+                    trackColor={{ false: '#374151', true: '#fbbf24' }}
+                    thumbColor={Platform.OS === 'ios' ? undefined : '#fff'}
+                />
             </View>
 
             {/* ── Content ────────────────────────────────────────────────────── */}

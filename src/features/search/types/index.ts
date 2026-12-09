@@ -43,4 +43,10 @@ export interface CleanedSearchResult {
   year: string;
   genre: string;
   type: ItunesResultType;
+  /** Exact duration in seconds when the source provided one. Absent on rows persisted before this field existed. */
+  durationSec?: number;
+  /** Which backend produced this row. Undefined means iTunes (the historical default). */
+  source?: 'itunes' | 'ytm';
+  /** YouTube video id. Set on 'ytm' rows (where it equals `id`); absent on iTunes rows. */
+  youtubeId?: string;
 }

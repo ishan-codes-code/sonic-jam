@@ -38,6 +38,8 @@ type BaseMetadata = {
   trackName: string;
   artistName: string;
   duration?: number;
+  albumName?: string | null;
+  youtubeId?: string;
 };
 
 export type PlaySongMetadata =
@@ -49,6 +51,12 @@ export type PlaySongMetadata =
   | (BaseMetadata & {
       trackKey: string;
       externalId?: undefined;
+      image?: string | null;
+    })
+  | (BaseMetadata & {
+      youtubeId: string;
+      externalId?: undefined;
+      trackKey?: undefined;
       image?: string | null;
     });
 

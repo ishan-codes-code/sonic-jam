@@ -8,6 +8,7 @@ export interface RecommendationTrack {
   image?: string | null;
   duration?: number | null;
   trackKey: string;
+  youtubeId?: string | null;
   score: number;
 }
 
@@ -34,6 +35,7 @@ export const getRecommendations = async (
         image: item.image,
         duration: item.duration,
         trackKey: item.trackKey,
+        youtubeId: item.youtubeId,
         score: item.score,
       };
     });
