@@ -238,6 +238,19 @@
   admin screens + genre push `slide_from_right`. Suites 400 green,
   `tsc --noEmit` clean. Working tree: **274 files, 36,986 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (feat/search-redesign, search pages redesign):
+  +`search/components/SearchSourceChips.tsx` (69, memoized
+  Default/YouTube Music pills over the YTM-toggle selector) +
+  `search/components/SearchResultsSkeleton.tsx` (55, static 8-row loading
+  skeleton) +`search/utils/rowDuration.ts` (27, `formatRowDuration()`) +
+  `rowDuration.test.ts` (78, 11 tests); `SearchFocusScreen` 262→256 (chips
+  replace the Switch row, 44px back+input header, skeleton replaces the
+  spinner, results rows show duration); `SearchScreen` 53→52 (dead Camera
+  icon removed, Pressable fake bar); `RemoteSongListCard` 348→365 (optional
+  `showDuration`; the recorded 375 was stale). Search tree (§4) + inventory
+  reconciled (32 files, 2,198 lines). Suites 411 green, `tsc --noEmit`
+  clean. Working tree: **278 files, 37,225 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -431,15 +444,16 @@ src/features/
 │   └── utils/progress.ts  utils/song.ts
 ├── profile/                      # account screen (3 files)
 │   ├── components/index.ts  components/ProfileAvatar.tsx  screens/ProfileScreen.tsx
-├── search/                       # search + genres (28 files)
+├── search/                       # search + genres (32 files)
 │   ├── index.ts  types/index.ts  api/genre.api.ts  api/itunes.api.ts  api/ytmSearch.api.ts
 │   ├── store/searchPrefsStore.ts  hooks/useGenreTracks.ts  hooks/useRecentSongs.ts
 │   ├── hooks/useSearchHistory.ts  hooks/useSearchQuery.ts  hooks/useYtmSearchEnabled.ts
 │   ├── utils/itunesHelpers.ts  utils/activeQuery.ts  utils/artwork.ts  utils/hydration.ts
-│   ├── utils/playPayload.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts
-│   ├── utils/*.test.ts (activeQuery, artwork, hydration, playPayload, searchWithFallback, ytmHelpers)
+│   ├── utils/playPayload.ts  utils/rowDuration.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts
+│   ├── utils/*.test.ts (activeQuery, artwork, hydration, playPayload, rowDuration, searchWithFallback, ytmHelpers)
 │   ├── screens/GenreScreen.tsx  screens/SearchFocusScreen.tsx  screens/SearchScreen.tsx
-│   └── components/ExploreGenres.tsx
+│   └── components/ExploreGenres.tsx  components/SearchSourceChips.tsx
+│       components/SearchResultsSkeleton.tsx
 ├── server/                       # runtime server config + setup/switch UI (26 files)
 │   ├── index.ts  api/serverValidation.ts  api/serverValidation.test.ts
 │   ├── api/setupApi.ts  api/setupApi.test.ts  # setup token/config/poll

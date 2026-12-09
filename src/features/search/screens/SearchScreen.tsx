@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search, User, Camera } from 'lucide-react-native';
+import { Search, User } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { SearchScreenState } from '../types';
 import ExploreGenres from '../components/ExploreGenres';
@@ -19,23 +19,22 @@ function SearchScreen({ searchFocus, setSearchFocus }: SearchScreenState) {
 
                         <Text variant="h1" className="text-2xl font-display text-foreground">Search</Text>
                     </View>
-                    <TouchableOpacity activeOpacity={0.7}>
-                        <Camera size={26} color="#ffffff" />
-                    </TouchableOpacity>
                 </View>
 
                 {/* Fake Search Bar Button */}
                 <View className="px-4 pb-6">
-                    <TouchableOpacity
-                        activeOpacity={0.9}
+                    <Pressable
                         onPress={() => setSearchFocus(true)}
+                        accessibilityRole="search"
+                        accessibilityLabel="Search songs"
                         className="flex-row items-center bg-white rounded-md h-14 px-4 shadow-sm"
+                        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
                     >
                         <Search size={24} color="#18181b" strokeWidth={2.5} className="mr-3" />
                         <Text className="text-[#18181b] text-[17px] font-semibold font-sans">
                             What do you want to listen to?
                         </Text>
-                    </TouchableOpacity>
+                    </Pressable>
                 </View>
 
 
