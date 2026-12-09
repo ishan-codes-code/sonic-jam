@@ -244,6 +244,19 @@
 > (330 + 14 new), `tsc --noEmit` clean, lint 24E/102W (base 26E/102W, -2
 > dead display-name errors). Working tree:
 > **255 files, 35,469 lines**. Re-baseline on commit.
+> Structural delta (perf/search-open-and-drawer + perf/scroll-drawer-polish,
+> search prefs store): +`search/store/searchPrefsStore.ts` (135, zustand
+> recents + YTM-toggle cache: once-per-slice AsyncStorage hydration,
+> user-write-wins, failed-read retry) +`search/utils/hydration.ts` (51, pure
+> ordering transitions) +`search/utils/hydration.test.ts` (113, 9 tests);
+> `useRecentSongs` 68→25 + `useYtmSearchEnabled` 41→20 (thin store
+> selectors, persistence owned by the store); +`search/utils/activeQuery.ts`
+> (10, live-input gate for the debounced query) +`activeQuery.test.ts` (32,
+> 3 tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
+> `artwork.test.ts` (63, 6 tests). Search section reconciled (28 files,
+> 1,976 lines, incl. previously unrecorded YTM slice files). Suites 389
+> green, `tsc --noEmit` clean. Working tree:
+> **272 files, 36,738 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -532,23 +545,38 @@
 | `src/features/profile/components/ProfileAvatar.tsx` | 49 | Memoized avatar button † |
 | `src/features/profile/screens/ProfileScreen.tsx` | 147 | Account display + logout + version footer |
 
-## `src/features/search` — 13 files, 933 lines
+## `src/features/search` — 28 files, 1976 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/search/index.ts` | 5 | Barrel (types, screens, search/history hooks) |
-| `src/features/search/types/index.ts` | 46 | `CleanedSearchResult` + raw iTunes shapes + focus state |
+| `src/features/search/types/index.ts` | 52 | `CleanedSearchResult` + raw iTunes shapes + focus state |
 | `src/features/search/api/genre.api.ts` | 7 | `getGenreTracks()` (`GET /discovery/genre`) |
-| `src/features/search/api/itunes.api.ts` | 39 | `searchItunes()` + result cleaning |
+| `src/features/search/api/itunes.api.ts` | 43 | `searchItunes()` + result cleaning |
+| `src/features/search/api/ytmSearch.api.ts` | 20 | `searchYtm()` (`GET /search`, limit 15) + `mapYtmResult` re-export |
+| `src/features/search/store/searchPrefsStore.ts` | 135 | Zustand recents + YTM-toggle cache: once-per-slice AsyncStorage hydration (user-write-wins, failed-read retry), sync writes + persist |
 | `src/features/search/utils/itunesHelpers.ts` | 16 | `formatDuration()`, `upgradeArtwork()`, `extractYear()` |
+| `src/features/search/utils/activeQuery.ts` | 10 | `getActiveQuery()` live-input gate for the debounced query |
+| `src/features/search/utils/activeQuery.test.ts` | 32 | `node:test` (3): debounce passthrough, cleared/whitespace input |
+| `src/features/search/utils/artwork.ts` | 27 | `getListArtworkUrl()` list-size (192px) YTM/iTunes rewrites |
+| `src/features/search/utils/artwork.test.ts` | 63 | `node:test` (6): YTM/iTunes rewrites, small-size + other-URL passthrough, empty |
+| `src/features/search/utils/hydration.ts` | 51 | Pure hydration ordering: stored-vs-user-write precedence, failed reads stay retryable |
+| `src/features/search/utils/hydration.test.ts` | 113 | `node:test` (9): apply/missing/write ordering/failure passthrough/retry |
+| `src/features/search/utils/playPayload.ts` | 67 | `durationToSeconds()` + `buildPlayPayload()` search-row → play payload |
+| `src/features/search/utils/playPayload.test.ts` | 142 | `node:test` (11): duration sources/parsing, iTunes vs ytm variants, album/duration |
+| `src/features/search/utils/searchWithFallback.ts` | 39 | `searchWithFallback()` primary→fallback search with abort passthrough |
+| `src/features/search/utils/searchWithFallback.test.ts` | 151 | `node:test` (7): passthrough/empty/error/abort/fallback-failure cases |
+| `src/features/search/utils/ytmHelpers.ts` | 34 | `YtmSearchItem` type + pure `/search` → row mapper |
+| `src/features/search/utils/ytmHelpers.test.ts` | 67 | `node:test` (2): full item, null degradation |
 | `src/features/search/hooks/useGenreTracks.ts` | 11 | Cached genre-tracks query |
-| `src/features/search/hooks/useRecentSongs.ts` | 68 | AsyncStorage recent-songs list (max 20) |
+| `src/features/search/hooks/useRecentSongs.ts` | 25 | Recents selector over the prefs store (persistence owned by `store/searchPrefsStore.ts`) |
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
-| `src/features/search/hooks/useSearchQuery.ts` | 24 | Debounced (300ms) iTunes search query |
-| `src/features/search/screens/GenreScreen.tsx` | 157 | Genre detail screen † |
-| `src/features/search/screens/SearchFocusScreen.tsx` | 193 | Focused search-results screen † |
-| `src/features/search/screens/SearchScreen.tsx` | 50 | Search landing screen † |
-| `src/features/search/components/ExploreGenres.tsx` | 256 | Genre card grid (press/large/small/wide cards) † |
+| `src/features/search/hooks/useSearchQuery.ts` | 32 | Debounced (300ms) search query (iTunes + YTM fallback, forced-YTM source, live-input active query) |
+| `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
+| `src/features/search/screens/GenreScreen.tsx` | 170 | Genre detail screen † |
+| `src/features/search/screens/SearchFocusScreen.tsx` | 262 | Focused search-results screen (persistent overlay, deferred focus + content, artwork prefetch) |
+| `src/features/search/screens/SearchScreen.tsx` | 53 | Memoized search landing screen (ignores focus flips) |
+| `src/features/search/components/ExploreGenres.tsx` | 268 | Memoized genre card grid (press/large/small/wide cards, stable handlers) |
 
 ## `src/features/server` — 39 files, 13053 lines
 

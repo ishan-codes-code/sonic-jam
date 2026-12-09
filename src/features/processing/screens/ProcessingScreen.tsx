@@ -31,7 +31,7 @@ export default function ProcessingScreen() {
   const router = useRouter();
   const [activeSection, setActiveSection] = useState<ProcessingSectionKey>("processing");
   const { activeJobs, sectionOptions } = useProcessingJobs(activeSection);
-  const { getCompletedActions, handlePlay, openAddToPlaylist } = useJobActions();
+  const { getCompletedActions, handlePlay, openAddToPlaylist, queuePlayNext, queueAddToQueue } = useJobActions();
 
   useEffect(() => {
     const activeOption = sectionOptions.find((option) => option.key === activeSection);
@@ -51,6 +51,8 @@ export default function ProcessingScreen() {
             <RemoteSongListCard
               song={toRemoteSong(item.song)}
               onPress={() => handlePlay(item)}
+              onPlayNext={queuePlayNext}
+              onAddToQueue={queueAddToQueue}
               menuActions={getCompletedActions(item)}
             />
           </View>
@@ -66,7 +68,7 @@ export default function ProcessingScreen() {
         </View>
       );
     },
-    [activeSection, getCompletedActions, handlePlay, openAddToPlaylist]
+    [activeSection, getCompletedActions, handlePlay, openAddToPlaylist, queuePlayNext, queueAddToQueue]
   );
 
   const listHeader = useMemo(

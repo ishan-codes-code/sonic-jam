@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { BackHandler, Dimensions } from 'react-native';
 import BottomSheet, { BottomSheetView, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import { useDrawerStore } from '../store/drawerStore';
@@ -8,6 +8,21 @@ const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const BottomSheetWithLayout = BottomSheet as unknown as React.ComponentType<
   React.ComponentProps<typeof BottomSheet> & { onLayout?: () => void }
 >;
+
+// Constant gorhom props hoisted so every prop is referentially stable across
+// renders (the store clearing `content` after close still re-renders, but
+// gorhom no longer sees new config objects).
+const SHEET_CONTAINER_STYLE = { zIndex: 9999, elevation: 9999 };
+const SHEET_BACKGROUND_STYLE = { backgroundColor: "#0a0a0a" };
+const SHEET_HANDLE_STYLE = { backgroundColor: "#a1a1aa" };
+const SHEET_ANIMATION_CONFIGS = {
+  damping: 32,
+  stiffness: 300,
+  mass: 0.5,
+  overshootClamping: true,
+  restDisplacementThreshold: 0.01,
+  restSpeedThreshold: 0.01,
+} as unknown as React.ComponentProps<typeof BottomSheet>['animationConfigs'];
 
 export const GlobalBottomSheet = () => {
   const sheetRef = useRef<BottomSheet>(null);
@@ -63,32 +78,32 @@ export const GlobalBottomSheet = () => {
     }
   }, [close]);
 
+  const handleLayout = useCallback(() => {
+    isMounted.current = true;
+  }, []);
+
+  const snapPoints = useMemo(
+    () => (snapPoint !== undefined ? (Array.isArray(snapPoint) ? snapPoint : [snapPoint]) : undefined),
+    [snapPoint],
+  );
+
   return (
     <BottomSheetWithLayout
       ref={sheetRef}
       index={-1}
-      onLayout={() => {
-        isMounted.current = true;
-      }}
-      containerStyle={{ zIndex: 9999, elevation: 9999 }}
-      snapPoints={snapPoint !== undefined ? (Array.isArray(snapPoint) ? snapPoint : [snapPoint]) : undefined}
+      onLayout={handleLayout}
+      containerStyle={SHEET_CONTAINER_STYLE}
+      snapPoints={snapPoints}
       enableDynamicSizing={snapPoint === undefined}
       maxDynamicContentSize={SCREEN_HEIGHT * 0.9}
       enablePanDownToClose
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustResize"
-      backgroundStyle={{ backgroundColor: "#0a0a0a" }}
-      handleIndicatorStyle={{ backgroundColor: "#a1a1aa" }}
+      backgroundStyle={SHEET_BACKGROUND_STYLE}
+      handleIndicatorStyle={SHEET_HANDLE_STYLE}
       backdropComponent={renderBackdrop}
-      animationConfigs={{
-        damping: 32,
-        stiffness: 300,
-        mass: 0.5,
-        overshootClamping: true,
-        restDisplacementThreshold: 0.01,
-        restSpeedThreshold: 0.01,
-      } as unknown as React.ComponentProps<typeof BottomSheet>['animationConfigs']}
+      animationConfigs={SHEET_ANIMATION_CONFIGS}
       onChange={handleSheetChange}
     >
       {snapPoint === undefined ? (

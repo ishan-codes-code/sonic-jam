@@ -19,8 +19,11 @@ import { useSearchQuery } from '../hooks/useSearchQuery';
 import { useRecentSongs } from '../hooks/useRecentSongs';
 import { useYtmSearchEnabled } from '../hooks/useYtmSearchEnabled';
 import { buildPlayPayload } from '../utils/playPayload';
+import { getListArtworkUrl } from '../utils/artwork';
+import { Image as ExpoImage } from 'expo-image';
 import { HistorySongCard } from '@/features/history/components/HistorySongCard';
 import { SearchScreenState, CleanedSearchResult } from '../types';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import SongListCard from '../../../components/RemoteSongListCard';
 import { Icon } from '@/components/ui/icon';
 import { usePlayer } from '@/features/playback';
@@ -40,12 +43,22 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
     const { ytmEnabled, setYtmEnabled } = useYtmSearchEnabled();
     const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes');
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
-    const { play } = usePlayer();
+    const { play, playNext, addToQueue } = usePlayer();
 
     const handleSongPlay = useCallback((song: CleanedSearchResult) => {
         addSong(song);
         play(buildPlayPayload(song));
     }, [addSong, play]);
+
+    // Stable per-screen queue handlers for the rows (rows must not call
+    // usePlayer() themselves).
+    const handlePlayNext = useCallback((payload: PlaySongMetadata) => {
+        void playNext(payload);
+    }, [playNext]);
+
+    const handleAddToQueue = useCallback((payload: PlaySongMetadata) => {
+        void addToQueue(payload);
+    }, [addToQueue]);
 
     // The useSearchQuery hook handles debouncing internally.
     const handleQueryChange = useCallback((text: string) => {
@@ -86,6 +99,17 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
         return () => cancelAnimationFrame(id);
     }, [searchFocus]);
 
+    // Prefetch list-size artwork when results arrive so the first scroll does
+    // not decode images on the fly. Fire and forget; errors ignored.
+    useEffect(() => {
+        const urls = results
+            .map((item) => getListArtworkUrl(item.artwork))
+            .filter((uri): uri is string => !!uri);
+        if (urls.length > 0) {
+            void ExpoImage.prefetch(urls, 'memory-disk').catch(() => { });
+        }
+    }, [results]);
+
     // ─── FlatList callbacks — all stable, zero inline arrows in JSX ───────────
     const keyExtractor = useCallback((item: CleanedSearchResult) => item.id, []);
 
@@ -99,8 +123,18 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
         <SongListCard
             song={item}
             onPress={() => handleSongPlay(item)}
+            onPlayNext={handlePlayNext}
+            onAddToQueue={handleAddToQueue}
         />
-    ), [handleSongPlay]);
+    ), [handleSongPlay, handlePlayNext, handleAddToQueue]);
+
+    const renderRecentItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
+        <HistorySongCard
+            song={item}
+            onPress={() => handleSongPlay(item)}
+            onRemove={() => removeSong(item.id)}
+        />
+    ), [handleSongPlay, removeSong]);
 
     return (
         <SafeAreaView className="flex-1 bg-background">
@@ -175,12 +209,8 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
                         contentContainerStyle={styles.listContent}
                         keyboardDismissMode="on-drag"
                         keyboardShouldPersistTaps="handled"
-                        initialNumToRender={10}
-                        maxToRenderPerBatch={5}
-                        updateCellsBatchingPeriod={30}
-                        windowSize={5}
-                        removeClippedSubviews={true}
-                        scrollEventThrottle={16}
+                        initialNumToRender={25}
+                        removeClippedSubviews={false}
                         overScrollMode="never"
                     />
 
@@ -205,17 +235,11 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
 
                                 <FlatList
                                     data={recentSongs}
-                                    keyExtractor={(item) => item.id}
-                                    renderItem={({ item }) => (
-                                        <HistorySongCard
-                                            song={item}
-                                            onPress={() => handleSongPlay(item)}
-                                            onRemove={() => removeSong(item.id)}
-                                        />
-                                    )}
+                                    keyExtractor={keyExtractor}
+                                    renderItem={renderRecentItem}
                                     showsVerticalScrollIndicator={false}
-                                    initialNumToRender={10}
-                                    removeClippedSubviews={true}
+                                    initialNumToRender={20}
+                                    removeClippedSubviews={false}
                                 />
                             </View>
                         ) : (

@@ -19,6 +19,15 @@ export default function SearchPage() {
         if (searchFocus) setFocusMounted(true);
     }, [searchFocus]);
 
+    // If the mount-time hydration failed for a slice, retry when search opens.
+    useEffect(() => {
+        if (!searchFocus) return;
+        const { recents, ytm, hydrate } = useSearchPrefsStore.getState();
+        if (!recents.hydrated || !ytm.hydrated) {
+            void hydrate();
+        }
+    }, [searchFocus]);
+
     return (
         <View style={styles.root}>
             <SearchScreen searchFocus={searchFocus} setSearchFocus={setSearchFocus} />

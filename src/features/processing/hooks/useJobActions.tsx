@@ -2,6 +2,7 @@ import type { RemoteSongListCardAction } from "@/components/RemoteSongListCard";
 import { Icon } from "@/components/ui/icon";
 import { useBottomSheet } from "@/features/drawer";
 import { useJobStore, usePlayer, type JobItem } from "@/features/playback";
+import type { PlaySongMetadata } from "@/features/playback/types";
 import { ListEnd, ListMusic, Play, PlusCircle, Trash2 } from "lucide-react-native";
 import { useCallback } from "react";
 import ProcessingPlaylistDrawer from "../../library/components/AddToPlaylistDrawer";
@@ -72,10 +73,28 @@ export function useJobActions() {
     [play]
   );
 
+  // Stable per-screen queue handlers for the completed-job rows (rows must
+  // not call usePlayer() themselves).
+  const queuePlayNext = useCallback(
+    (payload: PlaySongMetadata) => {
+      void playNext(payload);
+    },
+    [playNext]
+  );
+
+  const queueAddToQueue = useCallback(
+    (payload: PlaySongMetadata) => {
+      void addToQueue(payload);
+    },
+    [addToQueue]
+  );
+
   return {
     getCompletedActions,
     handlePlay,
     openAddToPlaylist,
     removeJob,
+    queuePlayNext,
+    queueAddToQueue,
   };
 }

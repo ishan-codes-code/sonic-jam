@@ -17,6 +17,7 @@ import { usePlayer } from '@/features/playback';
 import { Text } from '@/components/ui/text';
 import SongListCard from '../../../components/RemoteSongListCard';
 import { CleanedSearchResult } from '../types';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import { formatDuration } from '../utils/itunesHelpers';
 
 const ITEM_HEIGHT = 64;
@@ -24,7 +25,7 @@ const ITEM_HEIGHT = 64;
 export default function GenreScreen() {
     const { genre } = useLocalSearchParams<{ genre: string }>();
     const router = useRouter();
-    const { play } = usePlayer();
+    const { play, playNext, addToQueue } = usePlayer();
 
     const {
         data: tracks = [],
@@ -42,6 +43,16 @@ export default function GenreScreen() {
             externalId: track.externalId,
         });
     }, [play]);
+
+    // Stable per-screen queue handlers for the rows (rows must not call
+    // usePlayer() themselves).
+    const handlePlayNext = useCallback((payload: PlaySongMetadata) => {
+        void playNext(payload);
+    }, [playNext]);
+
+    const handleAddToQueue = useCallback((payload: PlaySongMetadata) => {
+        void addToQueue(payload);
+    }, [addToQueue]);
 
     const renderItem = useCallback(({ item }: ListRenderItemInfo<any>) => {
         // Map track to CleanedSearchResult format
@@ -64,9 +75,11 @@ export default function GenreScreen() {
             <SongListCard
                 song={cleanedTrack}
                 onPress={() => handleTrackPress(item)}
+                onPlayNext={handlePlayNext}
+                onAddToQueue={handleAddToQueue}
             />
         );
-    }, [genre, handleTrackPress]);
+    }, [genre, handleTrackPress, handlePlayNext, handleAddToQueue]);
 
     const keyExtractor = useCallback((item: any) =>
         item.id || item._id || item.trackName + (item.artistName || item.artist), []);

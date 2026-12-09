@@ -6,6 +6,7 @@ import {
   applyUserValue,
   createHydrationState,
   type HydrationState,
+  type StoredRead,
 } from '../utils/hydration';
 
 // Search caches (recent songs + YouTube Music toggle) held synchronously in
@@ -27,27 +28,29 @@ type SearchPrefsState = {
   setYtmEnabled: (enabled: boolean) => Promise<void>;
 };
 
-let hydrationStarted = false;
+// Per-slice in-flight guard: a slice whose read failed is released so a
+// later hydrate() call retries it; a slice that hydrated keeps its flag.
+const hydrationStarted = { recents: false, ytm: false };
 
-async function readStoredRecents(): Promise<CleanedSearchResult[] | undefined> {
+async function readStoredRecents(): Promise<StoredRead<CleanedSearchResult[]>> {
   try {
     const raw = await AsyncStorage.getItem(RECENT_SONGS_KEY);
-    if (!raw) return undefined;
-    return JSON.parse(raw) as CleanedSearchResult[];
+    if (!raw) return { ok: true, value: undefined };
+    return { ok: true, value: JSON.parse(raw) as CleanedSearchResult[] };
   } catch (e) {
     console.error('Failed to load recent songs', e);
-    return undefined;
+    return { ok: false };
   }
 }
 
-async function readStoredYtm(): Promise<boolean | undefined> {
+async function readStoredYtm(): Promise<StoredRead<boolean>> {
   try {
     const stored = await AsyncStorage.getItem(YTM_SEARCH_ENABLED_KEY);
-    if (stored === null) return undefined;
-    return JSON.parse(stored) === true;
+    if (stored === null) return { ok: true, value: undefined };
+    return { ok: true, value: JSON.parse(stored) === true };
   } catch (err) {
     console.error('Failed to load YouTube Music search preference', err);
-    return undefined;
+    return { ok: false };
   }
 }
 
@@ -56,18 +59,35 @@ export const useSearchPrefsStore = create<SearchPrefsState>((set, get) => ({
   ytm: createHydrationState(false),
 
   hydrate: async () => {
-    if (hydrationStarted) return;
-    hydrationStarted = true;
-    const [storedRecents, storedYtm] = await Promise.all([
-      readStoredRecents(),
-      readStoredYtm(),
-    ]);
-    // Applied inside set() so a user write that landed while the reads were
-    // in flight is observed (userTouched) and the stale stored value dropped.
-    set((s) => ({
-      recents: applyHydratedValue(s.recents, storedRecents),
-      ytm: applyHydratedValue(s.ytm, storedYtm),
-    }));
+    const jobs: Promise<void>[] = [];
+    if (!hydrationStarted.recents) {
+      hydrationStarted.recents = true;
+      jobs.push(
+        readStoredRecents().then((read) => {
+          if (!read.ok) {
+            hydrationStarted.recents = false;
+            return;
+          }
+          // Applied inside set() so a user write that landed while the read
+          // was in flight is observed (userTouched) and the stale stored
+          // value dropped.
+          set((s) => ({ recents: applyHydratedValue(s.recents, read) }));
+        }),
+      );
+    }
+    if (!hydrationStarted.ytm) {
+      hydrationStarted.ytm = true;
+      jobs.push(
+        readStoredYtm().then((read) => {
+          if (!read.ok) {
+            hydrationStarted.ytm = false;
+            return;
+          }
+          set((s) => ({ ytm: applyHydratedValue(s.ytm, read) }));
+        }),
+      );
+    }
+    await Promise.all(jobs);
   },
 
   addSong: async (song) => {

@@ -97,14 +97,6 @@ function SpotifyTabBar() {
   return (
     <View
       className="absolute bottom-0 left-0 right-0"
-      style={{
-        // We keep a subtle shadow so icons stay visible over light content
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 10,
-        elevation: 10,
-      }}
     >
       <LinearGradient
         // The gradient now starts much higher, providing a smoother fade

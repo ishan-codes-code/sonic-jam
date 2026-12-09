@@ -1,7 +1,7 @@
 // --------------------------------------------------------------------------
 // Tests for the hydration ordering rules: stored values apply only when the
 // user has not written first, so a late AsyncStorage read never overwrites
-// a newer user write.
+// a newer user write; failed reads leave the slice unhydrated and retryable.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc src/features/search/utils/hydration.test.ts \
@@ -31,7 +31,10 @@ describe('hydration ordering', () => {
   });
 
   test('hydration applies the stored value when untouched', () => {
-    const next = applyHydratedValue(createHydrationState(false), true);
+    const next = applyHydratedValue(createHydrationState(false), {
+      ok: true,
+      value: true,
+    });
 
     assert.equal(next.value, true);
     assert.equal(next.hydrated, true);
@@ -39,7 +42,10 @@ describe('hydration ordering', () => {
   });
 
   test('missing stored value keeps the default but marks hydrated', () => {
-    const next = applyHydratedValue(createHydrationState(['a']), undefined);
+    const next = applyHydratedValue(createHydrationState(['a']), {
+      ok: true,
+      value: undefined,
+    });
 
     assert.deepEqual(next.value, ['a']);
     assert.equal(next.hydrated, true);
@@ -47,7 +53,7 @@ describe('hydration ordering', () => {
 
   test('user write before hydration wins; late stored value is dropped', () => {
     const touched = applyUserValue(createHydrationState(false), true);
-    const next = applyHydratedValue(touched, false);
+    const next = applyHydratedValue(touched, { ok: true, value: false });
 
     assert.equal(next.value, true);
     assert.equal(next.hydrated, true);
@@ -55,7 +61,10 @@ describe('hydration ordering', () => {
   });
 
   test('user write after hydration wins', () => {
-    const hydrated = applyHydratedValue(createHydrationState(false), false);
+    const hydrated = applyHydratedValue(createHydrationState(false), {
+      ok: true,
+      value: false,
+    });
     const next = applyUserValue(hydrated, true);
 
     assert.equal(next.value, true);
@@ -64,10 +73,41 @@ describe('hydration ordering', () => {
   });
 
   test('second hydration never revives a stale stored value', () => {
-    const once = applyHydratedValue(createHydrationState(false), false);
+    const once = applyHydratedValue(createHydrationState(false), {
+      ok: true,
+      value: false,
+    });
     const touched = applyUserValue(once, true);
-    const twice = applyHydratedValue(touched, false);
+    const twice = applyHydratedValue(touched, { ok: true, value: false });
 
     assert.equal(twice.value, true);
+  });
+
+  test('failed read leaves the state untouched and unhydrated', () => {
+    const state = createHydrationState(false);
+    const next = applyHydratedValue(state, { ok: false });
+
+    assert.equal(next, state);
+    assert.equal(next.hydrated, false);
+    assert.equal(next.userTouched, false);
+  });
+
+  test('failed read after a user write keeps the user value', () => {
+    const touched = applyUserValue(createHydrationState(false), true);
+    const next = applyHydratedValue(touched, { ok: false });
+
+    assert.equal(next, touched);
+    assert.equal(next.value, true);
+    assert.equal(next.hydrated, false);
+  });
+
+  test('retry after failure applies on success', () => {
+    const failed = applyHydratedValue(createHydrationState(false), {
+      ok: false,
+    });
+    const retried = applyHydratedValue(failed, { ok: true, value: true });
+
+    assert.equal(retried.value, true);
+    assert.equal(retried.hydrated, true);
   });
 });
