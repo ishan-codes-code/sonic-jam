@@ -229,6 +229,15 @@
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
   Suites 389 green, `tsc --noEmit` clean.
   Working tree: **272 files, 36,738 lines**. Re-baseline the commit hash on commit.
+- Structural delta (perf/navigation-feel, tab transitions): +`lib/tabTransitions.ts`
+  (67, tested transition stops/evaluators + active-tab derivation) +
+  `lib/tabTransitions.test.ts` (85, 11 tests); `(tabs)/_layout` rewritten to the
+  standard tabPress + navigate bar (fixes duplicate push on active nested-stack
+  tabs) with custom scene interpolators (fade+rise tab switch, push-style hidden
+  details) + `freezeOnBlur` (no-op while animated in bottom-tabs 7.16.1);
+  admin screens + genre push `slide_from_right`. Suites 400 green,
+  `tsc --noEmit` clean. Working tree: **274 files, 36,986 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -333,9 +342,10 @@ src/
 │       ├── accordion.tsx  alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx
 │       ├── dialog.tsx  dropdown-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
-├── lib/                          # cross-cutting helpers (2 files)
+├── lib/                          # cross-cutting helpers (4 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
-│   └── utils.ts                  # cn() (clsx + tailwind-merge)
+│   ├── utils.ts                  # cn() (clsx + tailwind-merge)
+│   └── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
 └── features/                     # vertical feature slices (18 features, 168 files)
 ```
