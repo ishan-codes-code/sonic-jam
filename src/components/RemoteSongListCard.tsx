@@ -31,8 +31,6 @@ const MAX_TRANSLATE = 120;
 const VELOCITY_THRESHOLD = 800;
 const SPRING_CONFIG = { damping: 18, stiffness: 260, mass: 0.7 } as const;
 const SNAP_SPRING = { damping: 20, stiffness: 300, mass: 0.6 } as const;
-const ROW_STYLE = { flexDirection: 'row', alignItems: 'center' } as const;
-const PRESSED_STYLE = { opacity: 0.7 };
 const ANDROID_RIPPLE = { color: 'rgba(255,255,255,0.08)', borderless: false } as const;
 
 const triggerHaptic = () => {
@@ -295,7 +293,8 @@ const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menu
                         accessible
                         accessibilityRole="button"
                         android_ripple={Platform.OS === 'android' ? ANDROID_RIPPLE : undefined}
-                        style={({ pressed }) => (pressed ? [ROW_STYLE, PRESSED_STYLE] : ROW_STYLE)}
+                        className="flex-row items-center"
+                        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
                     >
                         {/* Artwork */}
                         <View className="w-12 h-12 bg-secondary/50 overflow-hidden ml-4 mr-3 rounded-md">
