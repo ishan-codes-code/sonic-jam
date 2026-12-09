@@ -216,6 +216,19 @@
   `auth.types` 33→37; `requestPolicy` 52→62 + `requestPolicy.test` 114→139
   (+2 tests); `playerSetup` 116→114. Working tree: **253 files, 34,326 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (perf/search-open-and-drawer + perf/scroll-drawer-polish,
+  search prefs store): +`search/store/searchPrefsStore.ts` (135, zustand
+  recents + YTM-toggle cache: once-per-slice AsyncStorage hydration,
+  user-write-wins, failed-read retry) +`search/utils/hydration.ts` (51, pure
+  ordering transitions) +`search/utils/hydration.test.ts` (113, 9 tests);
+  `useRecentSongs` 68→25 + `useYtmSearchEnabled` 41→20 (thin store selectors,
+  persistence owned by the store); +`search/utils/activeQuery.ts` (10,
+  live-input gate for the debounced query) +`activeQuery.test.ts` (32, 3
+  tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
+  `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
+  (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+  Suites 389 green, `tsc --noEmit` clean.
+  Working tree: **272 files, 36,738 lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -408,10 +421,13 @@ src/features/
 │   └── utils/progress.ts  utils/song.ts
 ├── profile/                      # account screen (3 files)
 │   ├── components/index.ts  components/ProfileAvatar.tsx  screens/ProfileScreen.tsx
-├── search/                       # search + genres (13 files)
-│   ├── index.ts  types/index.ts  api/genre.api.ts  api/itunes.api.ts  utils/itunesHelpers.ts
-│   ├── hooks/useGenreTracks.ts  hooks/useRecentSongs.ts
-│   ├── hooks/useSearchHistory.ts  hooks/useSearchQuery.ts
+├── search/                       # search + genres (28 files)
+│   ├── index.ts  types/index.ts  api/genre.api.ts  api/itunes.api.ts  api/ytmSearch.api.ts
+│   ├── store/searchPrefsStore.ts  hooks/useGenreTracks.ts  hooks/useRecentSongs.ts
+│   ├── hooks/useSearchHistory.ts  hooks/useSearchQuery.ts  hooks/useYtmSearchEnabled.ts
+│   ├── utils/itunesHelpers.ts  utils/activeQuery.ts  utils/artwork.ts  utils/hydration.ts
+│   ├── utils/playPayload.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts
+│   ├── utils/*.test.ts (activeQuery, artwork, hydration, playPayload, searchWithFallback, ytmHelpers)
 │   ├── screens/GenreScreen.tsx  screens/SearchFocusScreen.tsx  screens/SearchScreen.tsx
 │   └── components/ExploreGenres.tsx
 ├── server/                       # runtime server config + setup/switch UI (26 files)

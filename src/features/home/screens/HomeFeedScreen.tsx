@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { ScrollView, View } from 'react-native';
 import { CleanedSearchResult } from '@/features/search/types';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import { useTopSongs, useTopAlbums } from '../hooks/useFeedSections';
 import FeedSection from '../components/FeedSection';
 import HomeFeedHeader from '../components/HomeFeedHeader';
@@ -48,9 +49,11 @@ const SECTIONS: SectionMeta[] = [
 
 interface HomeFeedProps {
     onSongPress?: (song: CleanedSearchResult) => void;
+    onPlayNext: (payload: PlaySongMetadata) => void;
+    onAddToQueue: (payload: PlaySongMetadata) => void;
 }
 
-const HomeFeedScreen = React.memo(({ onSongPress }: HomeFeedProps) => {
+const HomeFeedScreen = React.memo(({ onSongPress, onPlayNext, onAddToQueue }: HomeFeedProps) => {
     const router = useRouter();
     const topSongs = useTopSongs();
     const topAlbums = useTopAlbums();
@@ -138,6 +141,8 @@ const HomeFeedScreen = React.memo(({ onSongPress }: HomeFeedProps) => {
                         horizontal={horizontal}
                         onRetry={section.refetch}
                         onSongPress={handleSongPress}
+                        onPlayNext={onPlayNext}
+                        onAddToQueue={onAddToQueue}
                     />
                 );
             })}

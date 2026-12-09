@@ -4,6 +4,7 @@ import { Text } from '@/components/ui/text';
 import { ChevronRight, AlertCircle, RefreshCw } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { CleanedSearchResult } from '@/features/search/types';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import RemoteSongListCard from '@/components/RemoteSongListCard';
 import HorizontalSongCard from './HorizontalSongCard';
 import FeedSkeleton from './FeedSkeleton';
@@ -20,6 +21,8 @@ interface FeedSectionProps {
     onRetry?: () => void;
     onSeeAll?: () => void;
     onSongPress?: (song: CleanedSearchResult) => void;
+    onPlayNext: (payload: PlaySongMetadata) => void;
+    onAddToQueue: (payload: PlaySongMetadata) => void;
 }
 
 // ─── Error state ──────────────────────────────────────────────────────────────
@@ -91,15 +94,17 @@ const FeedSection = React.memo(
         onRetry,
         onSeeAll,
         onSongPress,
+        onPlayNext,
+        onAddToQueue,
     }: FeedSectionProps) => {
         const renderItem = useCallback(
             ({ item }: { item: CleanedSearchResult }) => {
                 if (horizontal) {
                     return <HorizontalSongCard song={item} onPress={onSongPress} />;
                 }
-                return <RemoteSongListCard song={item} onPress={() => onSongPress?.(item)} />;
+                return <RemoteSongListCard song={item} onPress={() => onSongPress?.(item)} onPlayNext={onPlayNext} onAddToQueue={onAddToQueue} />;
             },
-            [onSongPress, horizontal],
+            [onSongPress, onPlayNext, onAddToQueue, horizontal],
         );
 
         return (

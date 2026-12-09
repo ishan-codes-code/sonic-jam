@@ -1,7 +1,9 @@
 import React, { ReactNode } from 'react';
-import { View, Image } from 'react-native';
+import { View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import AnimatedPressable from '../../../components/AnimatedPressable';
 import { PlaylistArtwork } from '@/features/library/components/PlaylistArtwork';
+import { getListArtworkUrl } from '@/features/search/utils/artwork';
 import { Text } from '../../../components/ui/text';
 
 export interface ActionItem {
@@ -43,7 +45,12 @@ export function OptionsDrawer({ image, title, subtitle, actions }: MusicOptionsD
             <PlaylistArtwork thumbnailUrl={image} />
           </View>
         ) : (
-          <Image source={{ uri: image }} className='w-14 h-14 rounded-sm mr-4' resizeMode="cover" />
+          <ExpoImage
+            source={{ uri: getListArtworkUrl(image) }}
+            style={{ width: 56, height: 56, borderRadius: 2, marginRight: 16 }}
+            contentFit="cover"
+            transition={0}
+          />
         )}
         <View className='flex-1 justify-center gap-1'>
           <Text className='text-[18px] font-display text-foreground' numberOfLines={1}>{title}</Text>
