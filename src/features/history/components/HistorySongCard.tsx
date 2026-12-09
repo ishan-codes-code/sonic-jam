@@ -2,7 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from "react";
 import { View, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Text } from "@/components/ui/text";
 import { Image } from "expo-image";
-import { MoreVertical, Music2, X, Play, SkipForward, ListMusic, Share2 } from "lucide-react-native";
+import { EllipsisVertical, Mic2, X, Play, SkipForward, ListMusic, Share2 } from "lucide-react-native";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/icon";
 import { ListeningEvent } from "../types";
 import { CleanedSearchResult } from "@/features/search";
 import { buildPlayPayload } from "@/features/search/utils/playPayload";
+import { getListArtworkUrl } from "@/features/search/utils/artwork";
 import { useBottomSheet } from "@/features/drawer";
 import { OptionsDrawer } from "@/features/drawer/components/OptionsDrawer";
 import { usePlayer } from "@/features/playback/hooks/usePlayer";
@@ -186,33 +187,37 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
     }
   };
 
+  // Row mirrors RemoteSongListCard's look: 48px artwork with ml-4/mr-3,
+  // same title/subtitle sizes, same ghost icon buttons. Only the playedAt
+  // line and the remove button are history-specific (both functional).
   return (
     <TouchableOpacity
       activeOpacity={0.7}
       onPress={() => onPress(event ?? song)}
-      className="flex-row items-center px-4 py-3 w-full"
+      className="flex-row items-center w-full"
     >
-      <View className="w-14 h-14 bg-secondary/50 overflow-hidden mr-4 rounded-md">
+      <View className="w-12 h-12 bg-secondary/50 overflow-hidden ml-4 mr-3 rounded-md">
         {imageUri ? (
           <Image
-            source={{ uri: imageUri }}
+            source={{ uri: getListArtworkUrl(imageUri) }}
+            recyclingKey={song?.id ?? event?.id}
             style={{ width: "100%", height: "100%" }}
             contentFit="cover"
-            transition={200}
+            transition={0}
             cachePolicy="memory-disk"
           />
         ) : (
           <View className="flex-1 items-center justify-center">
-            <Icon as={Music2} size={28} className="text-primary" />
+            <Mic2 size={20} color="#9ca3af" />
           </View>
         )}
       </View>
 
-      <View className="flex-1 justify-center mr-2">
-        <Text numberOfLines={1} className="text-base text-foreground font-display mb-0.5">
+      <View className="flex-1 justify-center mr-2 py-2">
+        <Text numberOfLines={1} className="text-base text-foreground font-display">
           {trackName}
         </Text>
-        <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
+        <Text numberOfLines={1} className="text-sm text-muted-foreground mt-0.5">
           {`Song • ${artistName}`}
         </Text>
         {playedAt && (
@@ -222,23 +227,37 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
         )}
       </View>
 
-      <View className="flex-row items-center -mr-2">
-        <TouchableOpacity className="p-2" onPress={(e) => { e.stopPropagation?.(); handleOpenOptions(); }}>
-          <MoreVertical size={20} color="#9ca3af" />
-        </TouchableOpacity>
+      <View className="flex-row items-center">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-10 w-10 rounded-full"
+          onPress={(e) => { e.stopPropagation?.(); handleOpenOptions(); }}
+        >
+          <Icon as={EllipsisVertical} className="text-muted-foreground" size={20} />
+        </Button>
         {song ? (
-          <TouchableOpacity className="p-2" onPress={handleDelete} disabled={isPending}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-10 w-10 rounded-full mr-1"
+            onPress={handleDelete}
+            disabled={isPending}
+          >
             {isPending ? (
               <ActivityIndicator size="small" color="#9ca3af" />
             ) : (
-              <X size={20} color="#9ca3af" />
+              <Icon as={X} size={20} className="text-muted-foreground" />
             )}
-          </TouchableOpacity>
+          </Button>
         ) : (
           <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
             <AlertDialogTrigger asChild>
-              <TouchableOpacity className="p-2">
-                <X size={20} color="#9ca3af" />
+              {/* Stays a host TouchableOpacity: the trigger clones props incl.
+                  ref into its child, and Button does not forward refs. Sized
+                  to match the ghost icon buttons above. */}
+              <TouchableOpacity className="h-10 w-10 items-center justify-center rounded-full mr-1">
+                <Icon as={X} size={20} className="text-muted-foreground" />
               </TouchableOpacity>
             </AlertDialogTrigger>
             <AlertDialogContent>

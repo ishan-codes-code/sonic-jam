@@ -124,7 +124,6 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
             onPress={() => handleSongPlay(item)}
             onPlayNext={handlePlayNext}
             onAddToQueue={handleAddToQueue}
-            showDuration
         />
     ), [handleSongPlay, handlePlayNext, handleAddToQueue]);
 
@@ -173,8 +172,8 @@ export default function SearchFocusScreen({ searchFocus, setSearchFocus }: Searc
                 </View>
             </View>
 
-            {/* ── Search source chips ────────────────────────────────────────── */}
-            <SearchSourceChips />
+            {/* ── Search source chips (only while a query is typed) ──────────── */}
+            {localQuery.trim().length > 0 && <SearchSourceChips />}
 
             {/* ── Content ────────────────────────────────────────────────────── */}
             <View className="flex-1">

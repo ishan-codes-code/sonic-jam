@@ -8,7 +8,6 @@ import { Icon } from '@/components/ui/icon';
 import { CleanedSearchResult } from '../features/search/types';
 import { buildPlayPayload } from '../features/search/utils/playPayload';
 import { getListArtworkUrl } from '../features/search/utils/artwork';
-import { formatRowDuration } from '../features/search/utils/rowDuration';
 import type { PlaySongMetadata } from '../features/playback/types';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
@@ -42,8 +41,7 @@ const areEqual = (prev: SongListCardProps, next: SongListCardProps) =>
     prev.song.id === next.song.id &&
     prev.song.title === next.song.title &&
     prev.song.artist === next.song.artist &&
-    prev.song.artwork === next.song.artwork &&
-    prev.showDuration === next.showDuration;
+    prev.song.artwork === next.song.artwork;
 
 interface SongListCardProps {
     song: CleanedSearchResult;
@@ -51,7 +49,6 @@ interface SongListCardProps {
     onPlayNext: (payload: PlaySongMetadata) => void;
     onAddToQueue: (payload: PlaySongMetadata) => void;
     menuActions?: RemoteSongListCardAction[];
-    showDuration?: boolean;
 }
 
 export type RemoteSongListCardAction = {
@@ -60,7 +57,7 @@ export type RemoteSongListCardAction = {
     onPress: () => void;
 };
 
-const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menuActions, showDuration = false }: SongListCardProps) => {
+const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menuActions }: SongListCardProps) => {
     const translateX = useSharedValue(0);
     const hasTriggered = useSharedValue(false);
     const startX = useSharedValue(0);
@@ -83,10 +80,6 @@ const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menu
 
     // One payload per row: plain data, also safe to capture in the swipe worklet below.
     const playPayload = useMemo(() => buildPlayPayload(song), [song]);
-
-    // Row duration for search results: computed once per render, nothing when
-    // the row opts out or the song has no valid duration.
-    const rowDuration = showDuration ? formatRowDuration(song) : undefined;
 
     // Memoized Play Next handler
     const handlePlayNext = useCallback(async () => {
@@ -330,16 +323,6 @@ const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menu
                                 {song.source === 'ytm' ? `Song • ${song.artist} • YouTube Music` : `Song • ${song.artist}`}
                             </Text>
                         </View>
-
-                        {/* Duration — search results only */}
-                        {rowDuration != null && (
-                            <Text
-                                className="text-xs text-[#9ca3af] mr-1"
-                                style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
-                            >
-                                {rowDuration}
-                            </Text>
-                        )}
 
                         {/* More options — stops event propagation via its own onPress */}
                         <Button

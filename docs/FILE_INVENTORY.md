@@ -275,6 +275,27 @@
 > was stale). Search section reconciled (32 files, 2,198 lines). Suites
 > 411 green, `tsc --noEmit` clean. Working tree:
 > **278 files, 37,225 lines**. Re-baseline on commit.
+> Structural delta (feat/search-redesign, row-duration revert):
+> -`search/utils/rowDuration.ts` (27) -`rowDuration.test.ts` (78, 11 tests);
+> `RemoteSongListCard` 365→348 (`showDuration` removed, pre-redesign bytes);
+> `SearchFocusScreen` 256→255. Search section reconciled (30 files, 2,092
+> lines). Suites 400 green, `tsc --noEmit` clean. Working tree:
+> **276 files, 37,102 lines**. Re-baseline on commit.
+> Structural delta (feat/search-redesign, chips fix): `SearchSourceChips`
+> 69→52 (colors + layout via className like every other button in the app
+> — amber-400/black selected, #282828/grey unselected — after the
+> StyleSheet-delivered chip background did not render; opacity-only press
+> feedback); chips render only while a query is typed (hidden over
+> recents). Search section reconciled (30 files, 2,075 lines). Suites 400
+> green, `tsc --noEmit` clean. Working tree:
+> **276 files, 37,085 lines**. Re-baseline on commit.
+> Structural delta (feat/search-redesign, history-row look): `HistorySongCard`
+> 276→288 (row mirrors the song-row design: 48px artwork with ml-4/mr-3,
+> list-size URL + recyclingKey, same title/subtitle sizes, ghost icon
+> buttons with EllipsisVertical; playedAt line, remove flow and dialog
+> untouched). History section reconciled (5 files, 507 lines). Suites 400
+> green, `tsc --noEmit` clean. Working tree:
+> **276 files, 37,104 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -320,14 +341,14 @@
 | `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 20 files, 2368 lines
+## `src/components` — 20 files, 2351 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/components/AnimatedPressable.tsx` | 337 | Reanimated pressable primitive with scale/opacity feedback † |
 | `src/components/AudioWave.tsx` | 94 | Audio waveform visual component † |
 | `src/components/GradientText.tsx` | 50 | Masked-view gradient text (used by library headers) † |
-| `src/components/RemoteSongListCard.tsx` | 365 | Swipeable song row with gesture-handler + haptics, optional duration † |
+| `src/components/RemoteSongListCard.tsx` | 348 | Swipeable song row with gesture-handler + haptics † |
 | `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
 | `src/components/ui/accordion.tsx` | 141 | Accordion primitive over `@rn-primitives/accordion` † |
@@ -439,14 +460,14 @@
 | `src/features/drawer/hooks/useDrawer.ts` | 9 | `useBottomSheet()` open/close accessor |
 | `src/features/drawer/store/drawerStore.ts` | 35 | Drawer open state + content + snap points |
 
-## `src/features/history` — 5 files, 495 lines
+## `src/features/history` — 5 files, 507 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/history/types.ts` | 25 | `ListeningEvent`/`HistorySong`/`HistoryArtist` |
 | `src/features/history/api/historyApi.ts` | 22 | `fetchHistory()` paged GET + `deleteHistoryEvent()` |
 | `src/features/history/hooks/useHistory.ts` | 32 | Infinite history query + delete mutation |
-| `src/features/history/components/HistorySongCard.tsx` | 276 | History row card with played-at formatting † |
+| `src/features/history/components/HistorySongCard.tsx` | 288 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
 | `src/features/history/screens/HistoryScreen.tsx` | 140 | History list screen (also the Recents tab) † |
 
 ## `src/features/home` — 11 files, 929 lines
@@ -565,7 +586,7 @@
 | `src/features/profile/components/ProfileAvatar.tsx` | 49 | Memoized avatar button † |
 | `src/features/profile/screens/ProfileScreen.tsx` | 147 | Account display + logout + version footer |
 
-## `src/features/search` — 32 files, 2198 lines
+## `src/features/search` — 30 files, 2075 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -584,8 +605,6 @@
 | `src/features/search/utils/hydration.test.ts` | 113 | `node:test` (9): apply/missing/write ordering/failure passthrough/retry |
 | `src/features/search/utils/playPayload.ts` | 67 | `durationToSeconds()` + `buildPlayPayload()` search-row → play payload |
 | `src/features/search/utils/playPayload.test.ts` | 142 | `node:test` (11): duration sources/parsing, iTunes vs ytm variants, album/duration |
-| `src/features/search/utils/rowDuration.ts` | 27 | `formatRowDuration()` row duration: exact `durationSec` first, display-string fallback, `undefined` when invalid |
-| `src/features/search/utils/rowDuration.test.ts` | 78 | `node:test` (11): m:ss/h:mm:ss, string fallback, zero/empty/sentinel/non-finite cases |
 | `src/features/search/utils/searchWithFallback.ts` | 39 | `searchWithFallback()` primary→fallback search with abort passthrough |
 | `src/features/search/utils/searchWithFallback.test.ts` | 151 | `node:test` (7): passthrough/empty/error/abort/fallback-failure cases |
 | `src/features/search/utils/ytmHelpers.ts` | 34 | `YtmSearchItem` type + pure `/search` → row mapper |
@@ -596,10 +615,10 @@
 | `src/features/search/hooks/useSearchQuery.ts` | 32 | Debounced (300ms) search query (iTunes + YTM fallback, forced-YTM source, live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
 | `src/features/search/screens/GenreScreen.tsx` | 170 | Genre detail screen † |
-| `src/features/search/screens/SearchFocusScreen.tsx` | 256 | Focused search-results screen (persistent overlay, deferred focus + content, source chips, skeleton loading, duration rows, artwork prefetch) |
+| `src/features/search/screens/SearchFocusScreen.tsx` | 255 | Focused search-results screen (persistent overlay, deferred focus + content, source chips while typing, skeleton loading, artwork prefetch) |
 | `src/features/search/screens/SearchScreen.tsx` | 52 | Memoized search landing screen (ignores focus flips; Pressable fake bar, no camera action) |
 | `src/features/search/components/ExploreGenres.tsx` | 268 | Memoized genre card grid (press/large/small/wide cards, stable handlers) |
-| `src/features/search/components/SearchSourceChips.tsx` | 69 | Memoized Default/YouTube Music source chips (StyleSheet pills, radio a11y) over the YTM-toggle selector |
+| `src/features/search/components/SearchSourceChips.tsx` | 52 | Memoized Default/YouTube Music source chips (className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 
 ## `src/features/server` — 39 files, 13053 lines
