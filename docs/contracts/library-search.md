@@ -50,7 +50,10 @@ Backend implementation: `src/features/library/api/library.api.ts`, `src/features
   AsyncStorage, default OFF), or as an automatic fallback when the iTunes search returns nothing or
   fails with a non-abort error (`searchWithFallback` in `search/utils/`; aborts propagate and never
   fall back). Fallback rows carry `source: 'ytm'` like forced ones, so play payloads, the
-  queue card marker, and Share-hiding treat both identically.
+  queue card marker, and Share treat both identically (ytm rows share `source=ytm` links).
+- Also resolves shared YouTube Music links: `SongDeepLinkRouteScreen` queries `q=<videoId>`
+  and plays the exact `youtubeId` match (`source=ytm` receiver path). Whether the backend
+  matches a bare video id this way is assumed, not verified.
 - `CleanedSearchResult` also carries `durationSec?` (exact seconds; the iTunes mappers set it from
   `trackTimeMillis`, absent on rows persisted before it existed) alongside the `duration` display
   string that older persisted rows still parse from.

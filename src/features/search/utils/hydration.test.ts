@@ -4,10 +4,7 @@
 // a newer user write; failed reads leave the slice unhydrated and retryable.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
-//   npx tsc src/features/search/utils/hydration.test.ts \
-//     --outDir /tmp/sonic-test-build --rootDir . \
-//     --module commonjs --target es2022 --moduleResolution node \
-//     --resolveJsonModule --esModuleInterop --skipLibCheck
+//   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
 //   node --test /tmp/sonic-test-build/src/features/search/utils/hydration.test.js
 //
 // These files are never imported by app code, so Metro never bundles them.

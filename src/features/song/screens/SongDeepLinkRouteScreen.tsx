@@ -1,29 +1,11 @@
 import { usePlayer } from '@/features/playback';
+import { searchYtm } from '@/features/search/api/ytmSearch.api';
 import { buildPlayPayload } from '@/features/search/utils/playPayload';
+import { isValidShareId, type ShareSource } from '../utils/shareLink';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-
-// ─── ID validation ───────────────────────────────────────────────────────────
-// Accepts UUID v4, cuid2, and any reasonable alphanumeric id (8–36 chars).
-// Anything that doesn't pass gets rejected before hitting the network.
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// cuid2: starts with a letter, 24-32 alphanumeric chars
-const CUID_RE = /^[a-z][a-z0-9]{7,35}$/i;
-
-// Generic safe id: alphanumeric + hyphens/underscores, length 8-36
-const SAFE_ID_RE = /^[a-z0-9_-]{8,36}$/i;
-
-function isValidSongId(id: unknown): id is string {
-  if (typeof id !== 'string') return false;
-  const trimmed = id.trim();
-  if (!trimmed) return false;
-  return UUID_RE.test(trimmed) || CUID_RE.test(trimmed) || SAFE_ID_RE.test(trimmed);
-}
 
 // ─── iTunes API helpers ──────────────────────────────────────────────────────
 
@@ -90,21 +72,24 @@ function itunesToCleanResult(item: ItunesLookupResult) {
 /**
  * /song/[id] — Deep-link / share resolver for a single song.
  *
- * The `:id` segment is the song's DB id. Any extra query params (trackName,
- * artistName, etc.) are ignored here — they exist for the website only.
+ * The `:id` segment is an EXTERNAL id (never the backend UUID) and `source`
+ * says how to resolve it: `itunes` (digits → iTunes lookup) or `ytm`
+ * (11-char video id → backend `/search` match). Anything else is rejected
+ * before any network call.
  *
  * Flow:
- *   1. Validate id (reject obviously tampered strings before hitting the API)
- *   2. Fire play({ songId: id }) — player shows an optimistic loading state
- *   3. Immediately redirect to /player
- *   4. On any failure → toast + redirect to /home
+ *   1. Validate source + id
+ *   2. Resolve metadata to a play payload (iTunes lookup or YTM search match)
+ *   3. Fire play() — player shows an optimistic loading state
+ *   4. Immediately redirect to /player
+ *   5. On any failure → toast + redirect to /home
  *
  * Examples:
- *   sonic://song/cm_abc123xyz
- *   https://music-sonic.vercel.app/song/550e8400-e29b-41d4-a716-446655440000
+ *   sonic://song/dQw4w9WgXcQ?source=ytm
+ *   https://music-sonic.vercel.app/song/1440833098?source=itunes
  */
 export default function SongDeepLinkRoute() {
-  const { id, isRemote } = useLocalSearchParams<{ id: string; isRemote?: string }>();
+  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
   const { play } = usePlayer();
   const router = useRouter();
   const didRun = useRef(false);
@@ -114,21 +99,30 @@ export default function SongDeepLinkRoute() {
     if (didRun.current) return;
     didRun.current = true;
 
-    async function resolve() {
-      if (isRemote === 'true') {
-        // ── Remote (iTunes) path ──────────────────────────────────────────
-        if (!id || typeof id !== 'string' || !id.trim()) {
-          toastImperative.show({
-            type: 'error',
-            text1: 'Invalid song link',
-            visibilityTime: 4000,
-          });
-          router.replace('/home');
-          return;
-        }
+    function fail(text: string) {
+      toastImperative.show({
+        type: 'error',
+        text1: text,
+        visibilityTime: 4000,
+      });
+      router.replace('/home');
+    }
 
-        try {
-          const itunesResult = await fetchItunesSong(id.trim());
+    async function resolve() {
+      // ── 1. Validate ───────────────────────────────────────────────────
+      // Unknown source or malformed id → home before any network call.
+      const rawId = typeof id === 'string' ? id.trim() : '';
+      const validSource: ShareSource | null =
+        source === 'itunes' || source === 'ytm' ? source : null;
+      if (!validSource || !isValidShareId(validSource, rawId)) {
+        fail('Invalid song link');
+        return;
+      }
+
+      try {
+        if (validSource === 'itunes') {
+          // ── iTunes path: lookup → play ────────────────────────────────
+          const itunesResult = await fetchItunesSong(rawId);
           const song = itunesToCleanResult(itunesResult);
 
           const trackPromise = play(buildPlayPayload(song));
@@ -139,52 +133,32 @@ export default function SongDeepLinkRoute() {
           if (!track) {
             router.replace('/home');
           }
-        } catch (error: any) {
-          toastImperative.show({
-            type: 'error',
-            text1: error?.message ?? 'Could not play song',
-            visibilityTime: 4000,
-          });
-          router.replace('/home');
+          return;
         }
-        return;
-      }
 
-      // ── Local path ──────────────────────────────────────────────────────
-      // ── 1. Validate ─────────────────────────────────────────────────────
-      if (!isValidSongId(id)) {
-        toastImperative.show({
-          type: 'error',
-          text1: 'Invalid link',
-          visibilityTime: 4000,
-        });
-        router.replace('/home');
-        return;
-      }
+        // ── YouTube Music path: match the video id via backend search ────
+        // play() needs trackName + artistName (the backend cannot create a
+        // song from a bare video id), so resolve metadata first and only
+        // accept the exact video-id match.
+        const results = await searchYtm(rawId);
+        const row = results.find(
+          (item) => item.youtubeId === rawId || item.id === rawId,
+        );
+        if (!row) {
+          fail('Song not found');
+          return;
+        }
 
-      // ── 2. Play + redirect ───────────────────────────────────────────────
-      // We fire play() and immediately navigate. The player renders its own
-      // loading/error state — we don't need to await the full resolution here.
-      const trackPromise = play({ songId: id.trim() });
+        const trackPromise = play(buildPlayPayload(row));
 
-      // Head to the player right away so the user sees the loading state
-      router.replace('/player');
+        router.replace('/player');
 
-      // Await in background to catch errors and redirect home if needed
-      try {
         const track = await trackPromise;
         if (!track) {
-          // play() returned undefined — it already showed a toast internally;
-          // navigate back to home so the user isn't stuck on a blank player.
           router.replace('/home');
         }
       } catch (error: any) {
-        toastImperative.show({
-          type: 'error',
-          text1: 'Could not play song',
-          visibilityTime: 4000,
-        });
-        router.replace('/home');
+        fail(error?.message ?? 'Could not play song');
       }
     }
 

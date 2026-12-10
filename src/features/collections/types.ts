@@ -22,6 +22,13 @@ export interface CollectionTrack {
      * Pass via play({ songId }) instead of play({ externalId }).
      */
     songId?: string;
+    /**
+     * External identities for sharing (never the server UUID: `id` doubles
+     * as the UUID on backend rows). Remote rows carry the iTunes track id as
+     * `externalId`; backend rows carry `Song.youtubeId` / `Song.externalId`.
+     */
+    youtubeId?: string;
+    externalId?: string;
 }
 
 // ─── Unified Collection ───────────────────────────────────────────────────────

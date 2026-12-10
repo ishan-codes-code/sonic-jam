@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { View } from "react-native";
 import {
   Pause,
   Play,
@@ -11,16 +11,85 @@ import {
   Timer,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
-import Animated from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { usePlaybackStore, type Song } from "@/features/playback";
 import { PlayerSeek } from "./PlayerSeek";
 import { PlaybackLoadingIndicator } from "./PlaybackLoadingIndicator";
 import { AnimatedPressable } from "@/components/AnimatedPressable";
+import { MarqueeText } from "@/components/MarqueeText";
 import ProcessingPlaylistDrawer from "@/features/library/components/AddToPlaylistDrawer";
 import { useBottomSheet } from "@/features/drawer";
 import type { ExtendedRepeatMode } from "../types";
 import { SleepTimerDrawer } from "./SleepTimerDrawer";
+import { useSkipNextState } from "../hooks/useSkipNextState";
 import AddToPlaylistDrawer from "@/features/library/components/AddToPlaylistDrawer";
+
+/**
+ * Next button with its own availability subscription: queue/repeat/radio
+ * changes re-render only this memoized leaf, never the whole controls.
+ * Disabled (dimmed) at a true end; a subtle loader while radio refills.
+ */
+const SkipNextButton = memo(function SkipNextButton({
+  onNext,
+}: {
+  onNext: () => void;
+}) {
+  const state = useSkipNextState();
+  return (
+    <AnimatedPressable
+      onPress={onNext}
+      disabled={state !== "enabled"}
+      disabledOpacity={0.35}
+      scaleTo={0.88}
+      feedback="timing"
+      accessibilityLabel="Next track"
+      style={SKIP_BUTTON_STYLE}
+      pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
+    >
+      {state === "loading" ? (
+        <PlaybackLoadingIndicator color="white" size={24} />
+      ) : (
+        <Icon
+          as={SkipForward}
+          className="text-foreground fill-foreground"
+          size={30}
+        />
+      )}
+    </AnimatedPressable>
+  );
+});
+
+// Icon-button target: 44px minimum, pressable fills the scaled wrapper.
+// (AnimatedPressable drops className, so layout rides on style objects.)
+const ICON_BUTTON_STYLE = {
+  width: 44,
+  height: 44,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+const ICON_BUTTON_PRESSABLE_STYLE = {
+  width: "100%",
+  height: "100%",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+const SKIP_BUTTON_STYLE = {
+  width: 48,
+  height: 48,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+// Absolute fill: the outgoing and incoming icons stack exactly, so the
+// crossfade never shifts layout inside the fixed 72px circle.
+const PLAY_ICON_CROSSFADE_STYLE = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 interface PlayerControlsProps {
   currentSong: Song;
@@ -71,25 +140,32 @@ export const PlayerControls = memo(function PlayerControls({
       {/* 1. Meta Info & Action Row */}
       <View className="mb-2 flex-row items-center justify-between px-1">
         <View className="flex-1 pr-2.5">
-          <Text
+          <MarqueeText
+            key={`title-${currentSong.id}`}
+            text={currentSong.trackName}
             className="text-[22px] font-bold tracking-tight text-foreground"
-            numberOfLines={1}
-          >
-            {currentSong.trackName}
-          </Text>
-          <Text
-            className="mt-0.5 text-[15px] font-medium text-foreground/50"
-            numberOfLines={1}
-          >
-            {currentSong.artists?.map((a: any) => a.name).join(", ")}
-          </Text>
+          />
+          {/* Margin outside MarqueeText: inside the masked copies it would
+              shift the line down within the fixed mask height and clip
+              descenders. */}
+          <View className="mt-0.5">
+            <MarqueeText
+              key={`artist-${currentSong.id}`}
+              text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
+              className="text-[15px] font-medium text-foreground/50"
+            />
+          </View>
         </View>
 
         <View className="flex-row items-center gap-4">
 
-          <TouchableOpacity
-            className="items-center justify-center"
+          <AnimatedPressable
             onPress={handleOpenAddToPlaylist}
+            scaleTo={0.92}
+            feedback="timing"
+            accessibilityLabel="Add to playlist"
+            style={ICON_BUTTON_STYLE}
+            pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
           >
             <Icon
               as={PlusCircle}
@@ -97,7 +173,7 @@ export const PlayerControls = memo(function PlayerControls({
               size={30}
               strokeWidth={1.5}
             />
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
       </View>
 
@@ -108,31 +184,41 @@ export const PlayerControls = memo(function PlayerControls({
 
       {/* 3. Main Playback Controls */}
       <View className="mt-2 flex-row items-center justify-between">
-        <TouchableOpacity
+        <AnimatedPressable
           onPress={onToggleRepeat}
-          className="h-11 w-11 items-center justify-center"
+          scaleTo={0.92}
+          feedback="timing"
+          accessibilityLabel="Toggle repeat"
+          style={ICON_BUTTON_STYLE}
+          pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
-          <Icon
-            as={Repeat}
-            className={
-              repeatMode === "track"
-                ? "text-amber-300"
-                : "text-muted-foreground"
-            }
-            size={22}
-          />
-        </TouchableOpacity>
+          <Animated.View key={repeatMode} entering={FadeIn.duration(180)}>
+            <Icon
+              as={Repeat}
+              className={
+                repeatMode === "track"
+                  ? "text-amber-300"
+                  : "text-muted-foreground"
+              }
+              size={22}
+            />
+          </Animated.View>
+        </AnimatedPressable>
 
-        <TouchableOpacity
+        <AnimatedPressable
           onPress={onPrev}
-          className="h-12 w-12 items-center justify-center"
+          scaleTo={0.88}
+          feedback="timing"
+          accessibilityLabel="Previous track"
+          style={SKIP_BUTTON_STYLE}
+          pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Icon
             as={SkipBack}
             className="text-foreground fill-foreground"
             size={30}
           />
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         <AnimatedPressable
           onPress={onToggle}
@@ -145,40 +231,47 @@ export const PlayerControls = memo(function PlayerControls({
             justifyContent: "center",
           }}
           scaleTo={0.9}
+          feedback="timing"
           disabled={status === "loading"}
         >
           {status === "loading" ? (
             <PlaybackLoadingIndicator color="black" size={32} />
-          ) : isPlaying ? (
-            <Icon as={Pause} className="text-black fill-black" size={32} />
           ) : (
-            <Icon as={Play} className="text-black fill-black ml-1" size={32} />
+            <Animated.View
+              key={isPlaying ? "pause" : "play"}
+              entering={FadeIn.duration(150)}
+              exiting={FadeOut.duration(150)}
+              style={PLAY_ICON_CROSSFADE_STYLE}
+            >
+              {isPlaying ? (
+                <Icon as={Pause} className="text-black fill-black" size={32} />
+              ) : (
+                <Icon
+                  as={Play}
+                  className="text-black fill-black ml-1"
+                  size={32}
+                />
+              )}
+            </Animated.View>
           )}
         </AnimatedPressable>
 
-        <TouchableOpacity
-          onPress={onNext}
-          className="h-12 w-12 items-center justify-center"
-        >
-          <Icon
-            as={SkipForward}
-            className="text-foreground fill-foreground"
-            size={30}
-          />
-        </TouchableOpacity>
+        <SkipNextButton onNext={onNext} />
 
-        <TouchableOpacity
+        <AnimatedPressable
           onPress={handleOpenSleepTimer}
-          className="h-11 w-11 items-center justify-center"
-          accessibilityRole="button"
+          scaleTo={0.92}
+          feedback="timing"
           accessibilityLabel="Open sleep timer"
+          style={ICON_BUTTON_STYLE}
+          pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Icon
             as={Timer}
             className={sleepTimer ? "text-amber-300" : "text-muted-foreground"}
             size={22}
           />
-        </TouchableOpacity>
+        </AnimatedPressable>
       </View>
     </Animated.View>
   );

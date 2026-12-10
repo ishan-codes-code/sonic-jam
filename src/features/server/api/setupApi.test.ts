@@ -3,10 +3,7 @@
 // post-save readiness poll).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
-//   npx tsc src/features/server/api/setupApi.test.ts \
-//     --outDir /tmp/sonic-test-build --rootDir . \
-//     --module commonjs --target es2022 --moduleResolution node \
-//     --esModuleInterop --skipLibCheck
+//   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
 //   node --test /tmp/sonic-test-build/src/features/server/api/setupApi.test.js
 //
 // These files are never imported by app code, so Metro never bundles them.

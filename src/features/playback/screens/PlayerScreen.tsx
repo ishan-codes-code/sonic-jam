@@ -14,7 +14,9 @@ import { PlayerArtwork } from '../components/PlayerArtwork';
 import { PlayerControls } from '../components/PlayerControls';
 import { PlayerBackground } from '../components/PlayerBackground';
 import { PlayerQueueDrawer } from '../components/PlayerQueueDrawer';
+import { useQueueSnapshotPrewarm } from '../hooks/useQueueSnapshotPrewarm';
 import { shareSong } from '@/features/song/utils/shareSong';
+import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SongInfoDrawer } from '../components/SongInfoDrawer';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -50,14 +52,28 @@ export const PlayerScreen = React.memo(() => {
                 : null);
     }, [currentSong]);
 
+    // External share identity (youtubeId wins, else the iTunes id). The
+    // backend UUID is never shared; without an external id there is no link.
+    const shareTarget = currentSong
+        ? pickShareIdentity({
+            youtubeId: currentSong.youtubeId,
+            externalId: currentSong.externalId,
+        })
+        : null;
+
     // Include pause/resume in deps to avoid a stale closure bug
     const handleToggle = useCallback(() => {
         isPlaying ? pause() : resume();
     }, [isPlaying, pause, resume]);
 
+    // Idle native read that keeps the queue snapshot cache warm, so the
+    // drawer usually opens already seeded. Never runs on the open path.
+    useQueueSnapshotPrewarm();
+
     const handleOpenQueue = useCallback(() => {
-        // Open the queue with Spotify-like multi-snap points
-        open(<PlayerQueueDrawer />, ['25%', '60%', '90%']);
+        // Single tall snap: body and footer fully visible at open.
+        // Pan-down still closes (enablePanDownToClose on the sheet).
+        open(<PlayerQueueDrawer />, ['92%']);
     }, [open]);
 
     // Stable reference so PlayerHeader never re-renders due to a new arrow on every cycle
@@ -71,7 +87,9 @@ export const PlayerScreen = React.memo(() => {
 
     const handleMorePress = useCallback(() => {
         if (!currentSong) return;
-        open(<SongInfoDrawer song={currentSong} />, ['50%', '80%']);
+        // No snap points: the compact info content sizes the sheet dynamically
+        // (GlobalBottomSheet enables dynamic sizing when snaps are undefined).
+        open(<SongInfoDrawer song={currentSong} />);
     }, [open, currentSong]);
 
     if (!currentSong) return null;
@@ -130,9 +148,11 @@ export const PlayerScreen = React.memo(() => {
 
                     <View className="flex-1" />
 
-                    <TouchableOpacity className="h-12 w-12 items-center justify-center" activeOpacity={0.6} onPress={() => shareSong(currentSong.id, currentSong.trackName, false)}>
-                        <Share2 size={20} color="white" opacity={0.6} />
-                    </TouchableOpacity>
+                    {shareTarget && (
+                        <TouchableOpacity className="h-12 w-12 items-center justify-center" activeOpacity={0.6} onPress={() => shareSong({ ...shareTarget, trackName: currentSong.trackName })}>
+                            <Share2 size={20} color="white" opacity={0.6} />
+                        </TouchableOpacity>
+                    )}
 
                     <TouchableOpacity
                         className="h-12 w-12 items-center justify-center"

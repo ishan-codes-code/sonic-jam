@@ -52,6 +52,21 @@ All endpoints require Bearer auth unless noted.
   timeout, and stays responsive to cancellation (parsing in `services/rateLimit.ts`).
   Other HTTP error statuses fail the job immediately.
 
+## `POST /song/:id/correct` — **[Confirmed]** (task contract; backend may not be deployed yet)
+
+- JWT. `:id` is the song UUID. Body: `{ url: string }` (max 300 chars; client also caps input at 300).
+- `400 { message: "That doesn't look like a YouTube link." }` → client shows the message under the input.
+- `404 { message: 'Song not found' }` → client shows "This song no longer exists."
+- `200 { changed: false }` → same video already; client shows "That's already the current version."
+- `409 { message: 'Another song already uses this video.', existingSongId: string }` → client shows
+  "That video already exists as another song." with a "Play that song" action (`play({ songId })`).
+- `201 { changed: true, type: 'job', jobId: string }` (`jobId` = new YouTube id) → client polls the
+  existing `GET /song/job/:jobId` (same statuses/shape as the play flow); on completed the song DTO
+  keeps its id with the new `youtubeId`/duration/stream URL + fresh `playbackToken`, and the client
+  swaps it into every queued copy in place.
+- Client mapping: `utils/correctionResult.ts` (`mapCorrectionResult`); call: `correctSong()` in
+  `api/playbackApi.ts`; background worker: `services/songCorrectionService.ts`.
+
 ## `POST /listening/event` — **[Partial]**
 
 - Body: `{ id?, songId?, durationListenedSeconds?, completed?, isManualAdd? }` (all optional client-side).

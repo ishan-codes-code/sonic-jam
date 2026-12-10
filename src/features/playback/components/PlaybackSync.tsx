@@ -7,6 +7,7 @@ import { useSmartQueue } from '../hooks/useSmartQueue';
 import { resolveStream } from '../api/playbackApi';
 import { createPlaybackTrack } from '../utils/playbackHelpers';
 import { resolveStoreStatus, syncPlayerFromNative, syncTrackMetadata } from '../services/nativeSync';
+import { patchCachedSnapshotIndex } from '../utils/queueSnapshotCache';
 import type { PlaybackTrack } from '../types';
 
 const recoveryAttempts = new Map<string, { count: number; lastAttempt: number }>();
@@ -70,7 +71,6 @@ export const PlaybackSync = () => {
     const setDuration = usePlaybackStore(s => s.setDuration);
     const setStatus = usePlaybackStore(s => s.setStatus);
     const setError = usePlaybackStore(s => s.setError);
-    const currentTrack = usePlaybackStore(s => s.currentTrack);
 
     // Keep native background progress sync HTTP headers authenticated
     useProgressSyncAuth();
@@ -280,6 +280,12 @@ export const PlaybackSync = () => {
     useEffect(() => {
         const sub = TrackPlayer.addEventListener(Event.MediaItemTransition, async (event: any) => {
             console.log('[PlaybackSync] Transition to:', event.index, event.item?.title);
+
+            // Keep the drawer's cached seed honest across skips while it is
+            // closed: same queue, new index — no native read needed.
+            if (typeof event.index === 'number') {
+                patchCachedSnapshotIndex(event.index);
+            }
 
             // Sync repeat mode
             const nativeMode = await TrackPlayer.getRepeatMode();

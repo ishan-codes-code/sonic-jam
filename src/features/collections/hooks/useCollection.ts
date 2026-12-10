@@ -33,6 +33,8 @@ function mapRemoteToCollection(raw: Awaited<ReturnType<typeof fetchRemoteAlbum>>
         previewUrl: t.preview,
         year: t.year,
         genre: t.genre,
+        // Remote row ids are iTunes track ids — the shareable identity.
+        externalId: t.id,
     }));
 
     return {
@@ -62,6 +64,10 @@ function mapPlaylistToCollection(playlist: PlaylistWithSongs): CollectionResult 
         duration: String(song.duration),
         year: song.createdAt ? new Date(song.createdAt).getFullYear().toString() : undefined,
         songId: song.id,
+        // Shareable external identities (`id` here is the server UUID and
+        // must never be shared). Empty strings collapse to undefined.
+        youtubeId: song.youtubeId || undefined,
+        externalId: song.externalId ?? undefined,
     }));
 
     return {

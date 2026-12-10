@@ -24,6 +24,7 @@ import { useBottomSheet } from "@/features/drawer";
 import { OptionsDrawer } from "@/features/drawer/components/OptionsDrawer";
 import { usePlayer } from "@/features/playback/hooks/usePlayer";
 import { shareSong } from "@/features/song/utils/shareSong";
+import { pickShareIdentity } from "@/features/song/utils/shareLink";
 import * as Haptics from "expo-haptics";
 
 
@@ -77,16 +78,12 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
     onPressRef.current?.(event ?? song);
   }, [event, song]);
 
+  // History events are backend songs: queue by songId. (The old code sent
+  // the server UUID as externalId, which is the iTunes-origin lookup path.)
   const handlePlayNext = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const trackData = event
-      ? {
-        externalId: event.song.id,
-        trackName: event.song.trackName,
-        artistName: event.song.artists?.map((a: { name: string }) => a.name).join(", ") ?? "",
-        image: event.song.image,
-        duration: 0,
-      }
+      ? { songId: event.song.id }
       : song ? buildPlayPayload(song) : null;
     if (!trackData) return;
     await playNext(trackData);
@@ -95,13 +92,7 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
   const handleAddToQueue = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const trackData = event
-      ? {
-        externalId: event.song.id,
-        trackName: event.song.trackName,
-        artistName: event.song.artists?.map((a: { name: string }) => a.name).join(", ") ?? "",
-        image: event.song.image,
-        duration: 0,
-      }
+      ? { songId: event.song.id }
       : song ? buildPlayPayload(song) : null;
     if (!trackData) return;
     await addToQueue(trackData);
@@ -114,6 +105,18 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
 
   const handleOpenOptions = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+
+    // ListeningEvent → backend song (shares its youtubeId); search row →
+    // video id for ytm rows, iTunes track id otherwise. No usable external
+    // id → no Share action.
+    const shareTarget = event
+      ? pickShareIdentity({ youtubeId: event.song.youtubeId })
+      : song
+        ? (song.source === 'ytm'
+          ? pickShareIdentity({ youtubeId: song.youtubeId ?? song.id })
+          : pickShareIdentity({ externalId: song.id }))
+        : null;
+    const shareTitle = event ? event.song.trackName : song?.title ?? "";
 
     const currentActions = onPressRef.current !== undefined
       ? [
@@ -138,22 +141,14 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
             close();
           }
         },
-        // No Share for YouTube Music recents: share builds an iTunes lookup
-        // that cannot resolve a video id.
-        ...(song?.source === 'ytm' ? [] : [{
+        ...(shareTarget ? [{
           label: "Share",
           icon: <Icon as={Share2} size={18} className="mr-2" />,
           onPress: () => {
-            if (event) {
-              // ListeningEvent → local song (from app's backend)
-              shareSong(event.song.id, event.song.trackName, false);
-            } else if (song) {
-              // CleanedSearchResult → remote song (from iTunes)
-              shareSong(song.id, song.title, true);
-            }
+            shareSong({ ...shareTarget, trackName: shareTitle });
             close();
           },
-        }])
+        }] : [])
       ]
       : [];
 
@@ -167,7 +162,7 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
         />
       );
     });
-  }, [handlePress, handlePlayNext, handleAddToQueue, close, open, imageUri, trackName, artistName]);
+  }, [handlePress, handlePlayNext, handleAddToQueue, close, open, imageUri, trackName, artistName, event, song]);
 
   const handleDelete = async () => {
     try {

@@ -5,10 +5,7 @@
 // Both forward the recommendation's youtubeId hint.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
-//   npx tsc src/features/playback/utils/resolvePayload.test.ts \
-//     --outDir /tmp/sonic-test-build --rootDir . \
-//     --module commonjs --target es2022 --moduleResolution node \
-//     --resolveJsonModule --esModuleInterop --skipLibCheck
+//   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
 //   node --test /tmp/sonic-test-build/src/features/playback/utils/resolvePayload.test.js
 //
 // The standalone compile prints TS2307 errors for `@/`-aliased imports in

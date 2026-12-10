@@ -43,7 +43,7 @@ File-based routing (expo-router), one Axios client, Zustand for client state, Re
 
 ## Architecture lock
 
-The structure in `docs/ARCHITECTURE.md` (baseline commit `00a4fad`: 183 files, 15,855 lines) is the
+The structure in `docs/ARCHITECTURE.md` (baseline commit `4846096`: 294 files, 39,370 lines) is the
 architectural baseline. These rules are non-negotiable:
 
 1. The existing folder structure is the project's architectural baseline.
@@ -64,9 +64,9 @@ architectural baseline. These rules are non-negotiable:
 - Before substantially increasing a file's size, consider whether its responsibilities should be separated.
 - Do not split files artificially just to satisfy a line limit.
 - Do not perform large-scale file splitting without approval.
-- Use the baseline counts in `docs/FILE_INVENTORY.md` to detect unusual growth. Current largest:
-  `usePlayer.ts` (554), `CollectionScreen.tsx` (483), `smartQueueService.ts` (422),
-  `RemoteSongListCard.tsx` (375). Growth beyond ~20% in any file should prompt a baseline refresh.
+- Use the baseline counts in `docs/FILE_INVENTORY.md` to detect unusual growth. Current largest
+  (non-test): `usePlayer.ts` (1,192), `smartQueueService.ts` (787), `setupApi.ts` (703),
+  `adminSongsApi.ts` (643). Growth beyond ~20% in any file should prompt a baseline refresh.
 
 ## Task execution protocol
 

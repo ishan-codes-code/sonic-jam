@@ -15,6 +15,7 @@ import { usePlayer } from '@/features/playback/hooks/usePlayer';
 import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import { shareSong } from '@/features/song/utils/shareSong';
+import { pickShareIdentity } from '@/features/song/utils/shareLink';
 
 const areEqual = (prev: SongListCardProps, next: SongListCardProps) =>
     prev.track.id === next.track.id &&
@@ -47,29 +48,43 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }:
         onPressRef.current?.(track);
     }, [track]);
 
+    // Queue payload: backend rows resolve by songId (track.id is the server
+    // UUID there, and the backend's externalId path is iTunes-origin lookup —
+    // a UUID in externalId would resolve as a bogus new external song).
+    // Remote rows send their iTunes id as externalId, like search rows.
+    const queuePayload = useMemo(() => (
+        track.songId
+            ? { songId: track.songId }
+            : {
+                externalId: track.externalId ?? track.id,
+                trackName: track.title,
+                artistName: track.artist,
+                image: track.artwork,
+                duration: typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration,
+            }
+    ), [track]);
+
     const handlePlayNext = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await playNext({
-            externalId: track.id,
-            trackName: track.title,
-            artistName: track.artist,
-            image: track.artwork,
-            duration: typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration,
-        });
-    }, [playNext, track]);
+        await playNext(queuePayload);
+    }, [playNext, queuePayload]);
 
     const handleAddToQueue = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await addToQueue({
-            externalId: track.id,
-            trackName: track.title,
-            artistName: track.artist,
-            image: track.artwork,
-            duration: typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration,
-        });
-    }, [addToQueue, track]);
+        await addToQueue(queuePayload);
+    }, [addToQueue, queuePayload]);
 
-    const isRemoteTrack = !track.songId;
+    // Shareable external identity: youtubeId wins (backend rows), else the
+    // iTunes id (remote rows carry it; backend rows fall back to it). The
+    // server UUID (`id`/`songId` on backend rows) is never shared. Memoized
+    // on the id fields so the actions memo below stays stable.
+    const shareTarget = useMemo(
+        () => pickShareIdentity({
+            youtubeId: track.youtubeId,
+            externalId: track.externalId,
+        }),
+        [track.youtubeId, track.externalId],
+    );
 
     const handleRemove = useCallback(() => {
         close();
@@ -95,13 +110,15 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }:
                 icon: <Icon as={ListMusic} size={18} className="mr-2" />,
                 onPress: handleAddToQueue,
             },
-            {
-                label: 'Share',
-                icon: <Icon as={Share2} size={18} className="mr-2" />,
-                onPress: () => {
-                    shareSong(track.id, track.title, isRemoteTrack);
+            ...(shareTarget ? [
+                {
+                    label: 'Share',
+                    icon: <Icon as={Share2} size={18} className="mr-2" />,
+                    onPress: () => {
+                        shareSong({ ...shareTarget, trackName: track.title });
+                    },
                 },
-            },
+            ] : []),
         ];
 
         // Only backend tracks (songId = server UUID) can be removed from a playlist.
@@ -114,7 +131,7 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }:
         }
 
         return items;
-    }, [handlePress, handlePlayNext, handleAddToQueue, handleRemove, onRemove, track.id, track.title, track.songId, isRemoteTrack]);
+    }, [handlePress, handlePlayNext, handleAddToQueue, handleRemove, onRemove, track.title, track.songId, shareTarget]);
 
     const handleOpenOptions = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });

@@ -67,6 +67,22 @@ export type PlayResponseDto =
   | { type: "job"; jobId: string };
 
 /**
+ * POST /song/:id/correct bodies. 200 carries { changed: false } (same video
+ * already); 201 carries a download job for the replacement audio.
+ */
+export type CorrectSongResponseDto =
+  | { changed: false }
+  | { changed: true; type: "job"; jobId: string };
+
+/** Discriminated outcome of a song-audio correction request. */
+export type CorrectionResult =
+  | { kind: "unchanged" }
+  | { kind: "job"; jobId: string }
+  | { kind: "conflict"; existingSongId: string; message: string }
+  | { kind: "invalid"; message: string }
+  | { kind: "notFound" };
+
+/**
  * A playlist track as served by GET /playlist/:id/songs. Ready tracks carry
  * a playable `streamUrl`; tracks whose file is missing (Local backend)
  * carry `streamUrl: ''` plus the `jobId` to resolve before playback. The

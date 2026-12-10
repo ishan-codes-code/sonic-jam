@@ -2,10 +2,7 @@
 // Tests for the remote version-config fetch: bounded timeout + cache fallback.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
-//   npx tsc src/features/app-validations/services/versionService.test.ts \
-//     --outDir /tmp/sonic-test-build --rootDir . \
-//     --module commonjs --target es2022 --moduleResolution node \
-//     --resolveJsonModule --esModuleInterop --skipLibCheck
+//   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
 //   mkdir -p /tmp/sonic-test-build/assets
 //   cp assets/version.json /tmp/sonic-test-build/assets/version.json
 //   NODE_PATH="$PWD/node_modules" node --test \
