@@ -66,8 +66,9 @@ export const PlayerScreen = React.memo(() => {
     }, [isPlaying, pause, resume]);
 
     const handleOpenQueue = useCallback(() => {
-        // Open the queue with Spotify-like multi-snap points
-        open(<PlayerQueueDrawer />, ['25%', '60%', '90%']);
+        // Open tall enough to show the body: the sheet always snaps to
+        // index 0, and 25% fits only header + footer. Pan-down still closes.
+        open(<PlayerQueueDrawer />, ['62%', '92%']);
     }, [open]);
 
     // Stable reference so PlayerHeader never re-renders due to a new arrow on every cycle

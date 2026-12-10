@@ -27,9 +27,10 @@ import {
 // --- Main Drawer Component ---
 
 // Static placeholder while the list defers past the sheet animation's first
-// frames: same row geometry, no images, no subscriptions. Never flashes the
-// "Nothing up next" empty state on a cold open.
-const SKELETON_ROWS = [0, 1, 2, 3];
+// frames: same row geometry, no images, no subscriptions. Eight rows cover
+// the ~62%-snap body on phones up to ~1000dp, so the skeleton-to-list swap
+// never shows a gap or flashes the "Nothing up next" empty state.
+const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 function QueueListSkeleton() {
   return (
@@ -112,6 +113,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const [queue, setQueue] = useState<PlaybackTrack[]>(
     () => (getCachedQueueSnapshot()?.queue as PlaybackTrack[] | undefined) ?? [],
   );
+  // First fetch settled: until then the empty list is "unknown", not "empty",
+  // so the empty state stays hidden on a cold open (no wrong flash).
+  const [hasFetched, setHasFetched] = useState(false);
   const [activeIndex, setActiveIndex] = useState(
     () => getCachedQueueSnapshot()?.activeIndex ?? 0,
   );
@@ -164,13 +168,14 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   useEffect(() => {
     let cancelled = false;
     const fetchQueue = async () => {
-      // Independent bridge calls — one round trip, not two.
-      const [q, rawIdx] = await Promise.all([
-        TrackPlayer.getQueue(),
-        TrackPlayer.getActiveMediaItemIndex(),
-      ]);
-      const idx = rawIdx ?? 0;
-      if (!cancelled) {
+      try {
+        // Independent bridge calls — one round trip, not two.
+        const [q, rawIdx] = await Promise.all([
+          TrackPlayer.getQueue(),
+          TrackPlayer.getActiveMediaItemIndex(),
+        ]);
+        const idx = rawIdx ?? 0;
+        if (cancelled) return;
         // Seed the next open before adopting: the cache always holds the
         // freshest fetched snapshot.
         setCachedQueueSnapshot({ queue: q, activeIndex: idx });
@@ -182,6 +187,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         setQueue((prev) =>
           hasSameMediaIdSequence(prev, q) ? prev : (q as PlaybackTrack[]),
         );
+      } finally {
+        // Attempted (success or failure): an empty list is now really empty.
+        if (!cancelled) setHasFetched(true);
       }
     };
     fetchQueue();
@@ -256,12 +264,12 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
 
   const ListEmptyComponent = useMemo(
     () =>
-      showAddingMore ? null : (
+      !hasFetched || showAddingMore ? null : (
         <Text className="py-3 text-center text-xs text-white/40">
           Nothing up next
         </Text>
       ),
-    [showAddingMore],
+    [hasFetched, showAddingMore],
   );
 
   // --- Memoized Render Functions for FlatList ---
