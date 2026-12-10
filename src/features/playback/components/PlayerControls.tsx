@@ -11,7 +11,7 @@ import {
   Timer,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
-import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { usePlaybackStore, type Song } from "@/features/playback";
 import { PlayerSeek } from "./PlayerSeek";
 import { PlaybackLoadingIndicator } from "./PlaybackLoadingIndicator";
@@ -41,6 +41,7 @@ const SkipNextButton = memo(function SkipNextButton({
       disabled={state !== "enabled"}
       disabledOpacity={0.35}
       scaleTo={0.88}
+      feedback="timing"
       accessibilityLabel="Next track"
       style={SKIP_BUTTON_STYLE}
       pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
@@ -156,6 +157,7 @@ export const PlayerControls = memo(function PlayerControls({
           <AnimatedPressable
             onPress={handleOpenAddToPlaylist}
             scaleTo={0.92}
+            feedback="timing"
             accessibilityLabel="Add to playlist"
             style={ICON_BUTTON_STYLE}
             pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
@@ -180,11 +182,12 @@ export const PlayerControls = memo(function PlayerControls({
         <AnimatedPressable
           onPress={onToggleRepeat}
           scaleTo={0.92}
+          feedback="timing"
           accessibilityLabel="Toggle repeat"
           style={ICON_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
-          <Animated.View key={repeatMode} entering={ZoomIn.duration(180)}>
+          <Animated.View key={repeatMode} entering={FadeIn.duration(180)}>
             <Icon
               as={Repeat}
               className={
@@ -200,6 +203,7 @@ export const PlayerControls = memo(function PlayerControls({
         <AnimatedPressable
           onPress={onPrev}
           scaleTo={0.88}
+          feedback="timing"
           accessibilityLabel="Previous track"
           style={SKIP_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
@@ -222,6 +226,7 @@ export const PlayerControls = memo(function PlayerControls({
             justifyContent: "center",
           }}
           scaleTo={0.9}
+          feedback="timing"
           disabled={status === "loading"}
         >
           {status === "loading" ? (
@@ -229,8 +234,8 @@ export const PlayerControls = memo(function PlayerControls({
           ) : (
             <Animated.View
               key={isPlaying ? "pause" : "play"}
-              entering={FadeIn.duration(120)}
-              exiting={FadeOut.duration(120)}
+              entering={FadeIn.duration(150)}
+              exiting={FadeOut.duration(150)}
               style={PLAY_ICON_CROSSFADE_STYLE}
             >
               {isPlaying ? (
@@ -251,6 +256,7 @@ export const PlayerControls = memo(function PlayerControls({
         <AnimatedPressable
           onPress={handleOpenSleepTimer}
           scaleTo={0.92}
+          feedback="timing"
           accessibilityLabel="Open sleep timer"
           style={ICON_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}

@@ -3,10 +3,11 @@ import { View, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Music } from 'lucide-react-native';
 import Animated, {
+    Easing,
     useAnimatedStyle,
     useReducedMotion,
     useSharedValue,
-    withSpring,
+    withTiming,
 } from 'react-native-reanimated';
 import { usePlaybackStore } from '@/features/playback';
 
@@ -14,8 +15,10 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const ARTWORK_SIZE = SCREEN_WIDTH * 0.88;
 
 const PAUSED_SCALE = 0.86;
-// Slight overshoot on the way back to full size.
-const SPRING_CONFIG = { stiffness: 180, damping: 16 };
+// Calm eased timing, zero overshoot: withTiming can never pass its target.
+const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
+const PAUSE_DURATION = 300;
+const RESUME_DURATION = 260;
 
 interface PlayerArtworkProps {
     artworkUri: string | null;
@@ -37,7 +40,10 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
         if (reduceMotion) {
             scale.value = target;
         } else {
-            scale.value = withSpring(target, SPRING_CONFIG);
+            scale.value = withTiming(target, {
+                duration: playingLike ? RESUME_DURATION : PAUSE_DURATION,
+                easing: EASE_OUT,
+            });
         }
     }, [playingLike, reduceMotion, scale]);
 

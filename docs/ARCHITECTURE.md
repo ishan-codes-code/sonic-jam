@@ -306,6 +306,13 @@
   + inventory reconciled (21 files, 2,537 lines); playback reconciled (63
   files, 9,505 lines). Suites 466 green, `tsc --noEmit` clean. Working tree:
   **288 files, 38,775 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, calm player motion): artwork
+  pause/resume on eased withTiming (300/260ms, bezier(0.22, 1, 0.36, 1));
+  repeat pop → 180ms fade; play/pause crossfade 150ms; all 8 player
+  pressables opt into the existing `timing` feedback (80ms in / 160ms out,
+  no shared-component change). Playback reconciled (63 files, 9,519 lines).
+  Suites 466 green, `tsc --noEmit` clean. Working tree:
+  **288 files, 38,789 lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

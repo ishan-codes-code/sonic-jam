@@ -32,6 +32,7 @@ export const PlayerHeader = React.memo(function PlayerHeader({ onBack, insetsTop
             <AnimatedPressable
                 onPress={onBack}
                 scaleTo={0.92}
+                feedback="timing"
                 accessibilityLabel="Back"
                 style={HEADER_BUTTON_STYLE}
                 pressableStyle={HEADER_BUTTON_PRESSABLE_STYLE}
@@ -48,6 +49,7 @@ export const PlayerHeader = React.memo(function PlayerHeader({ onBack, insetsTop
             <AnimatedPressable
                 onPress={onMorePress}
                 scaleTo={0.92}
+                feedback="timing"
                 accessibilityLabel="More options"
                 style={HEADER_BUTTON_STYLE}
                 pressableStyle={HEADER_BUTTON_PRESSABLE_STYLE}

@@ -333,6 +333,13 @@
 > (21 files, 2,537 lines); playback reconciled (63 files, 9,505 lines).
 > Suites 466 green, `tsc --noEmit` clean. Working tree:
 > **288 files, 38,775 lines**. Re-baseline on commit.
+> Structural delta (feat/player-overhaul, calm player motion): artwork
+> pause/resume on eased withTiming (no springs); repeat pop → 180ms fade;
+> play/pause crossfade 150ms; all 8 player pressables opt into the existing
+> `timing` feedback (80ms in / 160ms out). `PlayerControls` 267→273,
+> `PlayerArtwork` 74→80, `PlayerHeader` 59→61. Playback reconciled (63
+> files, 9,519 lines). Suites 466 green, `tsc --noEmit` clean. Working
+> tree: **288 files, 38,789 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -549,7 +556,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 63 files, 9505 lines
+## `src/features/playback` — 63 files, 9519 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -605,10 +612,10 @@
 | `src/features/playback/components/FixSongDrawer.tsx` | 202 | "Wrong song?" correction form: back button to info drawer, keyboard-safe URL input, live ID validation, amber replace action, typed result handling |
 | `src/features/playback/components/PlaybackSync.tsx` | 315 | Foreground native→store sync + generation-guarded error recovery + transition handling + foreground resync + `resetPlaybackRecovery()` |
 | `src/features/playback/components/PlaybackLoadingIndicator.tsx` | 73 | Circular/job progress loading indicators † |
-| `src/features/playback/components/PlayerArtwork.tsx` | 74 | Hero artwork with pause-scale spring (inner UI-thread view, loading counts as playing) |
+| `src/features/playback/components/PlayerArtwork.tsx` | 80 | Hero artwork with eased pause-scale timing (inner UI-thread view, loading counts as playing) |
 | `src/features/playback/components/PlayerBackground.tsx` | 25 | Dynamic gradient background † |
-| `src/features/playback/components/PlayerControls.tsx` | 267 | Transport controls (marquee meta, seek, play crossfade, availability-aware next, spring buttons, repeat pop) |
-| `src/features/playback/components/PlayerHeader.tsx` | 59 | Player top bar (spring back + more buttons with labels) |
+| `src/features/playback/components/PlayerControls.tsx` | 273 | Transport controls (marquee meta, seek, play crossfade, availability-aware next, timing buttons, repeat fade) |
+| `src/features/playback/components/PlayerHeader.tsx` | 61 | Player top bar (timing back + more buttons with labels) |
 | `src/features/playback/components/PlayerQueueDrawer.tsx` | 310 | Queue drawer: one-pass row models, no-op refetch skip, stable tap/remove handlers, live-queue song-identity actions |
 | `src/features/playback/components/PlayerQueueFooter.tsx` | 16 | Queue drawer footer † |
 | `src/features/playback/components/PlayerQueueHeader.tsx` | 42 | Queue drawer now-playing header row |
