@@ -56,7 +56,7 @@ export const SongInfoDrawer = React.memo(({ song }: SongInfoDrawerProps) => {
     const handleOpenSource = useCallback(async () => {
         if (!song.youtubeId) return;
         try {
-            await Linking.openURL(`https://music.youtube.com/watch?v=${song.youtubeId}`);
+            await Linking.openURL(`https://www.youtube.com/watch?v=${song.youtubeId}`);
         } catch {
             showError("Couldn't open the video.");
         }
