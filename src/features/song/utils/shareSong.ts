@@ -1,22 +1,20 @@
-import { MEDIA_URL } from "@/api/apiClient";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 import { Share } from "react-native";
+import { buildShareUrl, isValidShareId, type ShareTarget } from "./shareLink";
 
 /**
  * Share a song link via the native share sheet.
  *
- * Constructs a Sonic deep-link URL in the format:
- *   {MEDIA_URL}/song/{id}?isRemote={isRemote}
+ * Takes a validated share target (see `pickShareIdentity()` in
+ * `./shareLink`): links carry an EXTERNAL id only, never the backend's
+ * internal UUID:
+ *   {SHARE_LINK_BASE}/song/{externalId}?source=itunes|ytm
  *
- * The `isRemote` flag tells the deep-link resolver whether to fetch
- * the song from iTunes (true) or from the app's own backend (false).
+ * The `source` flag tells the deep-link resolver how to resolve the id:
+ * an iTunes lookup for `itunes`, a YouTube Music search match for `ytm`.
  */
-export async function shareSong(
-  id: string,
-  trackName: string,
-  isRemote: boolean,
-) {
-  if (!id || typeof id !== "string" || !id.trim()) {
+export async function shareSong({ source, id, trackName }: ShareTarget) {
+  if (!isValidShareId(source, id)) {
     toastImperative.show({
       type: "error",
       text1: "Invalid song link",
@@ -25,10 +23,10 @@ export async function shareSong(
     return;
   }
   try {
-    const url = `${MEDIA_URL}/song/${id.trim()}?isRemote=${isRemote}`;
+    const url = buildShareUrl(source, id);
     await Share.share({
       title: "Sonic",
-      message: `Listening to ${trackName} song on Sonic 🎵\n${url}`,
+      message: `Listening to ${trackName} on Sonic 🎵\n${url}`,
       url, // mainly for iOS
     });
   } catch (error) {

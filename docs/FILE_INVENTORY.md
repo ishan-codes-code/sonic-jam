@@ -385,7 +385,7 @@
 | `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 23 files, 2611 lines
+## `src/components` — 23 files, 2617 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -395,7 +395,7 @@
 | `src/components/MarqueeText.tsx` | 203 | Overflow-only UI-thread text marquee (masked edge fades, play-gated, reduce-motion static, explicit-width measurer) |
 | `src/components/marqueeDecision.ts` | 15 | Pure marquee overflow decision (container/text widths + reduce motion, 1px tolerance) |
 | `src/components/marqueeDecision.test.ts` | 42 | `node:test` (5): fit/overflow, 1px tolerance, unlaid container, reduce motion |
-| `src/components/RemoteSongListCard.tsx` | 348 | Swipeable song row with gesture-handler + haptics † |
+| `src/components/RemoteSongListCard.tsx` | 354 | Swipeable song row with gesture-handler + haptics † |
 | `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
 | `src/components/ui/accordion.tsx` | 141 | Accordion primitive over `@rn-primitives/accordion` † |
@@ -484,17 +484,17 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 234 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 8 files, 1,364 lines
+## `src/features/collections` — 8 files, 1,410 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/collections/index.ts` | 4 | Barrel (screen, types, hook, API) |
-| `src/features/collections/types.ts` | 83 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes |
+| `src/features/collections/types.ts` | 90 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId`) |
 | `src/features/collections/api/collections.api.ts` | 46 | `fetchRemoteAlbum()` via iTunes lookup |
 | `src/features/collections/components/CollectionAlbumHeader.tsx` | 231 | Album/playlist hero header + share † |
-| `src/features/collections/components/SongListCard.tsx` | 211 | Memoized track row with active/remove states † |
+| `src/features/collections/components/SongListCard.tsx` | 224 | Memoized track row with active/remove states † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 196 | Collapsing blur header on scroll † |
-| `src/features/collections/hooks/useCollection.ts` | 115 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched) |
+| `src/features/collections/hooks/useCollection.ts` | 121 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) |
 | `src/features/collections/screens/CollectionScreen.tsx` | 498 | Collection detail screen (largest non-playback file; resolution-aware skip for pending playlists) † |
 
 ## `src/features/drawer` — 5 files, 231 lines
@@ -507,17 +507,17 @@
 | `src/features/drawer/hooks/useDrawer.ts` | 9 | `useBottomSheet()` open/close accessor |
 | `src/features/drawer/store/drawerStore.ts` | 35 | Drawer open state + content + snap points |
 
-## `src/features/history` — 5 files, 507 lines
+## `src/features/history` — 5 files, 512 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/history/types.ts` | 25 | `ListeningEvent`/`HistorySong`/`HistoryArtist` |
 | `src/features/history/api/historyApi.ts` | 22 | `fetchHistory()` paged GET + `deleteHistoryEvent()` |
 | `src/features/history/hooks/useHistory.ts` | 32 | Infinite history query + delete mutation |
-| `src/features/history/components/HistorySongCard.tsx` | 288 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
+| `src/features/history/components/HistorySongCard.tsx` | 293 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
 | `src/features/history/screens/HistoryScreen.tsx` | 140 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 11 files, 929 lines
+## `src/features/home` — 11 files, 935 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -525,12 +525,12 @@
 | `src/features/home/types/index.ts` | 47 | iTunes RSS V2 feed types + `FeedSection` shape |
 | `src/features/home/api/feed.api.ts` | 36 | `fetchTopSongs()`/`fetchTopAlbums()` from Apple RSS |
 | `src/features/home/hooks/useFeedSections.ts` | 19 | `useTopSongs()`/`useTopAlbums()` cached queries |
-| `src/features/home/screens/HomeFeedScreen.tsx` | 150 | Home feed composition root † |
+| `src/features/home/screens/HomeFeedScreen.tsx` | 155 | Home feed composition root † |
 | `src/features/home/components/ContinueListeningCard.tsx` | 178 | Resume card driven by listening history † |
-| `src/features/home/components/FeedSection.tsx` | 142 | Chart section list with error state † |
+| `src/features/home/components/FeedSection.tsx` | 147 | Chart section list with error state † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 46 | Greeting header † |
-| `src/features/home/components/HorizontalSongCard.tsx` | 180 | Horizontal song card + share link † |
+| `src/features/home/components/HorizontalSongCard.tsx` | 176 | Horizontal song card + share link † |
 | `src/features/home/components/TabHeader.tsx` | 53 | Feed/Recents tab switcher † |
 ## `src/features/library` — 15 files, 1,216 lines
 
@@ -558,7 +558,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 63 files, 9524 lines
+## `src/features/playback` — 63 files, 9536 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -590,7 +590,7 @@
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
 | `src/features/playback/hooks/useSkipNextState.ts` | 47 | Live next availability (queue/repeat/radio subscriptions, tick-free, optimistic default) |
-| `src/features/playback/screens/PlayerScreen.tsx` | 150 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized) |
+| `src/features/playback/screens/PlayerScreen.tsx` | 162 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized) |
 | `src/features/playback/services/index.ts` | 40 | Service barrel (named exports, incl. playlist pending-track pipelines + song-tap trim) |
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
 | `src/features/playback/services/jobCancellation.ts` | 21 | Shared `JobPollingCancelledError` + predicate (zero imports; re-exported by the poller) |
@@ -734,12 +734,14 @@
 | `src/features/settings/components/SettingsRow.tsx` | 93 | Reusable settings row: icon tile, label, description, optional count badge, chevron |
 | `src/features/settings/screens/SettingsScreen.tsx` | 143 | Settings hub: Account & Profile + Server Management entries + admin-only Storage, Manage Songs, and Users (pending badge) entries; focus refreshes the user quietly + reloads the badge |
 
-## `src/features/song` — 2 files, 254 lines
+## `src/features/song` — 4 files, 435 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/song/screens/SongDeepLinkRouteScreen.tsx` | 213 | `/song/[id]` resolver: ID validation, iTunes-vs-local paths, play + redirect |
-| `src/features/song/utils/shareSong.ts` | 41 | `shareSong()` native share sheet with `MEDIA_URL` link |
+| `src/features/song/screens/SongDeepLinkRouteScreen.tsx` | 182 | `/song/[id]` resolver: per-source ID validation, iTunes lookup vs YTM search-match paths, play + redirect |
+| `src/features/song/utils/shareSong.ts` | 39 | `shareSong()` native share sheet with external-id link (`SHARE_LINK_BASE`, `source=`) |
+| `src/features/song/utils/shareLink.ts` | 73 | Pure share-link builders: per-source validation, URL builder, external-identity picker |
+| `src/features/song/utils/shareLink.test.ts` | 141 | `node:test` (11): id validation, URL building/encoding, identity picking |
 
 ---
 

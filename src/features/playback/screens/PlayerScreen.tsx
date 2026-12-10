@@ -15,6 +15,7 @@ import { PlayerControls } from '../components/PlayerControls';
 import { PlayerBackground } from '../components/PlayerBackground';
 import { PlayerQueueDrawer } from '../components/PlayerQueueDrawer';
 import { shareSong } from '@/features/song/utils/shareSong';
+import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SongInfoDrawer } from '../components/SongInfoDrawer';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -49,6 +50,15 @@ export const PlayerScreen = React.memo(() => {
                 ? `https://img.youtube.com/vi/${currentSong.youtubeId}/hqdefault.jpg`
                 : null);
     }, [currentSong]);
+
+    // External share identity (youtubeId wins, else the iTunes id). The
+    // backend UUID is never shared; without an external id there is no link.
+    const shareTarget = currentSong
+        ? pickShareIdentity({
+            youtubeId: currentSong.youtubeId,
+            externalId: currentSong.externalId,
+        })
+        : null;
 
     // Include pause/resume in deps to avoid a stale closure bug
     const handleToggle = useCallback(() => {
@@ -132,9 +142,11 @@ export const PlayerScreen = React.memo(() => {
 
                     <View className="flex-1" />
 
-                    <TouchableOpacity className="h-12 w-12 items-center justify-center" activeOpacity={0.6} onPress={() => shareSong(currentSong.id, currentSong.trackName, false)}>
-                        <Share2 size={20} color="white" opacity={0.6} />
-                    </TouchableOpacity>
+                    {shareTarget && (
+                        <TouchableOpacity className="h-12 w-12 items-center justify-center" activeOpacity={0.6} onPress={() => shareSong({ ...shareTarget, trackName: currentSong.trackName })}>
+                            <Share2 size={20} color="white" opacity={0.6} />
+                        </TouchableOpacity>
+                    )}
 
                     <TouchableOpacity
                         className="h-12 w-12 items-center justify-center"

@@ -322,6 +322,14 @@
   reconciled (23 files, 2,611 lines); playback reconciled (63 files, 9,524
   lines). Suites 471 green, `tsc --noEmit` clean. Working tree:
   **290 files, 38,868 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, external-id song share):
+  links carry `{SHARE_LINK_BASE}/song/{externalId}?source=` (website host
+  matching the intent filter; UUIDs and `isRemote` dropped); receiver
+  resolves itunes via lookup, ytm via `/search` video-id match;
+  +`song/utils/shareLink.ts` (73) + test (141, 11); `shareSong` takes a
+  `ShareTarget`; `SongDeepLinkRouteScreen` 213→182; `CollectionTrack` gains
+  `youtubeId`/`externalId`. Suites 482 green, `tsc --noEmit` clean. Working
+  tree: **292 files, 39,110 lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -552,8 +560,9 @@ src/features/
 │   └── utils/sessionGeneration.ts  # refresh invalidation counter
 ├── settings/                     # Settings hub (3 files)
 │   ├── index.ts  components/SettingsRow.tsx  screens/SettingsScreen.tsx
-└── song/                         # deep links + sharing (2 files)
+└── song/                         # deep links + sharing (4 files)
     ├── screens/SongDeepLinkRouteScreen.tsx  utils/shareSong.ts
+    └── utils/shareLink.ts (+ .test.ts)  # external-id link builders + picker
 ```
 
 ## 5. Feature boundaries and responsibilities

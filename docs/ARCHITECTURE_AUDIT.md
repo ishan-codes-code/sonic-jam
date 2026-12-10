@@ -102,8 +102,9 @@ Findings that shape everything else:
 - `src/features/processing/`: read-only view over playback `useJobStore` (`hooks/useProcessingJobs.ts` groups
   processing/completed/failed). No own fetching.
 - `src/features/profile/screens/ProfileScreen.tsx`: account display + logout. No server settings today.
-- `src/features/song/`: `/song/[id]` deep-link resolver (`screens/SongDeepLinkRouteScreen.tsx`: `isRemote=true`
-  via iTunes lookup, else `play({songId})`) and `utils/shareSong.ts` (`MEDIA_URL`-based share links).
+- `src/features/song/`: `/song/[id]` deep-link resolver (`screens/SongDeepLinkRouteScreen.tsx`: `source=itunes`
+  via iTunes lookup, `source=ytm` via `/search` video-id match) and `utils/shareSong.ts` + `utils/shareLink.ts`
+  (external-id share links on `SHARE_LINK_BASE`; the backend UUID is never shared).
 - `src/features/app-validations/`: GitHub Raw config (`services/versionService.ts`), `checkAppVersion()`,
   `hooks/useVersionCheck.ts` (re-check on foreground), `store/versionStore.ts`, Maintenance/Update/OTA screens.
   OTA uses `expo-updates` (`checkForUpdateAsync`/`fetchUpdateAsync`/`reloadAsync`) with a dev-mode simulation.

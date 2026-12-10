@@ -11,6 +11,7 @@ import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import { usePlayer } from '@/features/playback/hooks/usePlayer';
 import { shareSong } from '@/features/song/utils/shareSong';
+import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { MEDIA_URL } from '@/api/apiClient';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import * as Haptics from 'expo-haptics';
@@ -74,7 +75,11 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
             ];
         }
 
-        // Songs — full set of actions
+        // Songs — full set of actions. YTM rows share their video id;
+        // no usable external id → no Share action.
+        const shareTarget = song.source === 'ytm'
+            ? pickShareIdentity({ youtubeId: song.youtubeId ?? song.id })
+            : pickShareIdentity({ externalId: song.id });
         return [
             {
                 label: 'Play',
@@ -97,16 +102,18 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
                     close();
                 },
             },
-            {
-                label: 'Share',
-                icon: <Icon as={Share2} size={18} className="mr-2" />,
-                onPress: () => {
-                    shareSong(song.id, song.title, true);
-                    close();
+            ...(shareTarget ? [
+                {
+                    label: 'Share',
+                    icon: <Icon as={Share2} size={18} className="mr-2" />,
+                    onPress: () => {
+                        shareSong({ ...shareTarget, trackName: song.title });
+                        close();
+                    },
                 },
-            },
+            ] : []),
         ];
-    }, [handlePress, handlePlayNext, handleAddToQueue, close, song.id, song.title, song.type]);
+    }, [handlePress, handlePlayNext, handleAddToQueue, close, song.id, song.title, song.type, song.source, song.youtubeId]);
 
     const handleLongPress = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });

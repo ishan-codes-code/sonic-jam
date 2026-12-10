@@ -24,6 +24,7 @@ import * as Haptics from 'expo-haptics';
 import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '../features/drawer/components/OptionsDrawer';
 import { shareSong } from '@/features/song/utils/shareSong';
+import { pickShareIdentity } from '@/features/song/utils/shareLink';
 
 // ─── Module-level constants ────────────────────────────────────────────────────
 const SWIPE_THRESHOLD = 60;
@@ -96,6 +97,11 @@ const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menu
     const handleOpenOptions = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
 
+        // YTM rows identify by video id (song.id mirrors youtubeId there).
+        const shareTarget = song.source === 'ytm'
+            ? pickShareIdentity({ youtubeId: song.youtubeId ?? song.id })
+            : pickShareIdentity({ externalId: song.id });
+
         // Built at open time so rows never create drawer JSX on render.
         const currentActions = !onPressRef.current ? [] : [
             {
@@ -119,18 +125,18 @@ const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menu
                     close();
                 },
             },
-            // No Share for YouTube Music rows: share builds an iTunes lookup
-            // that cannot resolve a video id.
-            ...(song.source === 'ytm' ? [] : [
+            // YTM rows share their video id (source=ytm); iTunes rows share
+            // their track id. No usable external id → no Share action.
+            ...(shareTarget ? [
                 {
                     label: 'Share',
                     icon: <Icon as={Share2} size={18} className="mr-2" />,
                     onPress: () => {
-                        shareSong(song.id, song.title, true);
+                        shareSong({ ...shareTarget, trackName: song.title });
                         close();
                     },
                 },
-            ]),
+            ] : []),
         ];
 
         requestAnimationFrame(() => {
