@@ -90,6 +90,84 @@ export function findRowIndexAfterActive(
   return -1;
 }
 
+/**
+ * One rendered upcoming row, built in a single pass: stable key, song
+ * identity + occurrence for the live-queue tap/remove lookup, the section
+ * label (if this row heads a section), and the track itself for display.
+ * Occurrence counting matches getOccurrenceInList exactly (see tests), so
+ * this replaces the per-row O(n) scan with one O(n) pass.
+ */
+export interface UpcomingRowModel<T extends DrawerQueueItem = DrawerQueueItem> {
+  key: string;
+  mediaId: string;
+  occurrence: number;
+  sectionLabel: string | null;
+  item: T;
+}
+
+/** Drawer header flags + leading-manual count the section labels derive from. */
+export interface RowModelFlags {
+  showShuffleHeader: boolean;
+  showManualHeader: boolean;
+  showRadioHeader: boolean;
+  showUpNextHeader: boolean;
+  manualCount: number;
+}
+
+export function buildUpcomingRowModels<T extends DrawerQueueItem>(
+  upcoming: readonly T[],
+  flags: RowModelFlags,
+): UpcomingRowModel<T>[] {
+  const {
+    showShuffleHeader,
+    showManualHeader,
+    showRadioHeader,
+    showUpNextHeader,
+    manualCount,
+  } = flags;
+  const seen = new Map<string, number>();
+  const models: UpcomingRowModel<T>[] = new Array(upcoming.length);
+  for (let i = 0; i < upcoming.length; i++) {
+    const item = upcoming[i];
+    const mediaId = getDrawerItemId(item);
+    const occurrence = (seen.get(mediaId) ?? 0) + 1;
+    seen.set(mediaId, occurrence);
+    let sectionLabel: string | null = null;
+    if (i === 0) {
+      if (showShuffleHeader) sectionLabel = "SHUFFLING FROM";
+      else if (showManualHeader) sectionLabel = "NEXT IN QUEUE";
+      else if (showRadioHeader) sectionLabel = "NEXT FROM RADIO";
+      else if (showUpNextHeader) sectionLabel = "UP NEXT";
+    } else if (i === manualCount && showRadioHeader && manualCount > 0) {
+      sectionLabel = "NEXT FROM RADIO";
+    }
+    models[i] = {
+      key: buildRowKey(mediaId, occurrence),
+      mediaId,
+      occurrence,
+      sectionLabel,
+      item,
+    };
+  }
+  return models;
+}
+
+/**
+ * True when both queues carry the same song-identity sequence: the drawer
+ * keeps its previous array (no state change, no re-render) instead of
+ * adopting the refetched-but-identical queue.
+ */
+export function hasSameMediaIdSequence(
+  a: readonly DrawerQueueItem[],
+  b: readonly DrawerQueueItem[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (getDrawerItemId(a[i]) !== getDrawerItemId(b[i])) return false;
+  }
+  return true;
+}
+
 /** Minimal shape the footer predicate needs — `SmartQueueTrack` satisfies it. */
 export interface SmartTrackStatus {
   status: string;

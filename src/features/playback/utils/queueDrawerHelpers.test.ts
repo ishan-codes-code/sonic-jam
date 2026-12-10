@@ -16,10 +16,12 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildRowKey,
+  buildUpcomingRowModels,
   findRowIndexAfterActive,
   getDrawerItemId,
   getOccurrenceInList,
   getUpcomingRowKey,
+  hasSameMediaIdSequence,
   shouldShowAddingMore,
 } from './queueDrawerHelpers';
 
@@ -201,5 +203,157 @@ describe('shouldShowAddingMore', () => {
       }),
       false,
     );
+  });
+});
+
+describe('buildUpcomingRowModels', () => {
+  const noHeaders = {
+    showShuffleHeader: false,
+    showManualHeader: false,
+    showRadioHeader: false,
+    showUpNextHeader: false,
+    manualCount: 0,
+  };
+
+  test('matches getUpcomingRowKey/getOccurrenceInList per index, incl. duplicates', () => {
+    const upcoming = [
+      { mediaId: 'a' },
+      { mediaId: 'b' },
+      { mediaId: 'a' },
+      { mediaId: 'c' },
+      { mediaId: 'b' },
+      { mediaId: 'a' },
+    ];
+    const models = buildUpcomingRowModels(upcoming, noHeaders);
+    assert.equal(models.length, upcoming.length);
+    for (let i = 0; i < upcoming.length; i++) {
+      assert.equal(models[i].key, getUpcomingRowKey(upcoming, i));
+      assert.equal(models[i].mediaId, getDrawerItemId(upcoming[i]));
+      assert.equal(models[i].occurrence, getOccurrenceInList(upcoming, i));
+      assert.equal(models[i].item, upcoming[i]);
+    }
+    assert.deepEqual(
+      models.map((m) => m.key),
+      ['a::1', 'b::1', 'a::2', 'c::1', 'b::2', 'a::3'],
+    );
+  });
+
+  test('uses the id fallbacks (song id, title) like the old per-row path', () => {
+    const upcoming = [{ song: { id: 's' } }, { title: 't' }, {}];
+    const models = buildUpcomingRowModels(upcoming, noHeaders);
+    assert.deepEqual(
+      models.map((m) => [m.key, m.mediaId]),
+      [
+        ['s::1', 's'],
+        ['t::1', 't'],
+        ['::1', ''],
+      ],
+    );
+  });
+
+  test('returns [] for an empty upcoming list', () => {
+    assert.deepEqual(buildUpcomingRowModels([], noHeaders), []);
+  });
+
+  test('heads row 0 with the winning header label', () => {
+    const upcoming = [{ mediaId: 'a' }, { mediaId: 'b' }];
+    const cases = [
+      [{ ...noHeaders, showShuffleHeader: true }, 'SHUFFLING FROM'],
+      [{ ...noHeaders, showManualHeader: true }, 'NEXT IN QUEUE'],
+      [{ ...noHeaders, showRadioHeader: true }, 'NEXT FROM RADIO'],
+      [{ ...noHeaders, showUpNextHeader: true }, 'UP NEXT'],
+      [noHeaders, null],
+    ] as const;
+    for (const [flags, label] of cases) {
+      const models = buildUpcomingRowModels(upcoming, flags);
+      assert.equal(models[0].sectionLabel, label);
+      assert.equal(models[1].sectionLabel, null);
+    }
+  });
+
+  test('labels the manual/radio boundary row, and only it', () => {
+    const upcoming = [
+      { mediaId: 'a' },
+      { mediaId: 'b' },
+      { mediaId: 'c' },
+    ];
+    const models = buildUpcomingRowModels(upcoming, {
+      ...noHeaders,
+      showManualHeader: true,
+      showRadioHeader: true,
+      manualCount: 2,
+    });
+    assert.deepEqual(
+      models.map((m) => m.sectionLabel),
+      ['NEXT IN QUEUE', null, 'NEXT FROM RADIO'],
+    );
+  });
+
+  test('no boundary label without a radio section or with manualCount 0', () => {
+    const upcoming = [{ mediaId: 'a' }, { mediaId: 'b' }];
+    const noRadio = buildUpcomingRowModels(upcoming, {
+      ...noHeaders,
+      showManualHeader: true,
+      manualCount: 1,
+    });
+    assert.deepEqual(
+      noRadio.map((m) => m.sectionLabel),
+      ['NEXT IN QUEUE', null],
+    );
+    const zeroManual = buildUpcomingRowModels(upcoming, {
+      ...noHeaders,
+      showRadioHeader: true,
+      manualCount: 0,
+    });
+    assert.deepEqual(
+      zeroManual.map((m) => m.sectionLabel),
+      ['NEXT FROM RADIO', null],
+    );
+  });
+
+  test('manualCount past the end labels nothing extra', () => {
+    const upcoming = [{ mediaId: 'a' }];
+    const models = buildUpcomingRowModels(upcoming, {
+      ...noHeaders,
+      showRadioHeader: true,
+      manualCount: 5,
+    });
+    assert.deepEqual(
+      models.map((m) => m.sectionLabel),
+      ['NEXT FROM RADIO'],
+    );
+  });
+});
+
+describe('hasSameMediaIdSequence', () => {
+  test('equal sequences, compared by song identity', () => {
+    const a = [{ mediaId: 'x' }, { song: { id: 's' } }, { title: 't' }];
+    const b = [{ mediaId: 'x' }, { song: { id: 's' } }, { title: 't' }];
+    assert.equal(hasSameMediaIdSequence(a, b), true);
+  });
+
+  test('different order, content, or length', () => {
+    assert.equal(
+      hasSameMediaIdSequence([{ mediaId: 'a' }], [{ mediaId: 'b' }]),
+      false,
+    );
+    assert.equal(
+      hasSameMediaIdSequence(
+        [{ mediaId: 'a' }, { mediaId: 'b' }],
+        [{ mediaId: 'b' }, { mediaId: 'a' }],
+      ),
+      false,
+    );
+    assert.equal(
+      hasSameMediaIdSequence(
+        [{ mediaId: 'a' }],
+        [{ mediaId: 'a' }, { mediaId: 'b' }],
+      ),
+      false,
+    );
+  });
+
+  test('two empty queues match', () => {
+    assert.equal(hasSameMediaIdSequence([], []), true);
   });
 });
