@@ -299,6 +299,13 @@
   menu rows). Playback section reconciled (60 files, 9,149 lines). Suites
   458 green, `tsc --noEmit` clean. Working tree: **284 files, 38,233 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, player UX polish):
+  +`components/MarqueeText.tsx` (186); +`playback/utils/skipAvailability.ts`
+  (47) + test (117, 8) + `hooks/useSkipNextState.ts` (47); `PlayerControls`
+  185→267, `PlayerArtwork` 38→74, `PlayerHeader` 32→59. Components tree (§4)
+  + inventory reconciled (21 files, 2,537 lines); playback reconciled (63
+  files, 9,505 lines). Suites 466 green, `tsc --noEmit` clean. Working tree:
+  **288 files, 38,775 lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -393,12 +400,14 @@ src/
 │       │   └── [id].tsx          # → SongDeepLinkRouteScreen (hidden tab)
 │       └── about/
 │           └── developers.tsx    # → DeveloperScreen (hidden tab)
-├── components/                   # shared UI (18 files)
+├── components/                   # shared UI (21 files)
 │   ├── AnimatedPressable.tsx     # reanimated pressable primitive
 │   ├── AudioWave.tsx             # audio waveform visual
 │   ├── useKeyboardAwareScroll.ts # Android focus-scroll hook (auth + server)
 │   ├── GradientText.tsx          # masked-view gradient text (used by library headers)
+│   ├── MarqueeText.tsx           # overflow-only UI-thread text marquee
 │   ├── RemoteSongListCard.tsx    # swipeable song row (gesture-handler + haptics)
+│   ├── SectionTabs.tsx           # generic segmented tab switcher
 │   └── ui/                       # shadcn-style primitives over @rn-primitives (14 files)
 │       ├── accordion.tsx  alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx
 │       ├── dialog.tsx  dropdown-menu.tsx  icon.tsx  input.tsx
@@ -468,15 +477,17 @@ src/features/
 │       components/PlaylistGridItem.tsx  components/PlaylistListItem.tsx
 ├── miniplayer/                   # persistent mini player (1 file)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (60 files, largest slice)
+├── playback/                     # audio engine + queue + radio (63 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
-│   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts
+│   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
+│   ├── utils/*.test.ts (skipAvailability)
 │   ├── api/index.ts  api/playback.api.ts  api/playbackApi.ts  api/recommendationApi.ts
 │   ├── api/recommendParams.ts  api/recommendParams.test.ts
 │   ├── hooks/index.ts  hooks/usePlayer.ts  hooks/useProgressSyncAuth.ts  hooks/useSmartQueue.ts
+│   ├── hooks/useSkipNextState.ts
 │   ├── screens/PlayerScreen.tsx
 │   ├── services/index.ts  services/jobResolver.ts  services/jobCancellation.ts
 │   ├── services/nativeSync.ts (+ .test.ts)  services/playlistPendingService.ts (+ .test.ts)

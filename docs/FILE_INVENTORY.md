@@ -323,6 +323,16 @@
 > menu rows). Playback section reconciled (60 files, 9,149 lines). Suites
 > 458 green, `tsc --noEmit` clean. Working tree:
 > **284 files, 38,233 lines**. Re-baseline on commit.
+> Structural delta (feat/player-overhaul, player UX polish):
+> +`components/MarqueeText.tsx` (186, overflow-only marquee);
+> +`playback/utils/skipAvailability.ts` (47) + test (117, 8 tests) +
+> `hooks/useSkipNextState.ts` (47, live next availability);
+> `PlayerControls` 185→267 (marquee meta, play crossfade, next state,
+> spring buttons, repeat pop), `PlayerArtwork` 38→74 (pause scale),
+> `PlayerHeader` 32→59 (spring buttons + labels). Components reconciled
+> (21 files, 2,537 lines); playback reconciled (63 files, 9,505 lines).
+> Suites 466 green, `tsc --noEmit` clean. Working tree:
+> **288 files, 38,775 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -368,13 +378,14 @@
 | `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 20 files, 2351 lines
+## `src/components` — 21 files, 2537 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/components/AnimatedPressable.tsx` | 337 | Reanimated pressable primitive with scale/opacity feedback † |
 | `src/components/AudioWave.tsx` | 94 | Audio waveform visual component † |
 | `src/components/GradientText.tsx` | 50 | Masked-view gradient text (used by library headers) † |
+| `src/components/MarqueeText.tsx` | 186 | Overflow-only UI-thread text marquee (masked edge fades, play-gated, reduce-motion static) |
 | `src/components/RemoteSongListCard.tsx` | 348 | Swipeable song row with gesture-handler + haptics † |
 | `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
@@ -538,7 +549,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 60 files, 9149 lines
+## `src/features/playback` — 63 files, 9505 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -557,6 +568,8 @@
 | `src/features/playback/utils/extractYoutubeId.test.ts` | 94 | `node:test` (38): accepted shapes table, rejection table, never-throws |
 | `src/features/playback/utils/correctionCaches.ts` | 28 | `invalidateFixedSongCaches()` narrow query-key invalidation (injected client) |
 | `src/features/playback/utils/correctionCaches.test.ts` | 32 | `node:test` (1): exact invalidated key prefixes |
+| `src/features/playback/utils/skipAvailability.ts` | 47 | Pure `getSkipNextState()` next-button rule (real next, repeat modes, radio refill) |
+| `src/features/playback/utils/skipAvailability.test.ts` | 117 | `node:test` (8): mid-queue, end+repeat variants, radio states, empty, null active |
 | `src/features/playback/api/index.ts` | 2 | Re-exports `playbackApi` resolver module |
 | `src/features/playback/api/playback.api.ts` | 20 | Endpoints: `POST /song/play`, `GET /song/job/:id`, `POST /song/:id/correct` (status + data) |
 | `src/features/playback/api/playbackApi.ts` | 86 | `resolveStream()`: ready-vs-job dispatch + payload validation + pre-request polling-generation capture; `correctSong()` typed correction wrapper |
@@ -567,6 +580,7 @@
 | `src/features/playback/hooks/usePlayer.ts` | 1180 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio; stale loads touch nothing |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
+| `src/features/playback/hooks/useSkipNextState.ts` | 47 | Live next availability (queue/repeat/radio subscriptions, tick-free, optimistic default) |
 | `src/features/playback/screens/PlayerScreen.tsx` | 150 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized) |
 | `src/features/playback/services/index.ts` | 40 | Service barrel (named exports, incl. playlist pending-track pipelines + song-tap trim) |
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
@@ -591,10 +605,10 @@
 | `src/features/playback/components/FixSongDrawer.tsx` | 202 | "Wrong song?" correction form: back button to info drawer, keyboard-safe URL input, live ID validation, amber replace action, typed result handling |
 | `src/features/playback/components/PlaybackSync.tsx` | 315 | Foreground native→store sync + generation-guarded error recovery + transition handling + foreground resync + `resetPlaybackRecovery()` |
 | `src/features/playback/components/PlaybackLoadingIndicator.tsx` | 73 | Circular/job progress loading indicators † |
-| `src/features/playback/components/PlayerArtwork.tsx` | 38 | Hero artwork view † |
+| `src/features/playback/components/PlayerArtwork.tsx` | 74 | Hero artwork with pause-scale spring (inner UI-thread view, loading counts as playing) |
 | `src/features/playback/components/PlayerBackground.tsx` | 25 | Dynamic gradient background † |
-| `src/features/playback/components/PlayerControls.tsx` | 185 | Transport controls (play/pause/next/prev/repeat) † |
-| `src/features/playback/components/PlayerHeader.tsx` | 32 | Player top bar (back + more) † |
+| `src/features/playback/components/PlayerControls.tsx` | 267 | Transport controls (marquee meta, seek, play crossfade, availability-aware next, spring buttons, repeat pop) |
+| `src/features/playback/components/PlayerHeader.tsx` | 59 | Player top bar (spring back + more buttons with labels) |
 | `src/features/playback/components/PlayerQueueDrawer.tsx` | 310 | Queue drawer: one-pass row models, no-op refetch skip, stable tap/remove handlers, live-queue song-identity actions |
 | `src/features/playback/components/PlayerQueueFooter.tsx` | 16 | Queue drawer footer † |
 | `src/features/playback/components/PlayerQueueHeader.tsx` | 42 | Queue drawer now-playing header row |
