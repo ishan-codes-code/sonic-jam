@@ -385,14 +385,16 @@
 | `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 21 files, 2537 lines
+## `src/components` — 23 files, 2611 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/components/AnimatedPressable.tsx` | 337 | Reanimated pressable primitive with scale/opacity feedback † |
 | `src/components/AudioWave.tsx` | 94 | Audio waveform visual component † |
 | `src/components/GradientText.tsx` | 50 | Masked-view gradient text (used by library headers) † |
-| `src/components/MarqueeText.tsx` | 186 | Overflow-only UI-thread text marquee (masked edge fades, play-gated, reduce-motion static) |
+| `src/components/MarqueeText.tsx` | 203 | Overflow-only UI-thread text marquee (masked edge fades, play-gated, reduce-motion static, explicit-width measurer) |
+| `src/components/marqueeDecision.ts` | 15 | Pure marquee overflow decision (container/text widths + reduce motion, 1px tolerance) |
+| `src/components/marqueeDecision.test.ts` | 42 | `node:test` (5): fit/overflow, 1px tolerance, unlaid container, reduce motion |
 | `src/components/RemoteSongListCard.tsx` | 348 | Swipeable song row with gesture-handler + haptics † |
 | `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
@@ -556,7 +558,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 63 files, 9519 lines
+## `src/features/playback` — 63 files, 9524 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -612,7 +614,7 @@
 | `src/features/playback/components/FixSongDrawer.tsx` | 202 | "Wrong song?" correction form: back button to info drawer, keyboard-safe URL input, live ID validation, amber replace action, typed result handling |
 | `src/features/playback/components/PlaybackSync.tsx` | 315 | Foreground native→store sync + generation-guarded error recovery + transition handling + foreground resync + `resetPlaybackRecovery()` |
 | `src/features/playback/components/PlaybackLoadingIndicator.tsx` | 73 | Circular/job progress loading indicators † |
-| `src/features/playback/components/PlayerArtwork.tsx` | 80 | Hero artwork with eased pause-scale timing (inner UI-thread view, loading counts as playing) |
+| `src/features/playback/components/PlayerArtwork.tsx` | 85 | Hero artwork with eased pause-scale timing (inner UI-thread view, loading counts as playing, shadow on static outer, Android HW texture) |
 | `src/features/playback/components/PlayerBackground.tsx` | 25 | Dynamic gradient background † |
 | `src/features/playback/components/PlayerControls.tsx` | 273 | Transport controls (marquee meta, seek, play crossfade, availability-aware next, timing buttons, repeat fade) |
 | `src/features/playback/components/PlayerHeader.tsx` | 61 | Player top bar (timing back + more buttons with labels) |

@@ -313,6 +313,15 @@
   no shared-component change). Playback reconciled (63 files, 9,519 lines).
   Suites 466 green, `tsc --noEmit` clean. Working tree:
   **288 files, 38,789 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, marquee + artwork fixes):
+  marquee measurer unconstrained (Yoga FitContent clamp was the root cause;
+  explicit 10000px width + pointerEvents none), overflow decision extracted to
+  +`components/marqueeDecision.ts` (15) + test (42, 5);
+  `MarqueeText` 186→203; `PlayerArtwork` 80→85 (shadow moved to the static
+  outer node, `renderToHardwareTextureAndroid` on the scaled node). Components
+  reconciled (23 files, 2,611 lines); playback reconciled (63 files, 9,524
+  lines). Suites 471 green, `tsc --noEmit` clean. Working tree:
+  **290 files, 38,868 lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -407,12 +416,13 @@ src/
 │       │   └── [id].tsx          # → SongDeepLinkRouteScreen (hidden tab)
 │       └── about/
 │           └── developers.tsx    # → DeveloperScreen (hidden tab)
-├── components/                   # shared UI (21 files)
+├── components/                   # shared UI (23 files)
 │   ├── AnimatedPressable.tsx     # reanimated pressable primitive
 │   ├── AudioWave.tsx             # audio waveform visual
 │   ├── useKeyboardAwareScroll.ts # Android focus-scroll hook (auth + server)
 │   ├── GradientText.tsx          # masked-view gradient text (used by library headers)
 │   ├── MarqueeText.tsx           # overflow-only UI-thread text marquee
+│   ├── marqueeDecision.ts        # marquee overflow decision (+ .test.ts)
 │   ├── RemoteSongListCard.tsx    # swipeable song row (gesture-handler + haptics)
 │   ├── SectionTabs.tsx           # generic segmented tab switcher
 │   └── ui/                       # shadcn-style primitives over @rn-primitives (14 files)
