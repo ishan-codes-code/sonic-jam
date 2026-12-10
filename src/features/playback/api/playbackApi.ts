@@ -1,5 +1,11 @@
-import type { PlaySongDto, PlayResponseDto, ResolvedStream } from "../types";
+import type {
+  CorrectionResult,
+  PlaySongDto,
+  PlayResponseDto,
+  ResolvedStream,
+} from "../types";
 import { resolveJob } from "../services/jobResolver";
+import { mapCorrectionResult } from "../utils/correctionResult";
 import {
   getPollingGeneration,
   JobPollingCancelledError,
@@ -51,6 +57,30 @@ export async function resolveStream(
     song: response.song,
     playbackToken: response.playbackToken,
   };
+}
+
+/**
+ * Ask the backend to re-resolve a song's audio from a YouTube URL. 400/404/
+ * 409 become typed CorrectionResults; anything else (network errors, 5xx,
+ * malformed bodies) propagates like the rest of the app.
+ */
+export async function correctSong(
+  songId: string,
+  url: string,
+): Promise<CorrectionResult> {
+  try {
+    const { status, data } = await playbackApi.correct(songId, url);
+    return mapCorrectionResult(status, data);
+  } catch (error: any) {
+    const status = error?.response?.status;
+    if (
+      typeof status === "number" &&
+      (status === 400 || status === 404 || status === 409)
+    ) {
+      return mapCorrectionResult(status, error.response?.data);
+    }
+    throw error;
+  }
 }
 
 export { playbackApi };
