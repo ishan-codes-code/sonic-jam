@@ -22,7 +22,7 @@ interface PlayerArtworkProps {
     animatedStyle?: any;
 }
 
-export const PlayerArtwork = React.memo(({ artworkUri, animatedStyle }: PlayerArtworkProps) => {
+export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, animatedStyle }: PlayerArtworkProps) {
     // Loading/buffering counts as playing so the artwork never flickers
     // mid-resolve. Narrow selector inside this component only.
     const playingLike = usePlaybackStore(

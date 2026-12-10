@@ -23,7 +23,7 @@ const HEADER_BUTTON_PRESSABLE_STYLE = {
     justifyContent: 'center',
 } as const;
 
-export const PlayerHeader = React.memo(({ onBack, insetsTop, onMorePress }: PlayerHeaderProps) => {
+export const PlayerHeader = React.memo(function PlayerHeader({ onBack, insetsTop, onMorePress }: PlayerHeaderProps) {
     return (
         <View
             className="flex-row items-center justify-between px-5 h-16 w-full"

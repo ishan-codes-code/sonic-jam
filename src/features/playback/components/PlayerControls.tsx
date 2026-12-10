@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import {
   Pause,
   Play,
