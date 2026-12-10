@@ -21,7 +21,52 @@ import ProcessingPlaylistDrawer from "@/features/library/components/AddToPlaylis
 import { useBottomSheet } from "@/features/drawer";
 import type { ExtendedRepeatMode } from "../types";
 import { SleepTimerDrawer } from "./SleepTimerDrawer";
+import { useSkipNextState } from "../hooks/useSkipNextState";
 import AddToPlaylistDrawer from "@/features/library/components/AddToPlaylistDrawer";
+
+/**
+ * Next button with its own availability subscription: queue/repeat/radio
+ * changes re-render only this memoized leaf, never the whole controls.
+ * Disabled (dimmed) at a true end; a subtle loader while radio refills.
+ */
+const SkipNextButton = memo(function SkipNextButton({
+  onNext,
+}: {
+  onNext: () => void;
+}) {
+  const state = useSkipNextState();
+  return (
+    <AnimatedPressable
+      onPress={onNext}
+      disabled={state !== "enabled"}
+      disabledOpacity={0.35}
+      scaleTo={0.88}
+      accessibilityLabel="Next track"
+      style={{
+        width: 48,
+        height: 48,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+      pressableStyle={{
+        width: "100%",
+        height: "100%",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {state === "loading" ? (
+        <PlaybackLoadingIndicator color="white" size={24} />
+      ) : (
+        <Icon
+          as={SkipForward}
+          className="text-foreground fill-foreground"
+          size={30}
+        />
+      )}
+    </AnimatedPressable>
+  );
+});
 
 interface PlayerControlsProps {
   currentSong: Song;
@@ -155,16 +200,7 @@ export const PlayerControls = memo(function PlayerControls({
           )}
         </AnimatedPressable>
 
-        <TouchableOpacity
-          onPress={onNext}
-          className="h-12 w-12 items-center justify-center"
-        >
-          <Icon
-            as={SkipForward}
-            className="text-foreground fill-foreground"
-            size={30}
-          />
-        </TouchableOpacity>
+        <SkipNextButton onNext={onNext} />
 
         <TouchableOpacity
           onPress={handleOpenSleepTimer}
