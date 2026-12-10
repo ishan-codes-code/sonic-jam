@@ -1,6 +1,6 @@
 import { useArtworkColors } from '@/features/artwork-colors';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import Animated, {
     Easing,
@@ -50,6 +50,11 @@ export const PlayerBackground = React.memo(function PlayerBackground({
     );
     const mountedRef = useRef(false);
 
+    // Phase 1: commit the next layer pair for the new palette. Fold what's
+    // on screen into the back layer: a settled fade restarts from the
+    // current top palette, a mid-fade retrigger from the exact blend — so
+    // rapid skips continue from the screen, never black, and the latest
+    // palette always wins.
     useEffect(() => {
         if (!mountedRef.current) {
             mountedRef.current = true;
@@ -59,13 +64,8 @@ export const PlayerBackground = React.memo(function PlayerBackground({
             const settled = { top: gradient, bottom: gradient };
             layersRef.current = settled;
             setLayers(settled);
-            topOpacity.value = 1;
             return;
         }
-        // Fold what's on screen into the back layer: a settled fade restarts
-        // from the current top palette, a mid-fade retrigger from the exact
-        // blend — so rapid skips continue from the screen, never black, and
-        // the latest palette always wins.
         const progress = topOpacity.value;
         const { top, bottom } = layersRef.current;
         const settled =
@@ -73,12 +73,25 @@ export const PlayerBackground = React.memo(function PlayerBackground({
         const next = { top: gradient, bottom: settled };
         layersRef.current = next;
         setLayers(next);
+    }, [gradient, reduceMotion, topOpacity]);
+
+    // Phase 2: once the layers commit, reset opacity and fade — keyed on the
+    // committed layers (not the palette), pre-paint, so a mid-fade retrigger
+    // can never flash an older palette: the reset always applies to what's
+    // painted. On mount the layout effect runs before the passive one sets
+    // the flag, so first paint stays instant.
+    useLayoutEffect(() => {
+        if (!mountedRef.current) return;
+        if (reduceMotion) {
+            topOpacity.value = 1;
+            return;
+        }
         topOpacity.value = 0;
         topOpacity.value = withTiming(1, {
             duration: CROSSFADE_MS,
             easing: Easing.inOut(Easing.quad),
         });
-    }, [gradient, reduceMotion, topOpacity]);
+    }, [layers, reduceMotion, topOpacity]);
 
     const topStyle = useAnimatedStyle(() => ({
         opacity: topOpacity.value,

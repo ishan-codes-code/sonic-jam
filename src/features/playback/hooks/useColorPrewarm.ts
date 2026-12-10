@@ -1,11 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { InteractionManager } from "react-native";
+import TrackPlayer from "@rntp/player";
 import {
   extractArtworkColors,
   getCachedArtworkColors,
 } from "@/features/artwork-colors";
 import { usePlaybackStore } from "../store/usePlaybackStore";
-import { getCachedQueueSnapshot } from "../utils/queueSnapshotCache";
+import {
+  getCachedQueueSnapshot,
+  setCachedQueueSnapshot,
+} from "../utils/queueSnapshotCache";
+import type { DrawerQueueItem } from "../utils/queueDrawerHelpers";
 import { songArtworkUri } from "../utils/songArtworkUri";
 
 // In-flight extractions: skipped while pending, deleted on settle. Completed
@@ -18,34 +23,62 @@ const inFlight = new Set<string>();
  * Keeps neighbor artwork colors warm: on every track change or queue
  * rebuild, extracts (into the shared cache) the previous item and the next
  * two queue items, so the player and miniplayer recolor in step with the
- * swap instead of after extraction. Reads only the snapshot cache and store
- * data — no native reads. Idle-only with cancellation, mirroring the queue
- * snapshot prewarm.
+ * swap instead of after extraction. Works with the player closed: when the
+ * snapshot cache is missing or the queue revision moved on, it takes one
+ * idle native read (written back through the shared snapshot cache) instead
+ * of trusting a stale seed. Idle-only with cancellation, mirroring the
+ * queue snapshot prewarm; nothing here runs on the hot path.
  */
 export function useColorPrewarm(): void {
   const queueRevision = usePlaybackStore((s) => s.queueRevision);
   const activeIndex = usePlaybackStore((s) => s.activeIndex);
+  // Revision our last native read observed. The snapshot is trusted only
+  // when it matches: any queue mutation bumps the revision, and any write
+  // at the current revision is fresh by construction.
+  const readRevisionRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const task = InteractionManager.runAfterInteractions(() => {
       if (cancelled) return;
-      const snapshot = getCachedQueueSnapshot();
-      if (!snapshot) return;
-      const { queue, activeIndex: snapIndex } = snapshot;
-      const { trackMap } = usePlaybackStore.getState();
-      for (const i of [snapIndex - 1, snapIndex + 1, snapIndex + 2]) {
-        const item = queue[i];
-        if (!item?.mediaId) continue;
-        // Songs come from the track map (same refs the player renders);
-        // snapshot items carry no song payload beyond the media id.
-        const url = songArtworkUri(trackMap[item.mediaId]?.song);
-        if (!url || inFlight.has(url) || getCachedArtworkColors(url)) continue;
-        inFlight.add(url);
-        void extractArtworkColors(url).finally(() => {
-          inFlight.delete(url);
-        });
-      }
+      void (async () => {
+        try {
+          let queue: DrawerQueueItem[];
+          let snapIndex: number;
+          const snapshot = getCachedQueueSnapshot();
+          if (snapshot && readRevisionRef.current === queueRevision) {
+            ({ queue, activeIndex: snapIndex } = snapshot);
+          } else {
+            const [liveQueue, rawIndex] = await Promise.all([
+              TrackPlayer.getQueue(),
+              TrackPlayer.getActiveMediaItemIndex(),
+            ]);
+            if (cancelled) return;
+            queue = liveQueue;
+            snapIndex = rawIndex ?? 0;
+            readRevisionRef.current = queueRevision;
+            setCachedQueueSnapshot({ queue, activeIndex: snapIndex });
+          }
+          if (cancelled) return;
+          const { trackMap } = usePlaybackStore.getState();
+          for (const i of [snapIndex - 1, snapIndex + 1, snapIndex + 2]) {
+            const item = queue[i];
+            if (!item?.mediaId) continue;
+            // Songs come from the track map (same refs the player renders);
+            // snapshot items carry no song payload beyond the media id.
+            const url = songArtworkUri(trackMap[item.mediaId]?.song);
+            if (!url || inFlight.has(url) || getCachedArtworkColors(url)) {
+              continue;
+            }
+            inFlight.add(url);
+            void extractArtworkColors(url).finally(() => {
+              inFlight.delete(url);
+            });
+          }
+        } catch {
+          // Best-effort warm: colors extract on demand when this misses.
+        }
+      })();
     });
     return () => {
       cancelled = true;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Music } from 'lucide-react-native';
@@ -70,6 +70,8 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
     const glowTintsRef = useRef(glowTints);
     const glowMountedRef = useRef(false);
 
+    // Phase 1: commit the next tint pair, folding what's on screen into
+    // the back layer so a mid-fade retrigger continues from the glow.
     useEffect(() => {
         if (!glowMountedRef.current) {
             glowMountedRef.current = true;
@@ -79,7 +81,6 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
             const settled = { front: tint, back: tint };
             glowTintsRef.current = settled;
             setGlowTints(settled);
-            glowOpacity.value = 1;
             return;
         }
         const progress = glowOpacity.value;
@@ -89,37 +90,53 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
         const next = { front: tint, back: settled };
         glowTintsRef.current = next;
         setGlowTints(next);
+    }, [tint, reduceMotion, glowOpacity]);
+
+    // Phase 2: reset and fade once the tints commit — keyed on the committed
+    // pair (same ordering fix as the background), so the reset can never
+    // flash an older tint.
+    useLayoutEffect(() => {
+        if (!glowMountedRef.current) return;
+        if (reduceMotion) {
+            glowOpacity.value = 1;
+            return;
+        }
         glowOpacity.value = 0;
         glowOpacity.value = withTiming(1, {
             duration: GLOW_CROSSFADE_MS,
             easing: Easing.inOut(Easing.quad),
         });
-    }, [tint, reduceMotion, glowOpacity]);
+    }, [glowTints, reduceMotion, glowOpacity]);
 
     const glowStyle = useAnimatedStyle(() => ({
         opacity: glowOpacity.value,
     }));
 
     return (
-        // Shadow lives on a static layer behind the image: scaling a large
-        // shadowed, clipped view re-rasterizes the shadow every frame (iOS
-        // has no shadowPath from RN; Android redraws elevation + clip +
-        // bitmap). The layer carries its own background + radius — Android
-        // elevation needs an opaque outline to draw any shadow at all — and
-        // never scales, so the image transform composites free.
+        // Shadow lives on twin layers behind the image: they carry their
+        // own background + radius (Android elevation needs an opaque
+        // outline) and share the pause-scale value, so the opaque backing
+        // never peeks out as a black patch around a shrunk artwork. They
+        // stay outside the clipped, hardware-textured image view, so only
+        // the shadow re-rasterizes during the short pause transition.
         <Animated.View className="self-center" style={animatedStyle}>
-            <View
+            {/* Glow twins share the pause-scale value as siblings, so they
+                sit exactly behind the artwork at every scale and the halo
+                shrinks with it. Outside the hardware-textured view: texture
+                upload would clip the shadow spill. */}
+            <Animated.View
                 className="absolute rounded-2xl bg-zinc-900 shadow-2xl"
-                style={{
-                    width: ARTWORK_SIZE,
-                    height: ARTWORK_SIZE,
-                    shadowColor: glowTints.back,
-                }}
+                style={[
+                    { width: ARTWORK_SIZE, height: ARTWORK_SIZE },
+                    scaleStyle,
+                    { shadowColor: glowTints.back },
+                ]}
             />
             <Animated.View
                 className="absolute rounded-2xl bg-zinc-900 shadow-2xl"
                 style={[
                     { width: ARTWORK_SIZE, height: ARTWORK_SIZE },
+                    scaleStyle,
                     glowStyle,
                     { shadowColor: glowTints.front },
                 ]}

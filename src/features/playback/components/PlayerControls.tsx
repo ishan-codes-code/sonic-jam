@@ -146,7 +146,7 @@ export const PlayerControls = memo(function PlayerControls({
           <MarqueeText
             key={`title-${currentSong.id}`}
             text={currentSong.trackName}
-            className="font-display text-[22px] tracking-tight text-foreground"
+            className="font-display text-[22px] text-foreground"
           />
           {/* Margin outside MarqueeText: inside the masked copies it would
               shift the line down within the fixed mask height and clip
@@ -155,7 +155,7 @@ export const PlayerControls = memo(function PlayerControls({
             <MarqueeText
               key={`artist-${currentSong.id}`}
               text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
-              className="font-sans text-[15px] font-medium text-foreground/50"
+              className="font-sans-medium text-[15px] text-foreground/50"
             />
           </View>
         </View>

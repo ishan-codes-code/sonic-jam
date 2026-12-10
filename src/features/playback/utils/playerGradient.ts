@@ -1,21 +1,24 @@
 // --------------------------------------------------------------------------
-// Pure player-gradient math: palette → gradient stops, crossfade blending,
-// and control tinting. No React Native imports — only tinycolor2 — so the
-// node:test suite next to it executes the EXACT functions the player runs.
+// Pure player-gradient math: raw vibrant color → Spotify-style wash stops,
+// crossfade blending, and control tinting. No React Native imports — only
+// tinycolor2 — so the node:test suite next to it executes the EXACT
+// functions the player runs.
 //
-// Readability is non-negotiable: every stop the builder emits is alpha
-// composited over black and checked against white text at 4.5:1, and any
-// stop that fails is darkened until it passes (black always passes, so the
-// clamp always terminates).
+// The wash derives from the RAW vibrant base (not the darkened service
+// primary, which muddies): saturated hues keep their hue with boosted
+// saturation in a mid-dark lightness band, near-greys stay neutral.
+// Readability is non-negotiable: every stop is alpha composited over black
+// and checked against white text at 4.5:1, and any stop that fails is
+// darkened (hue and saturation preserved) until it passes.
 // --------------------------------------------------------------------------
 
 import tinycolor from "tinycolor2";
 
-/** What the builder needs — a subset of ArtworkColors (kept local so this
- *  module never imports the RN-dependent color service). */
+/** What the builder needs — the raw vibrant color. Callers pass the full
+ *  palette through; only `base` feeds the wash now that the darkened
+ *  primary/secondary no longer drive any output. */
 export type PlayerPaletteInput = {
-  primary: string;
-  secondary: string;
+  base: string;
 } | null;
 
 export type PlayerGradient = {
@@ -24,36 +27,63 @@ export type PlayerGradient = {
   locations: [number, number, number];
 };
 
-// Design: a strong primary wash up top, a soft secondary mid-tone, and an
-// opaque black base so the controls zone is always near-black.
-const TOP_ALPHA = 0xd9; // 0.85
+/** Pre-clamp HSL derivation of the wash, so tests can pin richness
+ *  separately from the contrast guarantee. */
+export type WashStops = {
+  top: string;
+  mid: string;
+};
+
+// Design: near-full-alpha primary wash up top reaching past halfway, an
+// analogous mid-tone for depth, and an opaque black base so the controls
+// zone is always near-black.
+const TOP_ALPHA = 0xeb; // 0.92
 const MID_ALPHA = 0x73; // 0.45
-const LOCATIONS: [number, number, number] = [0, 0.5, 1];
+const LOCATIONS: [number, number, number] = [0, 0.55, 1];
 const MIN_CONTRAST = 4.5;
 
+// Wash band: saturated hues land here; dark inputs rise to the floor and
+// light inputs are pulled to the ceiling.
+const BAND_LO = 0.28;
+const BAND_HI = 0.38;
+const SAT_LO = 0.5;
+const SAT_HI = 0.8;
+// Below this input saturation the wash stays neutral instead of tinting.
+const GREY_THRESHOLD = 0.12;
+// Analogous mid-tone hue shift, in degrees.
+const MID_HUE_SHIFT = 18;
+
 // No-colors fallback: same dark neutral the extraction service falls back to.
-const FALLBACK_PRIMARY = "#121212";
-const FALLBACK_SECONDARY = "#2b2b2b";
+const FALLBACK_BASE = "#121212";
 
 function toHexByte(value: number): string {
   return Math.round(value).toString(16).padStart(2, "0");
 }
 
-function sanitize(color: unknown, fallback: string): string {
+function sanitize(color: unknown): string {
   return typeof color === "string" && tinycolor(color.trim()).isValid()
     ? color.trim()
-    : fallback;
+    : FALLBACK_BASE;
 }
 
-/** Alpha-composite a stop color over the black gradient base. */
-function compositeOverBlack(color: string, alphaByte: number): string {
-  const rgb = tinycolor(color).toRgb();
-  const a = alphaByte / 255;
-  return tinycolor({
-    r: Math.round(rgb.r * a),
-    g: Math.round(rgb.g * a),
-    b: Math.round(rgb.b * a),
-  }).toHexString();
+/**
+ * Derive the wash stops from a raw vibrant color in HSL. Saturated inputs
+ * keep their hue with saturation boosted into [0.5, 0.8] and lightness
+ * banded to [0.28, 0.38]; near-greys keep zero saturation; the mid stop
+ * shifts the hue +18° for depth at the same saturation and lightness.
+ */
+export function deriveWash(base: string): WashStops {
+  const { h, s, l } = tinycolor(sanitize(base)).toHsl();
+  const saturation = s < GREY_THRESHOLD ? 0 : Math.min(SAT_HI, Math.max(SAT_LO, s));
+  const lightness = Math.min(BAND_HI, Math.max(BAND_LO, l));
+  return {
+    top: tinycolor({ h, s: saturation, l: lightness }).toHexString(),
+    mid: tinycolor({
+      h: (h + MID_HUE_SHIFT) % 360,
+      s: saturation,
+      l: lightness,
+    }).toHexString(),
+  };
 }
 
 /**
@@ -72,13 +102,20 @@ export function compositeBuiltStop(stop: string): string {
 /**
  * Darken a stop color until white text over its black-composite reaches
  * 4.5:1. Returns the darkened color (alpha applied separately), so the
- * rendered composite is exactly the checked one. Terminates: the composite
+ * rendered composite is exactly the checked one. Hue and saturation are
+ * preserved — clamped stops go deep, never muddy. Terminates: the composite
  * of black at any alpha is black (21:1).
  */
 function clampStop(color: string, alphaByte: number): string {
   let current = tinycolor(color);
   for (let i = 0; i < 25; i++) {
-    const composite = compositeOverBlack(current.toHexString(), alphaByte);
+    const { r, g, b } = current.toRgb();
+    const a = alphaByte / 255;
+    const composite = tinycolor({
+      r: Math.round(r * a),
+      g: Math.round(g * a),
+      b: Math.round(b * a),
+    }).toHexString();
     if (tinycolor.readability("#FFFFFF", composite) >= MIN_CONTRAST) {
       return current.toHexString();
     }
@@ -90,10 +127,9 @@ function clampStop(color: string, alphaByte: number): string {
 export function buildPlayerGradient(
   palette: PlayerPaletteInput,
 ): PlayerGradient {
-  const primary = sanitize(palette?.primary, FALLBACK_PRIMARY);
-  const secondary = sanitize(palette?.secondary, FALLBACK_SECONDARY);
-  const top = clampStop(primary, TOP_ALPHA) + toHexByte(TOP_ALPHA);
-  const mid = clampStop(secondary, MID_ALPHA) + toHexByte(MID_ALPHA);
+  const wash = deriveWash(palette?.base ?? FALLBACK_BASE);
+  const top = clampStop(wash.top, TOP_ALPHA) + toHexByte(TOP_ALPHA);
+  const mid = clampStop(wash.mid, MID_ALPHA) + toHexByte(MID_ALPHA);
   // 8-digit throughout so crossfade blends round-trip exactly.
   return { colors: [top, mid, "#000000ff"], locations: LOCATIONS };
 }
@@ -110,7 +146,7 @@ export function blendPlayerGradients(
 ): PlayerGradient {
   const clamped = Math.min(1, Math.max(0, t));
   const mix = (a: string, b: string): string =>
-    tinycolor.mix(a, b, clamped * 100).toHex8String() as string;
+    tinycolor.mix(a, b, clamped * 100).toHex8String();
   return {
     colors: [
       mix(from.colors[0], to.colors[0]),
@@ -121,25 +157,38 @@ export function blendPlayerGradients(
   };
 }
 
+/** Contrast guard: keep the tint only if it reads against the backdrop. */
+export function guardControlTint(tint: string, backdrop: string): string {
+  return tinycolor.readability(tint, backdrop) >= MIN_CONTRAST
+    ? tinycolor(tint).toHexString()
+    : "#FFFFFF";
+}
+
 /**
- * Light accent tint for the seek bar and active toggles, derived from the
- * palette's secondary. Guarded against the mid-stop composite — the brightest
- * the backdrop gets anywhere near the controls — falling back to white.
+ * Light accent tint for the seek bar and active toggles, in the base hue
+ * family and guarded against the mid-stop composite — the brightest the
+ * backdrop gets anywhere near the controls — falling back to white.
  */
 export function controlTintFor(palette: PlayerPaletteInput): string {
   const gradient = buildPlayerGradient(palette);
   const backdrop = compositeBuiltStop(gradient.colors[1]);
-  const secondary = sanitize(palette?.secondary, FALLBACK_SECONDARY);
-  const tint = tinycolor(secondary).lighten(18).toHexString();
-  return tinycolor.readability(tint, backdrop) >= MIN_CONTRAST
-    ? tint
-    : "#FFFFFF";
+  const { h, s } = tinycolor(sanitize(palette?.base)).toHsl();
+  const tint = tinycolor({
+    h,
+    s: s < GREY_THRESHOLD ? 0 : Math.min(0.6, Math.max(0.25, s)),
+    l: 0.8,
+  }).toHexString();
+  return guardControlTint(tint, backdrop);
 }
 
-/** Soft palette tint for the artwork glow. Kept modest: a lifted secondary. */
+/** Soft palette tint for the artwork glow, in the base hue family. */
 export function glowTintFor(palette: PlayerPaletteInput): string {
-  const secondary = sanitize(palette?.secondary, FALLBACK_SECONDARY);
-  return tinycolor(secondary).lighten(20).toHexString();
+  const { h, s } = tinycolor(sanitize(palette?.base)).toHsl();
+  return tinycolor({
+    h,
+    s: s < GREY_THRESHOLD ? 0 : Math.min(0.65, Math.max(0.3, s)),
+    l: 0.55,
+  }).toHexString();
 }
 
 /**

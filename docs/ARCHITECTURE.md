@@ -385,17 +385,18 @@
   same 17 on the base commit), `tsc --noEmit` clean. Working tree:
   **297 files, 40,164 lines**.
 - Structural delta (feat/immersive-player, Phase B: palette-driven player):
-  +`playback/utils/playerGradient.ts` (153, pure stops with 4.5:1 clamp,
-  blend + tint guards) + test (165, 17); +`utils/songArtworkUri.ts` (20,
-  one cache-key rule); +`hooks/useColorPrewarm.ts` (55, idle neighbor
-  warm). `PlayerBackground` 25→115 (two-layer 600ms crossfade + scrim);
-  `PlayerArtwork` 91→152 (tinted glow twins); `PlayerControls` 278→283 +
-  `PlayerSeek` 99→100 (accent, display title + Inter artist);
-  `PlayerScreen` 168→172; `MiniplayerScreen` 317→315 (shared rule);
-  `PlaybackSync` 326→330 (mounts prewarm); `nativeSync` 287→273, store
-  217→210, types 216→208 (`trackColors` trio removed).
-  Suites 519 green (0 cancelled), `tsc --noEmit` clean. Working tree:
-  **301 files, 40,691 lines**.
+  +`playback/utils/playerGradient.ts` (202, base-driven Spotify wash with
+  4.5:1 clamp, blend + tint guards) + test (228, 30);
+  +`utils/songArtworkUri.ts` (20, one cache-key rule);
+  +`hooks/useColorPrewarm.ts` (88, idle warm + snapshot write-through).
+  `PlayerBackground` 25→128 (600ms crossfade, layout-effect ordering);
+  `PlayerArtwork` 91→169 (scaled glow twins, same ordering);
+  `PlayerControls` 278→283 + `PlayerSeek` 99→100 (accent, display title,
+  Inter medium artist); `PlayerScreen` 168→172; `MiniplayerScreen`
+  317→315 (shared rule); `PlaybackSync` 326→330 (mounts prewarm);
+  `nativeSync` 287→273, store 217→210, types 216→208 (`trackColors`
+  trio removed). Suites 532 green (0 cancelled), `tsc --noEmit` clean.
+  Working tree: **301 files, 40,866 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
