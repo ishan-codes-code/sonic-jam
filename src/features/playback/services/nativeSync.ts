@@ -56,9 +56,11 @@ export function resolveStoreStatus(
 }
 
 /**
- * Applies full track metadata for a transition: current song + stream URL +
- * artwork colors. Idempotent per caller (callers skip when the mediaId is
- * unchanged). Never throws.
+ * Applies full track metadata for a transition: current song + stream URL.
+ * Artwork colors are NOT extracted here: UI surfaces read them through
+ * useArtworkColors (cache-seeded, synchronous on a hit) and the color
+ * prewarm keeps neighbors warm. Idempotent per caller (callers skip when the
+ * mediaId is unchanged). Never throws.
  */
 export async function syncTrackMetadata(fullTrack: PlaybackTrack): Promise<void> {
   try {
@@ -71,22 +73,6 @@ export async function syncTrackMetadata(fullTrack: PlaybackTrack): Promise<void>
 
     const streamUrl = mediaUrlToString(fullTrack.url);
     if (streamUrl) store.setStream(streamUrl);
-
-    // Extract colors for the UI (fire-and-forget, as before)
-    const artworkUri = mediaUrlToString(fullTrack.artworkUrl ?? fullTrack.song.image);
-    const { extractArtworkColors } = await import(
-      "../../artwork-colors/services/artworkColorService"
-    );
-    extractArtworkColors(artworkUri)
-      .then((colors) => {
-        usePlaybackStore.getState().setTrackColors({
-          primary: colors.primary,
-          secondary: colors.secondary,
-        });
-      })
-      .catch((colorError) => {
-        console.warn("[nativeSync] artwork color extraction failed:", colorError);
-      });
   } catch (error) {
     console.warn("[nativeSync] syncTrackMetadata failed:", error);
   }

@@ -21,7 +21,8 @@ function formatTime(seconds: number): string {
  * during normal playback; only active sliding needs sub-second precision, which
  * is handled locally by isSliding state.
  */
-export const PlayerSeek = React.memo(() => {
+export const PlayerSeek = React.memo(
+    ({ accentColor }: { accentColor: string }) => {
     // 1s interval: slider thumb smoothness comes from the native Slider component,
     // not from React re-renders. Labels at 1s are perfectly adequate.
     const { position, duration: nativeDuration } = useProgress(1);
@@ -82,9 +83,9 @@ export const PlayerSeek = React.memo(() => {
                 onSlidingStart={handleSlidingStart}
                 onValueChange={handleValueChange}
                 onSlidingComplete={handleSlidingComplete}
-                minimumTrackTintColor="white"
+                minimumTrackTintColor={accentColor}
                 maximumTrackTintColor="rgba(255,255,255,0.2)"
-                thumbTintColor="white"
+                thumbTintColor={accentColor}
             />
             <View className="flex-row justify-between px-3 -mt-1">
                 <Text className="font-mono text-xs font-medium text-white/50">

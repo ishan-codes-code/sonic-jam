@@ -101,6 +101,8 @@ interface PlayerControlsProps {
   repeatMode: ExtendedRepeatMode;
   onToggleRepeat: () => void;
   animatedStyle?: any;
+  /** Palette-derived accent (contrast-guarded, falls back to white). */
+  accentColor: string;
 }
 
 export const PlayerControls = memo(function PlayerControls({
@@ -113,6 +115,7 @@ export const PlayerControls = memo(function PlayerControls({
   repeatMode,
   onToggleRepeat,
   animatedStyle,
+  accentColor,
 }: PlayerControlsProps) {
   const { open } = useBottomSheet();
   const sleepTimer = usePlaybackStore((state) => state.sleepTimer);
@@ -143,7 +146,7 @@ export const PlayerControls = memo(function PlayerControls({
           <MarqueeText
             key={`title-${currentSong.id}`}
             text={currentSong.trackName}
-            className="text-[22px] font-bold tracking-tight text-foreground"
+            className="font-display text-[22px] tracking-tight text-foreground"
           />
           {/* Margin outside MarqueeText: inside the masked copies it would
               shift the line down within the fixed mask height and clip
@@ -152,7 +155,7 @@ export const PlayerControls = memo(function PlayerControls({
             <MarqueeText
               key={`artist-${currentSong.id}`}
               text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
-              className="text-[15px] font-medium text-foreground/50"
+              className="font-sans text-[15px] font-medium text-foreground/50"
             />
           </View>
         </View>
@@ -179,7 +182,7 @@ export const PlayerControls = memo(function PlayerControls({
 
       {/* 2. Seek Bar */}
       <View className="mt-1">
-        <PlayerSeek />
+        <PlayerSeek accentColor={accentColor} />
       </View>
 
       {/* 3. Main Playback Controls */}
@@ -195,10 +198,11 @@ export const PlayerControls = memo(function PlayerControls({
           <Animated.View key={repeatMode} entering={FadeIn.duration(180)}>
             <Icon
               as={Repeat}
+              // Dynamic hex via color prop when active (className can't take
+              // it); inactive keeps the muted theme class. Never both.
+              color={repeatMode === "track" ? accentColor : undefined}
               className={
-                repeatMode === "track"
-                  ? "text-amber-300"
-                  : "text-muted-foreground"
+                repeatMode === "track" ? undefined : "text-muted-foreground"
               }
               size={22}
             />
@@ -268,7 +272,8 @@ export const PlayerControls = memo(function PlayerControls({
         >
           <Icon
             as={Timer}
-            className={sleepTimer ? "text-amber-300" : "text-muted-foreground"}
+            color={sleepTimer ? accentColor : undefined}
+            className={sleepTimer ? undefined : "text-muted-foreground"}
             size={22}
           />
         </AnimatedPressable>

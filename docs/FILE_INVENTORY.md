@@ -362,6 +362,22 @@
 > green (17 cancelled: network-dependent config/version suites, same 17 on
 > the base commit), `tsc --noEmit` clean. Working tree:
 > **297 files, 40,164 lines**. Re-baseline on commit.
+> Structural delta (feat/immersive-player, Phase B: palette-driven player):
+> +`playback/utils/playerGradient.ts` (153, pure gradient stops with 4.5:1
+> clamp, crossfade + tint blending, control/glow tint guards) + test
+> (165, 17: contrast sweep over 9 palettes, blend endpoints, tint
+> fallback); +`utils/songArtworkUri.ts` (20, one artwork-URL rule for the
+> color cache key); +`hooks/useColorPrewarm.ts` (55, idle neighbor warm);
+> `PlayerBackground` 25→115 (two-layer 600ms opacity crossfade + static
+> scrim, hook-driven palette); `PlayerArtwork` 91→152 (tinted glow twin
+> layers); `PlayerControls` 278→283 + `PlayerSeek` 99→100 (accent prop,
+> display title + Inter artist); `PlayerScreen` 168→172 (accent + bg
+> props); `MiniplayerScreen` 317→315 (shared URL rule); `PlaybackSync`
+> 326→330 (mounts prewarm); `nativeSync` 287→273, store 217→210, types
+> 216→208 (`trackColors` trio removed: background was the only reader).
+> Suites 519 green (0 cancelled — the network suites ran green),
+> `tsc --noEmit` clean. Working tree: **301 files, 40,691 lines**.
+> Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.

@@ -1,25 +1,115 @@
-import { usePlaybackStore } from '@/features/playback';
+import { useArtworkColors } from '@/features/artwork-colors';
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
+import Animated, {
+    Easing,
+    useAnimatedStyle,
+    useReducedMotion,
+    useSharedValue,
+    withTiming,
+} from 'react-native-reanimated';
+import {
+    blendPlayerGradients,
+    buildPlayerGradient,
+    type PlayerGradient,
+} from '../utils/playerGradient';
 
-export const PlayerBackground = React.memo(() => {
-    const trackColors = usePlaybackStore(s => s.trackColors);
+// Opacity crossfade between the settled and incoming gradients: the only
+// thing that animates is layer opacity (UI thread, no per-frame JS, no
+// animated color props). First paint is instant; reduce motion is instant.
+const CROSSFADE_MS = 600;
 
-    // Default to dark slate if colors haven't loaded yet, for a premium OLED feel
-    const colors = trackColors 
-        ? [trackColors.primary + '99', trackColors.secondary + '44', '#000000'] as const
-        : ['#0f172a', '#000000'] as const;
+// Static bottom scrim over both layers: transparent up top so the primary
+// wash reads, easing to black through the controls zone. Replaces the old
+// flat bg-black/50 overlay.
+const SCRIM_COLORS = [
+    'rgba(0,0,0,0)',
+    'rgba(0,0,0,0)',
+    'rgba(0,0,0,0.6)',
+] as const;
+const SCRIM_LOCATIONS = [0, 0.5, 1] as const;
+
+export const PlayerBackground = React.memo(function PlayerBackground({
+    artworkUri,
+}: {
+    artworkUri: string | null;
+}) {
+    const { colors } = useArtworkColors(artworkUri);
+    const reduceMotion = useReducedMotion();
+    // Cache hits resolve synchronously, so this is usually settled on mount.
+    const gradient = useMemo(() => buildPlayerGradient(colors), [colors]);
+
+    const topOpacity = useSharedValue(1);
+    const [layers, setLayers] = useState(() => ({
+        top: gradient,
+        bottom: gradient,
+    }));
+    const layersRef = useRef<{ top: PlayerGradient; bottom: PlayerGradient }>(
+        layers,
+    );
+    const mountedRef = useRef(false);
+
+    useEffect(() => {
+        if (!mountedRef.current) {
+            mountedRef.current = true;
+            return;
+        }
+        if (reduceMotion) {
+            const settled = { top: gradient, bottom: gradient };
+            layersRef.current = settled;
+            setLayers(settled);
+            topOpacity.value = 1;
+            return;
+        }
+        // Fold what's on screen into the back layer: a settled fade restarts
+        // from the current top palette, a mid-fade retrigger from the exact
+        // blend — so rapid skips continue from the screen, never black, and
+        // the latest palette always wins.
+        const progress = topOpacity.value;
+        const { top, bottom } = layersRef.current;
+        const settled =
+            progress >= 1 ? top : blendPlayerGradients(bottom, top, progress);
+        const next = { top: gradient, bottom: settled };
+        layersRef.current = next;
+        setLayers(next);
+        topOpacity.value = 0;
+        topOpacity.value = withTiming(1, {
+            duration: CROSSFADE_MS,
+            easing: Easing.inOut(Easing.quad),
+        });
+    }, [gradient, reduceMotion, topOpacity]);
+
+    const topStyle = useAnimatedStyle(() => ({
+        opacity: topOpacity.value,
+    }));
 
     return (
         <View className="absolute inset-0 bg-black">
             <LinearGradient
-                colors={colors}
+                colors={layers.bottom.colors}
+                locations={layers.bottom.locations}
                 style={StyleSheet.absoluteFill}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
             />
-            <View className="absolute inset-0 bg-black/50" />
+            <Animated.View style={[StyleSheet.absoluteFill, topStyle]}>
+                <LinearGradient
+                    colors={layers.top.colors}
+                    locations={layers.top.locations}
+                    style={StyleSheet.absoluteFill}
+                    start={{ x: 0.5, y: 0 }}
+                    end={{ x: 0.5, y: 1 }}
+                />
+            </Animated.View>
+            <LinearGradient
+                colors={SCRIM_COLORS}
+                locations={SCRIM_LOCATIONS}
+                style={StyleSheet.absoluteFill}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                pointerEvents="none"
+            />
         </View>
     );
 });

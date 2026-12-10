@@ -4,6 +4,7 @@ import { usePlaybackState, useProgress, default as TrackPlayer, Event, useIsPlay
 import { usePlaybackStore } from '../store/usePlaybackStore';
 import { useProgressSyncAuth } from '../hooks/useProgressSyncAuth';
 import { useSmartQueue } from '../hooks/useSmartQueue';
+import { useColorPrewarm } from '../hooks/useColorPrewarm';
 import { resolveStream } from '../api/playbackApi';
 import { createPlaybackTrack } from '../utils/playbackHelpers';
 import { resolveStoreStatus, syncPlayerFromNative, syncTrackMetadata } from '../services/nativeSync';
@@ -66,6 +67,9 @@ function canAttemptRecovery(songId: string): boolean {
 export const PlaybackSync = () => {
     // Mount the SmartQueue orchestrator hook globally
     useSmartQueue();
+
+    // Keep neighbor artwork colors warm globally
+    useColorPrewarm();
 
     const setPosition = usePlaybackStore(s => s.setPosition);
     const setDuration = usePlaybackStore(s => s.setDuration);
