@@ -4,8 +4,8 @@
 > Agents must preserve this structure (see `AGENTS.md` preservation rules) and update this file
 > whenever an approved structural change makes it inaccurate.
 
-- Baseline commit: `00a4fad` (`00a4fad285c3cbf0f5ac8d4079a970bc643dddd2`, 2026-11-20).
-- Baseline stats: `src/` holds **183 files, 15,855 lines** (method: `wc -l`; per-file table in `docs/FILE_INVENTORY.md`).
+- Baseline commit: `4846096` (`4846096aa62f663625ecb88a6a4d34f32f1eb1ec`, 2026-12-10).
+- Baseline stats: `src/` holds **294 files, 39,370 lines** (method: `wc -l`; per-file table in `docs/FILE_INVENTORY.md`).
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.
@@ -340,6 +340,22 @@
   1180→1184. Playback reconciled (65 files, 9,719 lines). Suites 486
   green, `tsc --noEmit` clean. Working tree: **294 files, 39,293 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, review round: tall queue open,
+  PR #31 comments 1–8, audit fixes a–d): queue snaps 62%/92% with an
+  8-row skeleton + fetch-gated empty state; skip-next recomputes on
+  active identity; `correctSong` rejects stale sessions; drawer gains
+  `closeIfContent`; queue retention compares artwork
+  (`hasSameQueueDisplaySequence`); up-front already-fixing refusal;
+  `stop()` cancels job polls; +`tsconfig.test.json` with all 33 test
+  headers on `tsc -p`; artwork shadow layer; marquee copy slack;
+  `songId` queue payloads for backend rows; snapshot index patch on
+  transitions. Suites 492 green, `tsc --noEmit` clean. Working tree:
+  **294 files, 39,370 lines**.
+- Baseline refresh (docs-only): §7 regenerated from `wc -l`, §4 tree
+  counts corrected (app 28, features 235, processing 9, server 39),
+  inventory reconciled row-for-row (62 stale counts fixed, incl.
+  pre-existing drift), baseline hash now `4846096` here and in
+  `FILE_INVENTORY.md`. Historical deltas above kept as the audit trail.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -354,6 +370,7 @@
 | `package.json` | Deps, Expo scripts (several pre-hooks broken — see `docs/TOOLING.md`) |
 | `eas.json` | EAS build profiles (development / preview / production APK) |
 | `tsconfig.json` | Strict TS, `@/*` → `src/*`, excludes `ditched/` |
+| `tsconfig.test.json` | node:test compile config (`tsc -p tsconfig.test.json`); standalone because the expo base cannot emit node CJS |
 | `babel.config.js` | `babel-preset-expo` + NativeWind + Reanimated plugin; strips `console` in production |
 | `metro.config.js` | Expo Metro + NativeWind (`src/global.css`, `inlineRem: 16`) |
 | `tailwind.config.js` | NativeWind preset, shadcn-style tokens, font families |
@@ -401,7 +418,7 @@ Line counts per file are in `docs/FILE_INVENTORY.md`. Structure:
 src/
 ├── api/                          # shared network layer (1 file)
 │   └── apiClient.ts              # axios instance, BASE_URL/MEDIA_URL (runtime-settable), token + device interceptors, 401 queue, toasts
-├── app/                          # expo-router routes: thin wrappers + layouts (24 files)
+├── app/                          # expo-router routes: thin wrappers + layouts (28 files)
 │   ├── _layout.tsx               # RootLayout: providers, guards (Version/Server/Auth), Stack, player setup
 │   ├── index.tsx                 # default → /login redirect
 │   ├── player.tsx                # → PlayerScreen (full-screen modal)
@@ -452,7 +469,7 @@ src/
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   └── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
-└── features/                     # vertical feature slices (18 features, 168 files)
+└── features/                     # vertical feature slices (18 features, 235 files)
 ```
 ```text
 src/features/
@@ -538,7 +555,7 @@ src/features/
 │       components/PlayerQueueDrawer.tsx  components/PlayerQueueFooter.tsx
 │       components/PlayerQueueHeader.tsx  components/PlayerQueueItem.tsx  components/PlayerSeek.tsx
 │       components/SleepTimerDrawer.tsx  components/SongInfoDrawer.tsx
-├── processing/                   # job-center tab: read-only view over playback jobs (10 files)
+├── processing/                   # job-center tab: read-only view over playback jobs (9 files)
 │   ├── index.ts  types/index.ts  hooks/useJobActions.tsx  hooks/useJobProgress.ts
 │   ├── hooks/useProcessingJobs.ts  screens/ProcessingScreen.tsx
 │   ├── components/ProcessingJobCard.tsx  components/SectionTabs.tsx
@@ -555,7 +572,7 @@ src/features/
 │   ├── screens/GenreScreen.tsx  screens/SearchFocusScreen.tsx  screens/SearchScreen.tsx
 │   └── components/ExploreGenres.tsx  components/SearchSourceChips.tsx
 │       components/SearchResultsSkeleton.tsx
-├── server/                       # runtime server config + setup/switch UI (26 files)
+├── server/                       # runtime server config + setup/switch UI (39 files)
 │   ├── index.ts  api/serverValidation.ts  api/serverValidation.test.ts
 │   ├── api/setupApi.ts  api/setupApi.test.ts  # setup token/config/poll
 │   ├── components/SecretInput.tsx  components/SetupTokenStep.tsx
@@ -621,35 +638,36 @@ Known boundary crossings (do not widen without an ADR): `library` invalidates `c
 
 | Area | Files | Lines |
 |------|------:|------:|
-| `src/api` | 1 | 349 |
-| `src/app` | 24 | 662 |
-| `src/components` | 19 | 2,285 |
+| `src/api` | 3 | 595 |
+| `src/app` | 28 | 1,067 |
+| `src/components` | 23 | 2,618 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 143 |
-| `src/features/app-validations` | 7 | 1,056 |
+| `src/features/app-validations` | 7 | 1,053 |
 | `src/features/artwork-colors` | 3 | 243 |
-| `src/features/auth` | 15 | 1064 |
-| `src/features/collections` | 8 | 1,364 |
-| `src/features/drawer` | 5 | 231 |
-| `src/features/history` | 5 | 495 |
-| `src/features/home` | 11 | 929 |
-| `src/features/library` | 15 | 1,216 |
-| `src/features/miniplayer` | 1 | 194 |
-| `src/features/playback` | 40 | 4,537 |
-| `src/features/processing` | 10 | 630 |
+| `src/features/auth` | 22 | 2,080 |
+| `src/features/collections` | 8 | 1,414 |
+| `src/features/drawer` | 5 | 272 |
+| `src/features/history` | 5 | 502 |
+| `src/features/home` | 11 | 935 |
+| `src/features/library` | 15 | 1,221 |
+| `src/features/miniplayer` | 1 | 216 |
+| `src/features/playback` | 65 | 9,850 |
+| `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
-| `src/features/search` | 13 | 933 |
-| `src/features/server` | 22 | 4,043 |
-| `src/features/settings` | 3 | 155 |
-| `src/features/song` | 2 | 254 |
-| `src/lib` | 2 | 85 |
+| `src/features/search` | 30 | 2,057 |
+| `src/features/server` | 39 | 13,042 |
+| `src/features/settings` | 3 | 242 |
+| `src/features/song` | 4 | 432 |
+| `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **215** | **21,438** |
+| **Total** | **294** | **39,370** |
 
-Largest files (watch for growth): `playback/hooks/usePlayer.ts` (722), `server/api/setupApi.ts`
-(514), `playback/services/smartQueueService.ts` (491), `collections/screens/CollectionScreen.tsx`
-(483), `components/RemoteSongListCard.tsx` (375), `components/AnimatedPressable.tsx` (337),
-`components/ui/dropdown-menu.tsx` (300).
+Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
+`playback/hooks/usePlayer.ts` (1,192), `server/api/adminSongsApi.test.ts` (806),
+`playback/services/smartQueueService.ts` (787), `server/api/adminStorageApi.test.ts` (773),
+`server/api/setupApi.test.ts` (771), `server/api/setupApi.ts` (703),
+`server/api/adminSongsApi.ts` (643).
 
 ## 8. Reference maintenance
 
