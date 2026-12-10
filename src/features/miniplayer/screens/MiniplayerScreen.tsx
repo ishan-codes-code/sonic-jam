@@ -19,10 +19,39 @@ import { Icon } from '@/components/ui/icon';
 
 /**
  * MiniplayerScreen
- * 
+ *
  * Migrated from GlobalPlayer. Re-architected for the miniplayer feature module.
  * Uses Tailwind (NativeWind) and React Native Reusables for a modern, optimized UI.
  */
+
+// Static styles/values shared by every render.
+const SHADOW_STYLE = {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
+    elevation: 16,
+};
+const FALLBACK_GRADIENT_COLORS = ["#1c1c1f", "#000000"] as const;
+
+/**
+ * Progress bar with its own position/duration subscription: progress ticks
+ * re-render only this memoized leaf, not the whole miniplayer.
+ */
+const MiniplayerProgress = React.memo(function MiniplayerProgress() {
+    const position = usePlaybackStore((s) => s.position);
+    const duration = usePlaybackStore((s) => s.duration);
+    const progressPercent = duration > 0 ? (position / duration) * 100 : 0;
+    return (
+        <View className="px-2 pb-0.5">
+            <Progress
+                value={progressPercent}
+                className="h-[2px] bg-white/10 rounded-full"
+                indicatorClassName="bg-white"
+            />
+        </View>
+    );
+});
 export default function MiniplayerScreen() {
     const router = useRouter();
     const pathname = usePathname();
@@ -35,25 +64,30 @@ export default function MiniplayerScreen() {
     const TAB_BAR_CONTENT_HEIGHT = 56;
     const bottomOffset = TAB_BAR_CONTENT_HEIGHT + Math.max(insets.bottom, 8);
 
-    // Playback State
+    // Playback State (position/duration live in MiniplayerProgress so ticks
+    // don't re-render this component)
     const currentSong = usePlaybackStore((s) => s.currentSong);
     const status = usePlaybackStore((s) => s.status);
-    const position = usePlaybackStore((s) => s.position);
-    const duration = usePlaybackStore((s) => s.duration);
 
     // Derived State
     const isVisible = useMemo(() => currentSong !== null && status !== 'idle' && pathname !== '/player', [currentSong, status, pathname]);
     const isPlaying = status === 'playing';
-    const progressPercent = useMemo(() => (duration > 0 ? (position / duration) * 100 : 0), [position, duration]);
 
     const artworkUri = useMemo(() => {
         if (!currentSong) return null;
         return currentSong.image ?? (currentSong.youtubeId ? `https://img.youtube.com/vi/${currentSong.youtubeId}/hqdefault.jpg` : null);
     }, [currentSong]);
 
+    const artworkSource = useMemo(() => (artworkUri ? { uri: artworkUri } : undefined), [artworkUri]);
+    const artistNames = useMemo(
+        () => (currentSong ? currentSong.artists.map((a: any) => a.name).join(', ') : ''),
+        [currentSong],
+    );
+
     // Dynamic Background Color — extracted, saturated, and darkened by the service
     const { colors: artworkColors } = useArtworkColors(artworkUri);
     const baseColor = artworkColors?.primary ?? "#000000";
+    const backgroundStyle = useMemo(() => ({ backgroundColor: baseColor }), [baseColor]);
 
     const handleToggle = () => {
         if (isPlaying) {
@@ -70,7 +104,7 @@ export default function MiniplayerScreen() {
                 <AddToPlaylistDrawer
                     songId={currentSong.id}
                     title={currentSong.trackName}
-                    subtitle={currentSong.artists?.map((a: any) => a.name).join(', ')}
+                    subtitle={artistNames}
                     image={currentSong.image}
                 />,
                 ['55%', '82%']
@@ -95,17 +129,11 @@ export default function MiniplayerScreen() {
                 activeOpacity={0.95}
                 onPress={handleNavigateToPlayer}
                 className="h-[62px] rounded-xl overflow-hidden border border-white/5 shadow-2xl"
-                style={{
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 12 },
-                    shadowOpacity: 0.5,
-                    shadowRadius: 16,
-                    elevation: 16,
-                }}
+                style={SHADOW_STYLE}
             >
                 {/* Background Layer */}
                 <View
-                    style={{ backgroundColor: baseColor }}
+                    style={backgroundStyle}
                     className="absolute inset-0"
                 />
 
@@ -114,16 +142,16 @@ export default function MiniplayerScreen() {
                     <View className="flex-1 flex-row items-center px-3">
                         {/* Artwork */}
                         <View className="w-11 h-11 rounded-lg overflow-hidden bg-white/5 justify-center items-center mr-3">
-                            {artworkUri ? (
+                            {artworkSource ? (
                                 <Image
-                                    source={{ uri: artworkUri }}
+                                    source={artworkSource}
                                     className="absolute inset-0"
                                     resizeMode="cover"
                                 />
                             ) : (
                                 <>
                                     <LinearGradient
-                                        colors={["#1c1c1f", "#000000"]}
+                                        colors={FALLBACK_GRADIENT_COLORS}
                                         className="absolute inset-0"
                                     />
                                     <Icon as={Music} size={18} className='text-muted-foreground' />
@@ -144,7 +172,7 @@ export default function MiniplayerScreen() {
                                 className="text-[11px] text-white/60 mt-0.5"
                                 numberOfLines={1}
                             >
-                                {currentSong?.artists?.map((a: any) => a.name).join(', ')}
+                                {artistNames}
                             </Text>
                         </View>
 
@@ -180,14 +208,8 @@ export default function MiniplayerScreen() {
                         </View>
                     </View>
 
-                    {/* Optimized Progress Indicator */}
-                    <View className="px-2 pb-0.5">
-                        <Progress
-                            value={progressPercent}
-                            className="h-[2px] bg-white/10 rounded-full"
-                            indicatorClassName="bg-white"
-                        />
-                    </View>
+                    {/* Optimized Progress Indicator (own subscription: ticks stay local) */}
+                    <MiniplayerProgress />
                 </View>
             </TouchableOpacity>
         </Animated.View>

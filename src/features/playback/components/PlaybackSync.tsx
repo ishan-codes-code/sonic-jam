@@ -70,7 +70,6 @@ export const PlaybackSync = () => {
     const setDuration = usePlaybackStore(s => s.setDuration);
     const setStatus = usePlaybackStore(s => s.setStatus);
     const setError = usePlaybackStore(s => s.setError);
-    const currentTrack = usePlaybackStore(s => s.currentTrack);
 
     // Keep native background progress sync HTTP headers authenticated
     useProgressSyncAuth();
