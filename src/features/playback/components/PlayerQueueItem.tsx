@@ -9,12 +9,26 @@ import { usePlayer } from "../hooks/usePlayer";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import AudioWave from "@/components/AudioWave";
+import { AnimatedPressable } from "@/components/AnimatedPressable";
+import { getListArtworkUrl } from "@/features/search/utils/artwork";
 
 const FOREGROUND_COLOR = "#ffffff";
 const SECTION_LABEL_CLASS =
     "text-xs font-extrabold tracking-widest text-white/40";
 const SHUFFLE_LABEL_CLASS =
     "text-xs font-extrabold tracking-widest italic text-white/60";
+
+// Row press layout as style objects: AnimatedPressable drops className, so
+// the flex row (min-w-0 flex-1 flex-row items-center py-1) rides on styles.
+// Opacity-only timing feedback matches the old activeOpacity 0.7.
+const ROW_PRESS_WRAPPER_STYLE = { flex: 1, minWidth: 0 } as const;
+const ROW_PRESSABLE_STYLE = {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 4,
+} as const;
 
 function isTrackActive(currentSong: Song | null, item: PlaybackTrack) {
     if (!currentSong) return false;
@@ -132,12 +146,16 @@ export const RNTPQueueItem = React.memo(function RNTPQueueItem({
     const artist = rowArtist(item);
     const artwork = item.artworkUrl;
     const artworkSource = useMemo(() => {
-        // RNTP 5.2+ allows a numeric uri (bundled asset); expo-image takes it as a bare number.
-        if (typeof artwork === "string") return { uri: artwork };
+        // List-size URLs (48pt rows): full-size originals only cost decode
+        // memory on scroll. Numeric uris (bundled assets) pass through.
+        if (typeof artwork === "string") {
+            return { uri: getListArtworkUrl(artwork) ?? artwork };
+        }
         if (typeof artwork === "number") return artwork;
         const uri = artwork?.uri;
         if (typeof uri === "string") {
-            return artwork?.headers ? { uri, headers: artwork.headers } : { uri };
+            const sized = getListArtworkUrl(uri) ?? uri;
+            return artwork?.headers ? { uri: sized, headers: artwork.headers } : { uri: sized };
         }
         if (typeof uri === "number") return uri;
         return undefined;
@@ -168,17 +186,22 @@ export const RNTPQueueItem = React.memo(function RNTPQueueItem({
                 </View>
             )}
             <View className="w-full flex-row items-center py-2">
-                <TouchableOpacity
+                <AnimatedPressable
                     onPress={handlePress}
-                    activeOpacity={0.7}
+                    feedback="timing"
+                    scaleTo={1}
+                    pressedOpacity={0.7}
+                    delayPressIn={80}
                     accessibilityRole="button"
                     accessibilityLabel={`Play ${title ?? "track"}`}
-                    className="min-w-0 flex-1 flex-row items-center py-1"
+                    style={ROW_PRESS_WRAPPER_STYLE}
+                    pressableStyle={ROW_PRESSABLE_STYLE}
                 >
                     <View className="mr-3 h-12 w-12 overflow-hidden rounded-md bg-white/5">
                         {artwork ? (
                             <Image
                                 source={artworkSource}
+                                recyclingKey={mediaId}
                                 style={{ width: "100%", height: "100%" }}
                                 contentFit="cover"
                                 cachePolicy="memory-disk"
@@ -219,7 +242,7 @@ export const RNTPQueueItem = React.memo(function RNTPQueueItem({
                             {artist}
                         </Text>
                     </View>
-                </TouchableOpacity>
+                </AnimatedPressable>
                 {active ? (
                     <ActiveQueueControl />
                 ) : onRemoveTrack ? (

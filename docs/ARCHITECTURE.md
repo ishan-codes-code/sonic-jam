@@ -330,6 +330,16 @@
   `ShareTarget`; `SongDeepLinkRouteScreen` 213→182; `CollectionTrack` gains
   `youtubeId`/`externalId`. Suites 482 green, `tsc --noEmit` clean. Working
   tree: **292 files, 39,110 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, queue drawer open):
+  +`playback/utils/queueSnapshotCache.ts` (34) + test (54, 4); drawer seeds
+  first paint from the snapshot, fetches once via Promise.all, mounts the
+  list two frames after open behind a skeleton with a 200ms fade;
+  initialNumToRender 15→8, batch 10→6, window 7→5; rows use list-size
+  artwork + recyclingKey + timing pressable; `stop()` clears the cache.
+  `PlayerQueueDrawer` 310→378, `PlayerQueueItem` 240→263, `usePlayer`
+  1180→1184. Playback reconciled (65 files, 9,719 lines). Suites 486
+  green, `tsc --noEmit` clean. Working tree: **294 files, 39,293 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -502,10 +512,11 @@ src/features/
 │       components/PlaylistGridItem.tsx  components/PlaylistListItem.tsx
 ├── miniplayer/                   # persistent mini player (1 file)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (63 files, largest slice)
+├── playback/                     # audio engine + queue + radio (65 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
+│   ├── utils/queueSnapshotCache.ts (+ .test.ts)
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
 │   ├── utils/*.test.ts (skipAvailability)

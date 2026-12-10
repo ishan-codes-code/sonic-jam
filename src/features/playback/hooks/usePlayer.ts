@@ -45,6 +45,7 @@ import {
   type PlaylistPendingDeps,
 } from "../services/playlistPendingService";
 import { resolveJob } from "../services/jobResolver";
+import { clearCachedQueueSnapshot } from "../utils/queueSnapshotCache";
 import { ensureFreshToken } from "@/features/auth/utils/tokenManager";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 import { isJobPollingCancelled } from "../services/pollingResolver";
@@ -972,6 +973,9 @@ export function usePlayer() {
     // with the native queue, like server switch and admin reset already do.
     cancelSmartQueueWork();
     resetSmartQueueRadio();
+    // Session-owned drawer seed dies with the native queue: a new session
+    // must never paint the previous session's queue on first open.
+    clearCachedQueueSnapshot();
     try {
       TrackPlayer.stop();
       TrackPlayer.clear();

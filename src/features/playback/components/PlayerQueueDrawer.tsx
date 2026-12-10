@@ -1,6 +1,7 @@
-import React, { useMemo, useCallback } from "react";
+import React, { useEffect, useMemo, useCallback, useState } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { usePlaybackStore, usePlayer } from "@/features/playback";
 import TrackPlayer, { Event } from "@rntp/player";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
@@ -18,8 +19,33 @@ import {
   shouldShowAddingMore,
   type UpcomingRowModel,
 } from "../utils/queueDrawerHelpers";
+import {
+  getCachedQueueSnapshot,
+  setCachedQueueSnapshot,
+} from "../utils/queueSnapshotCache";
 
 // --- Main Drawer Component ---
+
+// Static placeholder while the list defers past the sheet animation's first
+// frames: same row geometry, no images, no subscriptions. Never flashes the
+// "Nothing up next" empty state on a cold open.
+const SKELETON_ROWS = [0, 1, 2, 3];
+
+function QueueListSkeleton() {
+  return (
+    <View className="flex-1 px-4 pt-2" pointerEvents="none">
+      {SKELETON_ROWS.map((row) => (
+        <View key={row} className="flex-row items-center py-2">
+          <View className="mr-3 h-12 w-12 rounded-md bg-white/5" />
+          <View className="flex-1">
+            <View className="h-3.5 w-2/3 rounded bg-white/5" />
+            <View className="mt-2 h-3 w-1/3 rounded bg-white/5" />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const currentSong = usePlaybackStore((s) => s.currentSong);
@@ -80,8 +106,34 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
     [],
   );
 
-  const [queue, setQueue] = React.useState<PlaybackTrack[]>([]);
-  const [activeIndex, setActiveIndex] = React.useState(0);
+  // Seeded from the last-known snapshot: first paint already shows the
+  // queue and the mount fetch below reconciles silently (same sequence →
+  // hasSameMediaIdSequence keeps the array, no re-render, no pop-in).
+  const [queue, setQueue] = useState<PlaybackTrack[]>(
+    () => (getCachedQueueSnapshot()?.queue as PlaybackTrack[] | undefined) ?? [],
+  );
+  const [activeIndex, setActiveIndex] = useState(
+    () => getCachedQueueSnapshot()?.activeIndex ?? 0,
+  );
+
+  // The list mounts two frames after open so the sheet animation's first
+  // frames stay clean; header + footer paint immediately. Double rAF (not
+  // InteractionManager, which would wait out the whole sheet spring).
+  const [listReady, setListReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (!cancelled) setListReady(true);
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, []);
 
   // Song-identity remove: same live lookup as tap. Gone means stale.
   const handleRemoveTrack = useCallback(
@@ -109,12 +161,19 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
     [],
   );
 
-  React.useEffect(() => {
+  useEffect(() => {
     let cancelled = false;
     const fetchQueue = async () => {
-      const q = await TrackPlayer.getQueue();
-      const idx = (await TrackPlayer.getActiveMediaItemIndex()) ?? 0;
+      // Independent bridge calls — one round trip, not two.
+      const [q, rawIdx] = await Promise.all([
+        TrackPlayer.getQueue(),
+        TrackPlayer.getActiveMediaItemIndex(),
+      ]);
+      const idx = rawIdx ?? 0;
       if (!cancelled) {
+        // Seed the next open before adopting: the cache always holds the
+        // freshest fetched snapshot.
+        setCachedQueueSnapshot({ queue: q, activeIndex: idx });
         setActiveIndex(idx);
         // A refetch that yields the same song sequence keeps the previous
         // array identity: no state change, no memo invalidation, no row
@@ -255,22 +314,31 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         </Text>
       </View>
 
-      {/* Content Section */}
+      {/* Content Section: the list mounts two frames after open (see
+          listReady) with a short fade; the skeleton holds its place so the
+          sheet never shows a blank or a wrong empty state mid-animation.
+          No getItemLayout: rows vary in height (section labels). */}
       <View className="flex-1">
-        <BottomSheetFlatList
-          className="flex-1"
-          data={rowModels}
-          keyExtractor={rntpQueueKeyExtractor}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={ListHeaderComponent}
-          ListFooterComponent={ListFooterComponent}
-          ListEmptyComponent={ListEmptyComponent}
-          renderItem={renderRNTPItem}
-          initialNumToRender={15}
-          maxToRenderPerBatch={10}
-          windowSize={7}
-        />
+        {listReady ? (
+          <Animated.View entering={FadeIn.duration(200)} className="flex-1">
+            <BottomSheetFlatList
+              className="flex-1"
+              data={rowModels}
+              keyExtractor={rntpQueueKeyExtractor}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+              showsVerticalScrollIndicator={false}
+              ListHeaderComponent={ListHeaderComponent}
+              ListFooterComponent={ListFooterComponent}
+              ListEmptyComponent={ListEmptyComponent}
+              renderItem={renderRNTPItem}
+              initialNumToRender={8}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+            />
+          </Animated.View>
+        ) : (
+          <QueueListSkeleton />
+        )}
       </View>
 
       {/* Footer Action Bar */}
