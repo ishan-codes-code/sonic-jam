@@ -7,11 +7,13 @@ import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { useBottomSheet } from '@/features/drawer';
+import { useDrawerStore } from '@/features/drawer/store/drawerStore';
 import { SongInfoDrawer } from './SongInfoDrawer';
 import { usePlayer } from '../hooks/usePlayer';
 import { correctSong } from '../api/playbackApi';
 import { extractYoutubeId } from '../utils/extractYoutubeId';
-import { startAudioFix } from '../services/songCorrectionService';
+import { isAudioFixRunning, startAudioFix } from '../services/songCorrectionService';
+import { isJobPollingCancelled } from '../services/pollingResolver';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import type { Song } from '../types';
 
@@ -67,6 +69,15 @@ export const FixSongDrawer = React.memo(function FixSongDrawer({ song }: FixSong
 
     const handleSubmit = useCallback(async () => {
         if (!videoId || submitting) return;
+        // Refuse up front: the backend would accept a second job the worker
+        // could never track (one fix per song at a time).
+        if (isAudioFixRunning(song.id)) {
+            setStatus({ kind: 'error', message: 'Already fixing this song' });
+            return;
+        }
+        // The content we own: Back may swap it for the info drawer while the
+        // POST is in flight, and success must not dismiss that replacement.
+        const ownedContent = useDrawerStore.getState().content;
         setSubmitting(true);
         setStatus({ kind: 'idle' });
         try {
@@ -83,18 +94,21 @@ export const FixSongDrawer = React.memo(function FixSongDrawer({ song }: FixSong
                 // Job accepted: the background worker owns polling + swapping
                 // (dismissing this drawer does not cancel it).
                 void startAudioFix({ songId: song.id, jobId: result.jobId, queryClient });
-                close();
+                useDrawerStore.getState().closeIfContent(ownedContent);
                 toastImperative.show({
                     type: 'info',
                     text1: "Fixing audio… we'll switch you over when it's ready.",
                 });
             }
-        } catch {
+        } catch (error) {
+            // Stale session (server switch / logout mid-POST): silent, like
+            // the play flow — there is no form state worth reporting into.
+            if (isJobPollingCancelled(error)) return;
             setStatus({ kind: 'error', message: 'Something went wrong. Please try again.' });
         } finally {
             setSubmitting(false);
         }
-    }, [videoId, submitting, song.id, url, queryClient, close]);
+    }, [videoId, submitting, song.id, url, queryClient]);
 
     const handlePlayExisting = useCallback(() => {
         if (status.kind !== 'conflict' || !status.existingSongId) return;

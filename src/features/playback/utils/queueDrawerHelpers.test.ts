@@ -3,10 +3,7 @@
 // lookup by song identity, stable row keys, adding-more footer visibility).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
-//   npx tsc src/features/playback/utils/queueDrawerHelpers.test.ts \
-//     --outDir /tmp/sonic-test-build --rootDir . \
-//     --module commonjs --target es2022 --moduleResolution node \
-//     --esModuleInterop --skipLibCheck
+//   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
 //   node --test /tmp/sonic-test-build/src/features/playback/utils/queueDrawerHelpers.test.js
 //
 // These files are never imported by app code, so Metro never bundles them.
@@ -19,9 +16,10 @@ import {
   buildUpcomingRowModels,
   findRowIndexAfterActive,
   getDrawerItemId,
+  getDrawerArtworkKey,
   getOccurrenceInList,
   getUpcomingRowKey,
-  hasSameMediaIdSequence,
+  hasSameQueueDisplaySequence,
   shouldShowAddingMore,
 } from './queueDrawerHelpers';
 
@@ -325,27 +323,27 @@ describe('buildUpcomingRowModels', () => {
   });
 });
 
-describe('hasSameMediaIdSequence', () => {
+describe('hasSameQueueDisplaySequence', () => {
   test('equal sequences, compared by song identity', () => {
     const a = [{ mediaId: 'x' }, { song: { id: 's' } }, { title: 't' }];
     const b = [{ mediaId: 'x' }, { song: { id: 's' } }, { title: 't' }];
-    assert.equal(hasSameMediaIdSequence(a, b), true);
+    assert.equal(hasSameQueueDisplaySequence(a, b), true);
   });
 
   test('different order, content, or length', () => {
     assert.equal(
-      hasSameMediaIdSequence([{ mediaId: 'a' }], [{ mediaId: 'b' }]),
+      hasSameQueueDisplaySequence([{ mediaId: 'a' }], [{ mediaId: 'b' }]),
       false,
     );
     assert.equal(
-      hasSameMediaIdSequence(
+      hasSameQueueDisplaySequence(
         [{ mediaId: 'a' }, { mediaId: 'b' }],
         [{ mediaId: 'b' }, { mediaId: 'a' }],
       ),
       false,
     );
     assert.equal(
-      hasSameMediaIdSequence(
+      hasSameQueueDisplaySequence(
         [{ mediaId: 'a' }],
         [{ mediaId: 'a' }, { mediaId: 'b' }],
       ),
@@ -354,6 +352,55 @@ describe('hasSameMediaIdSequence', () => {
   });
 
   test('two empty queues match', () => {
-    assert.equal(hasSameMediaIdSequence([], []), true);
+    assert.equal(hasSameQueueDisplaySequence([], []), true);
+  });
+
+  test('same media ids but changed artwork do not match (correction swap)', () => {
+    assert.equal(
+      hasSameQueueDisplaySequence(
+        [{ mediaId: 'a', artworkUrl: 'https://img/old.jpg' }],
+        [{ mediaId: 'a', artworkUrl: 'https://img/new.jpg' }],
+      ),
+      false,
+    );
+  });
+
+  test('same media ids and artwork match, even across rebuilt objects', () => {
+    assert.equal(
+      hasSameQueueDisplaySequence(
+        [
+          {
+            mediaId: 'a',
+            artworkUrl: { uri: 'https://img/a.jpg', headers: { h: '1' } },
+          },
+        ],
+        [
+          {
+            mediaId: 'a',
+            artworkUrl: { uri: 'https://img/a.jpg', headers: { h: '2' } },
+          },
+        ],
+      ),
+      true,
+    );
+  });
+});
+
+describe('getDrawerArtworkKey', () => {
+  test('strings and numbers pass through; objects reduce to uri', () => {
+    assert.equal(getDrawerArtworkKey('https://img/a.jpg'), 'https://img/a.jpg');
+    assert.equal(getDrawerArtworkKey(42), 42);
+    assert.equal(
+      getDrawerArtworkKey({ uri: 'https://img/a.jpg', headers: {} }),
+      'https://img/a.jpg',
+    );
+    assert.equal(getDrawerArtworkKey({ uri: 7 }), 7);
+  });
+
+  test('missing or unusable artwork yields undefined', () => {
+    assert.equal(getDrawerArtworkKey(undefined), undefined);
+    assert.equal(getDrawerArtworkKey(null), undefined);
+    assert.equal(getDrawerArtworkKey({}), undefined);
+    assert.equal(getDrawerArtworkKey({ uri: null }), undefined);
   });
 });

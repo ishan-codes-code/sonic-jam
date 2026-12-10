@@ -62,16 +62,29 @@ export async function resolveStream(
 /**
  * Ask the backend to re-resolve a song's audio from a YouTube URL. 400/404/
  * 409 become typed CorrectionResults; anything else (network errors, 5xx,
- * malformed bodies) propagates like the rest of the app.
+ * malformed bodies) propagates like the rest of the app. A server switch or
+ * logout that lands mid-POST rejects the stale response (same generation
+ * discipline as resolveStream) so the drawer can never register or poll an
+ * old-server job; callers let JobPollingCancelledError through silently.
  */
 export async function correctSong(
   songId: string,
   url: string,
 ): Promise<CorrectionResult> {
+  const generation = getPollingGeneration();
+  const checkFresh = () => {
+    if (generation !== getPollingGeneration()) {
+      throw new JobPollingCancelledError();
+    }
+  };
   try {
     const { status, data } = await playbackApi.correct(songId, url);
+    checkFresh();
     return mapCorrectionResult(status, data);
   } catch (error: any) {
+    // Error responses go stale the same way (a switched-away 409 must not
+    // offer playback of an old-server song id).
+    checkFresh();
     const status = error?.response?.status;
     if (
       typeof status === "number" &&

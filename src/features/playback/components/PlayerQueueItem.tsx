@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { Music, Pause, Play, X } from "lucide-react-native";
 import type { PlaybackTrack, Song } from "../types";
 import type { UpcomingRowModel } from "../utils/queueDrawerHelpers";
+import { getDrawerArtworkKey } from "../utils/queueDrawerHelpers";
 import { usePlaybackStore } from "../store";
 import { usePlayer } from "../hooks/usePlayer";
 import { Icon } from "@/components/ui/icon";
@@ -97,18 +98,6 @@ type RNTPQueueItemProps = {
     onRemoveTrack?: (mediaId: string, occurrence: number) => void;
 };
 
-/** Display identity of the artwork: type + uri. Headers never affect pixels
- * (artwork is a plain image URL), so they are ignored and rows survive
- * native refetches that rebuild the same values in new objects. */
-function artworkDisplayKey(
-    artwork: PlaybackTrack["artworkUrl"],
-): string | number | undefined {
-    if (typeof artwork === "string" || typeof artwork === "number") {
-        return artwork;
-    }
-    return artwork?.uri ?? undefined;
-}
-
 function rowArtist(item: PlaybackTrack): string {
     return item.artist || item.song?.artists?.[0]?.name || "Unknown";
 }
@@ -128,8 +117,8 @@ function areEqual(
         prevItem.song?.id === nextItem.song?.id &&
         prevItem.song?.externalId === nextItem.song?.externalId &&
         prevItem.song?.trackKey === nextItem.song?.trackKey &&
-        artworkDisplayKey(prevItem.artworkUrl) ===
-            artworkDisplayKey(nextItem.artworkUrl) &&
+        getDrawerArtworkKey(prevItem.artworkUrl) ===
+            getDrawerArtworkKey(nextItem.artworkUrl) &&
         prev.onPressTrack === next.onPressTrack &&
         prev.onRemoveTrack === next.onRemoveTrack
     );

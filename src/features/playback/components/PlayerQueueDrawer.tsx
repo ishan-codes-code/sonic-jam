@@ -15,7 +15,7 @@ import { SleepTimerDrawer } from "./SleepTimerDrawer";
 import {
   buildUpcomingRowModels,
   findRowIndexAfterActive,
-  hasSameMediaIdSequence,
+  hasSameQueueDisplaySequence,
   shouldShowAddingMore,
   type UpcomingRowModel,
 } from "../utils/queueDrawerHelpers";
@@ -108,8 +108,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   );
 
   // Seeded from the last-known snapshot: first paint already shows the
-  // queue and the mount fetch below reconciles silently (same sequence →
-  // hasSameMediaIdSequence keeps the array, no re-render, no pop-in).
+  // queue and the mount fetch below reconciles silently (same display
+  // sequence → hasSameQueueDisplaySequence keeps the array, no re-render,
+  // no pop-in).
   const [queue, setQueue] = useState<PlaybackTrack[]>(
     () => (getCachedQueueSnapshot()?.queue as PlaybackTrack[] | undefined) ?? [],
   );
@@ -180,12 +181,12 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         // freshest fetched snapshot.
         setCachedQueueSnapshot({ queue: q, activeIndex: idx });
         setActiveIndex(idx);
-        // A refetch that yields the same song sequence keeps the previous
-        // array identity: no state change, no memo invalidation, no row
-        // re-renders. (Metadata-only changes to the same sequence are
-        // intentionally not picked up — see the report.)
+        // A refetch that yields the same song sequence with the same
+        // artwork keeps the previous array identity: no state change, no
+        // memo invalidation, no row re-renders. New thumbnails (e.g. after
+        // a correction swaps youtubeId-derived artwork) adopt the new array.
         setQueue((prev) =>
-          hasSameMediaIdSequence(prev, q) ? prev : (q as PlaybackTrack[]),
+          hasSameQueueDisplaySequence(prev, q) ? prev : (q as PlaybackTrack[]),
         );
       } finally {
         // Attempted (success or failure): an empty list is now really empty.

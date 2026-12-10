@@ -48,7 +48,10 @@ import { resolveJob } from "../services/jobResolver";
 import { clearCachedQueueSnapshot } from "../utils/queueSnapshotCache";
 import { ensureFreshToken } from "@/features/auth/utils/tokenManager";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
-import { isJobPollingCancelled } from "../services/pollingResolver";
+import {
+  cancelAllJobPolling,
+  isJobPollingCancelled,
+} from "../services/pollingResolver";
 
 // Production effects for playlist pending-track pipelines: the shared job
 // poller, job registration, track building, track-map mirror + queue
@@ -973,6 +976,11 @@ export function usePlayer() {
     // with the native queue, like server switch and admin reset already do.
     cancelSmartQueueWork();
     resetSmartQueueRadio();
+    // Invalidate in-flight job polls (e.g. a correction resolving): without
+    // this a poll that completes after the reset passes the worker's
+    // generation check and writes trackMap + toasts into the dead session.
+    // Same call the server-switch reset makes; idempotent.
+    cancelAllJobPolling();
     // Session-owned drawer seed dies with the native queue: a new session
     // must never paint the previous session's queue on first open.
     clearCachedQueueSnapshot();

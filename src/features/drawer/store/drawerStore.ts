@@ -7,11 +7,17 @@ interface DrawerState {
   snapPoint: string | number | (string | number)[] | undefined;
   open: (content: React.ReactNode, snapPoint?: string | number | (string | number)[]) => void;
   close: () => void;
+  /**
+   * Close only if `content` is still the displayed content (reference
+   * equality). For async completions (e.g. FixSongDrawer POST success) that
+   * must not dismiss replacement content the user navigated to meanwhile.
+   */
+  closeIfContent: (content: React.ReactNode) => void;
 }
 
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
-export const useDrawerStore = create<DrawerState>((set) => ({
+export const useDrawerStore = create<DrawerState>((set, get) => ({
   isOpen: false,
   content: null,
   snapPoint: undefined,
@@ -31,5 +37,10 @@ export const useDrawerStore = create<DrawerState>((set) => ({
       set({ content: null, snapPoint: undefined });
       closeTimer = null;
     }, 350);
+  },
+  closeIfContent: (content) => {
+    if (get().content === content) {
+      get().close();
+    }
   },
 }));

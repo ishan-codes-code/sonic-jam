@@ -1,11 +1,12 @@
 // --------------------------------------------------------------------------
 // Pure queue-drawer helpers (zero imports).
 //
-// Single source of truth for three drawer behaviours: finding a tapped row
+// Single source of truth for four drawer behaviours: finding a tapped row
 // in the live native queue by song identity (not list position), stable row
-// keys across queue shifts, and the quiet "Adding more songs…" footer. This
-// module stays dependency-free so the node:test suite next to it executes
-// the EXACT predicates the drawer runs.
+// keys across queue shifts, display-identity retention across refetches, and
+// the quiet "Adding more songs…" footer. This module stays dependency-free
+// so the node:test suite next to it executes the EXACT predicates the
+// drawer runs.
 // --------------------------------------------------------------------------
 
 /** Minimal shape the helpers need — RNTP `MediaItem` + `PlaybackTrack` satisfy it. */
@@ -13,6 +14,7 @@ export interface DrawerQueueItem {
   mediaId?: string | null;
   song?: { id?: string | null } | null;
   title?: string | null;
+  artworkUrl?: unknown;
 }
 
 /**
@@ -153,17 +155,44 @@ export function buildUpcomingRowModels<T extends DrawerQueueItem>(
 }
 
 /**
- * True when both queues carry the same song-identity sequence: the drawer
- * keeps its previous array (no state change, no re-render) instead of
- * adopting the refetched-but-identical queue.
+ * Display identity of an artwork value: type + uri. Native artwork can be a
+ * URL string, a numeric bundled asset, or a `{ uri, headers }` object;
+ * headers never affect pixels, so they are ignored and rows survive native
+ * refetches that rebuild the same values in new objects.
  */
-export function hasSameMediaIdSequence(
+export function getDrawerArtworkKey(
+  artwork: unknown,
+): string | number | undefined {
+  if (typeof artwork === "string" || typeof artwork === "number") {
+    return artwork;
+  }
+  if (artwork && typeof artwork === "object" && "uri" in artwork) {
+    const uri = (artwork as { uri?: unknown }).uri;
+    if (typeof uri === "string" || typeof uri === "number") return uri;
+  }
+  return undefined;
+}
+
+/**
+ * True when both queues carry the same song-identity sequence AND the same
+ * per-row artwork: the drawer keeps its previous array. A correction that
+ * replaces queued copies without changing media IDs (youtubeId-derived
+ * artwork changes) yields false, so the refreshed objects — and their new
+ * thumbnails — are adopted instead of discarded.
+ */
+export function hasSameQueueDisplaySequence(
   a: readonly DrawerQueueItem[],
   b: readonly DrawerQueueItem[],
 ): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (getDrawerItemId(a[i]) !== getDrawerItemId(b[i])) return false;
+    if (
+      getDrawerArtworkKey(a[i].artworkUrl) !==
+      getDrawerArtworkKey(b[i].artworkUrl)
+    ) {
+      return false;
+    }
   }
   return true;
 }

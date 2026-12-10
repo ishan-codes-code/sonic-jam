@@ -17,6 +17,11 @@ import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 // the same song while one runs is ignored with a toast (see startAudioFix).
 const runningFixes = new Set<string>();
 
+/** True while a correction job for `songId` is in flight in this session. */
+export function isAudioFixRunning(songId: string): boolean {
+  return runningFixes.has(songId);
+}
+
 export type StartAudioFixArgs = {
   songId: string;
   jobId: string;

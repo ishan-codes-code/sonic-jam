@@ -3,10 +3,7 @@
 // repeat modes, radio refill states, empty queue).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
-//   npx tsc src/features/playback/utils/skipAvailability.test.ts \
-//     --outDir /tmp/sonic-test-build --rootDir . \
-//     --module commonjs --target es2022 --moduleResolution node \
-//     --esModuleInterop --skipLibCheck
+//   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
 //   node --test /tmp/sonic-test-build/src/features/playback/utils/skipAvailability.test.js
 //
 // These files are never imported by app code, so Metro never bundles them.
