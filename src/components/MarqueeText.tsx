@@ -20,8 +20,15 @@ import Animated, {
     withTiming,
 } from 'react-native-reanimated';
 import { usePlaybackStore } from '@/features/playback';
+import { shouldMarquee } from './marqueeDecision';
 
 const GAP = 48;
+// Width of the hidden measurer. Yoga constrains an absolutely positioned,
+// auto-width child to its column-direction owner's width (FitContent), which
+// wraps the text and reports the container width instead of the true line
+// width. An explicit width far beyond any real title keeps the measurer on
+// one line so onTextLayout reports the true intrinsic width.
+const MEASURER_WIDTH = 10000;
 const SPEED_PX_PER_SEC = 45;
 const START_HOLD_MS = 1500;
 const END_HOLD_MS = 600;
@@ -53,8 +60,7 @@ export const MarqueeText = React.memo(function MarqueeText({
     const offset = useSharedValue(0);
 
     const textWidth = textSize.width;
-    const overflow =
-        !reduceMotion && containerWidth > 0 && textWidth > containerWidth + 1;
+    const overflow = shouldMarquee(containerWidth, textWidth, reduceMotion);
 
     useEffect(() => {
         if (!overflow) {
@@ -109,8 +115,12 @@ export const MarqueeText = React.memo(function MarqueeText({
             onLayout={handleContainerLayout}
             className="w-full overflow-hidden"
         >
-            {/* Hidden measurer: the full untruncated line, rendered once. */}
+            {/* Hidden measurer: the full untruncated line, rendered once.
+                Explicit MEASURER_WIDTH (see above) keeps it to one line;
+                pointerEvents none because the invisible node extends past
+                the container and must never steal touches. */}
             <Text
+                pointerEvents="none"
                 onTextLayout={(event) => {
                     const line = event.nativeEvent.lines[0];
                     const width = line?.width ?? 0;
@@ -121,7 +131,14 @@ export const MarqueeText = React.memo(function MarqueeText({
                             : { width, height },
                     );
                 }}
-                style={[style, { position: 'absolute', opacity: 0 }]}
+                style={[
+                    style,
+                    {
+                        position: 'absolute',
+                        opacity: 0,
+                        width: MEASURER_WIDTH,
+                    },
+                ]}
                 className={className}
             >
                 {text}
