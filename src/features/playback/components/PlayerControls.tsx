@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Text, View } from "react-native";
 import {
   Pause,
   Play,
@@ -11,7 +11,7 @@ import {
   Timer,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
-import Animated from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
 import { usePlaybackStore, type Song } from "@/features/playback";
 import { PlayerSeek } from "./PlayerSeek";
 import { PlaybackLoadingIndicator } from "./PlaybackLoadingIndicator";
@@ -42,18 +42,8 @@ const SkipNextButton = memo(function SkipNextButton({
       disabledOpacity={0.35}
       scaleTo={0.88}
       accessibilityLabel="Next track"
-      style={{
-        width: 48,
-        height: 48,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-      pressableStyle={{
-        width: "100%",
-        height: "100%",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
+      style={SKIP_BUTTON_STYLE}
+      pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
     >
       {state === "loading" ? (
         <PlaybackLoadingIndicator color="white" size={24} />
@@ -67,6 +57,38 @@ const SkipNextButton = memo(function SkipNextButton({
     </AnimatedPressable>
   );
 });
+
+// Icon-button target: 44px minimum, pressable fills the scaled wrapper.
+// (AnimatedPressable drops className, so layout rides on style objects.)
+const ICON_BUTTON_STYLE = {
+  width: 44,
+  height: 44,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+const ICON_BUTTON_PRESSABLE_STYLE = {
+  width: "100%",
+  height: "100%",
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+const SKIP_BUTTON_STYLE = {
+  width: 48,
+  height: 48,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+// Absolute fill: the outgoing and incoming icons stack exactly, so the
+// crossfade never shifts layout inside the fixed 72px circle.
+const PLAY_ICON_CROSSFADE_STYLE = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 interface PlayerControlsProps {
   currentSong: Song;
@@ -131,9 +153,12 @@ export const PlayerControls = memo(function PlayerControls({
 
         <View className="flex-row items-center gap-4">
 
-          <TouchableOpacity
-            className="items-center justify-center"
+          <AnimatedPressable
             onPress={handleOpenAddToPlaylist}
+            scaleTo={0.92}
+            accessibilityLabel="Add to playlist"
+            style={ICON_BUTTON_STYLE}
+            pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
           >
             <Icon
               as={PlusCircle}
@@ -141,7 +166,7 @@ export const PlayerControls = memo(function PlayerControls({
               size={30}
               strokeWidth={1.5}
             />
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
       </View>
 
@@ -152,31 +177,39 @@ export const PlayerControls = memo(function PlayerControls({
 
       {/* 3. Main Playback Controls */}
       <View className="mt-2 flex-row items-center justify-between">
-        <TouchableOpacity
+        <AnimatedPressable
           onPress={onToggleRepeat}
-          className="h-11 w-11 items-center justify-center"
+          scaleTo={0.92}
+          accessibilityLabel="Toggle repeat"
+          style={ICON_BUTTON_STYLE}
+          pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
-          <Icon
-            as={Repeat}
-            className={
-              repeatMode === "track"
-                ? "text-amber-300"
-                : "text-muted-foreground"
-            }
-            size={22}
-          />
-        </TouchableOpacity>
+          <Animated.View key={repeatMode} entering={ZoomIn.duration(180)}>
+            <Icon
+              as={Repeat}
+              className={
+                repeatMode === "track"
+                  ? "text-amber-300"
+                  : "text-muted-foreground"
+              }
+              size={22}
+            />
+          </Animated.View>
+        </AnimatedPressable>
 
-        <TouchableOpacity
+        <AnimatedPressable
           onPress={onPrev}
-          className="h-12 w-12 items-center justify-center"
+          scaleTo={0.88}
+          accessibilityLabel="Previous track"
+          style={SKIP_BUTTON_STYLE}
+          pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Icon
             as={SkipBack}
             className="text-foreground fill-foreground"
             size={30}
           />
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         <AnimatedPressable
           onPress={onToggle}
@@ -193,27 +226,41 @@ export const PlayerControls = memo(function PlayerControls({
         >
           {status === "loading" ? (
             <PlaybackLoadingIndicator color="black" size={32} />
-          ) : isPlaying ? (
-            <Icon as={Pause} className="text-black fill-black" size={32} />
           ) : (
-            <Icon as={Play} className="text-black fill-black ml-1" size={32} />
+            <Animated.View
+              key={isPlaying ? "pause" : "play"}
+              entering={FadeIn.duration(120)}
+              exiting={FadeOut.duration(120)}
+              style={PLAY_ICON_CROSSFADE_STYLE}
+            >
+              {isPlaying ? (
+                <Icon as={Pause} className="text-black fill-black" size={32} />
+              ) : (
+                <Icon
+                  as={Play}
+                  className="text-black fill-black ml-1"
+                  size={32}
+                />
+              )}
+            </Animated.View>
           )}
         </AnimatedPressable>
 
         <SkipNextButton onNext={onNext} />
 
-        <TouchableOpacity
+        <AnimatedPressable
           onPress={handleOpenSleepTimer}
-          className="h-11 w-11 items-center justify-center"
-          accessibilityRole="button"
+          scaleTo={0.92}
           accessibilityLabel="Open sleep timer"
+          style={ICON_BUTTON_STYLE}
+          pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Icon
             as={Timer}
             className={sleepTimer ? "text-amber-300" : "text-muted-foreground"}
             size={22}
           />
-        </TouchableOpacity>
+        </AnimatedPressable>
       </View>
     </Animated.View>
   );
