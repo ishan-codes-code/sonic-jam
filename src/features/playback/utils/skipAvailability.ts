@@ -1,13 +1,19 @@
 // --------------------------------------------------------------------------
-// Pure skip-next availability for the player controls. The next button is
-// disabled only when there is truly nothing to advance to: a real next item,
-// any native repeat mode, or pending radio continuation all keep it alive.
-// Dependency-free and unit-tested; useSkipNextState() feeds it live values.
+// Pure skip availability for the player controls (next) and the miniplayer
+// swipe (next + previous). Next is disabled only when there is truly nothing
+// to advance to: a real next item, any native repeat mode, or pending radio
+// continuation all keep it alive. Previous exists when a real item sits
+// before the active one; at the head only queue-repeat wraps to an existing
+// tail (track/one-shot repeat merely restart the current item).
+// Dependency-free and unit-tested; useSkipNextState() / useSkipPreviousState()
+// feed these live values.
 // --------------------------------------------------------------------------
 
 import type { ExtendedRepeatMode, QueueType } from "../types";
 
 export type SkipNextState = "enabled" | "loading" | "disabled";
+
+export type SkipPreviousState = "enabled" | "disabled";
 
 export function getSkipNextState(args: {
   /** Null when nothing is active (treated as before-the-head). */
@@ -42,6 +48,27 @@ export function getSkipNextState(args: {
     }
     if (hasReady) return "enabled";
   }
+
+  return "disabled";
+}
+
+export function getSkipPreviousState(args: {
+  /** Null when nothing is active (treated as before-the-head). */
+  activeIndex: number | null | undefined;
+  queueLength: number;
+  repeatMode: ExtendedRepeatMode;
+}): SkipPreviousState {
+  const { queueLength, repeatMode } = args;
+  if (queueLength <= 0) return "disabled";
+
+  const activeIndex = args.activeIndex ?? -1;
+  // A real previous item sits before the active one.
+  if (activeIndex > 0) return "enabled";
+
+  // At the head only queue-repeat wraps to the tail — and only when a tail
+  // exists. Track/one-shot repeat merely restart the current item, so there
+  // is no previous to swipe to.
+  if (repeatMode === "queue" && queueLength > 1) return "enabled";
 
   return "disabled";
 }

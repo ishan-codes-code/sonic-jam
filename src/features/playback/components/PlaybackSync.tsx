@@ -285,6 +285,10 @@ export const PlaybackSync = () => {
             // closed: same queue, new index — no native read needed.
             if (typeof event.index === 'number') {
                 patchCachedSnapshotIndex(event.index);
+                // Publish for reactive subscribers (skip availability): this
+                // fires on every transition, including between duplicate
+                // songs, which change no other store field.
+                usePlaybackStore.getState().setActiveIndex(event.index);
             }
 
             // Sync repeat mode

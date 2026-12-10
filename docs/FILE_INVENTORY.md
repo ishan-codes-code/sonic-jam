@@ -340,6 +340,28 @@
 > `PlayerArtwork` 74→80, `PlayerHeader` 59→61. Playback reconciled (63
 > files, 9,519 lines). Suites 466 green, `tsc --noEmit` clean. Working
 > tree: **288 files, 38,789 lines**. Re-baseline on commit.
+> Structural delta (feat/miniplayer-gestures, miniplayer swipe + marquee):
+> +`miniplayer/hooks/useMiniplayerSwipe.ts` (378, horizontal pan: text-only
+> follow with fade, 25%-of-card/velocity commit, 40% hold + opposite-side
+> slide-in on track change, 900ms ease-back fallback, reduce-motion
+> opacity crossfade (ReduceMotion.Never), explicit rest style, rubber-band
+> when unavailable, commit haptic);
+> +`playback/hooks/useSkipPreviousState.ts` (47, live previous availability,
+> recomputes on the published active index); `useSkipNextState` 50→53
+> (same index subscription); `skipAvailability` 47→74
+> (`getSkipPreviousState`: real previous item, queue-repeat wrap needs a
+> tail) + test 114→178 (8→14 tests); `MarqueeText` 207→214 (optional
+> `paused`, same pause semantics as paused playback); `MiniplayerScreen`
+> 216→317 (pan area over fixed expo-image artwork + stationary clip
+> wrapper around the sliding text, display title + Inter artist, UI-thread
+> background color ease, controls untouched); `usePlayer` 1192→1223
+> (`skipToPreviousItem`: setup-first explicit-index previous, no restart,
+> no autoplay); store +`activeIndex` + setter (210→217), types +field
+> (212→216), `PlaybackSync` publishes the transition index (322→326),
+> `nativeSync` resync publishes the live index (275→287). Suites 485
+> green (17 cancelled: network-dependent config/version suites, same 17 on
+> the base commit), `tsc --noEmit` clean. Working tree:
+> **297 files, 40,164 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.

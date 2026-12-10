@@ -38,6 +38,7 @@ type PlaybackActions = {
   // Queue Pointer
   setManualInsertIndex: (index: number | null) => void;
   notifyQueueUpdate: () => void;
+  setActiveIndex: (index: number | null) => void;
 
   // Future: job support
   setPendingJobId: (jobId: string | null) => void;
@@ -68,6 +69,7 @@ const initialState: PlaybackState = {
   playlistMeta: null,
   manualInsertIndex: null,
   queueRevision: 0,
+  activeIndex: null,
   currentSong: null,
   currentTrack: null,
   status: "idle",
@@ -165,6 +167,11 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
 
     notifyQueueUpdate: () =>
       set((state) => ({ queueRevision: state.queueRevision + 1 })),
+
+    setActiveIndex: (activeIndex) =>
+      set((state) =>
+        state.activeIndex === activeIndex ? state : { activeIndex },
+      ),
 
     setPendingJobId: (pendingJobId) =>
       set((state) =>

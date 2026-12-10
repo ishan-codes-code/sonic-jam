@@ -1003,6 +1003,36 @@ export function usePlayer() {
     } catch { }
   }, []);
 
+  // ── Miniplayer swipe: Previous item, always ─────────────────────
+  // skipToPrevious() restarts the current item on iOS/web past ~3s, which
+  // would animate a swipe that changes nothing. The swipe needs a guaranteed
+  // move, so it targets the explicit previous index instead — no play() call,
+  // so a paused player stays paused. The full-player controls and lock screen
+  // keep the native restart behavior above.
+  const skipToPreviousItem = useCallback(async () => {
+    try {
+      await ensureSetup();
+      const queue = await TrackPlayer.getQueue();
+      if (queue.length === 0) return;
+      const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
+      if (activeIndex == null) return;
+      // Computed and dispatched with no await in between, so the live queue
+      // cannot shift under the target. At the head only queue-repeat wraps
+      // to the tail (same rule as getSkipPreviousState, single-item queues
+      // included); anything else is a no-op — never a restart.
+      const target =
+        activeIndex > 0
+          ? activeIndex - 1
+          : getStore().repeatMode === "queue" && queue.length > 1
+            ? queue.length - 1
+            : -1;
+      if (target < 0) return;
+      await TrackPlayer.skipToIndex(target);
+    } catch (e) {
+      console.error("[usePlayer] skipToPreviousItem error:", e);
+    }
+  }, [ensureSetup]);
+
   const skipToIndex = useCallback(
     async (index: number) => {
       try {
@@ -1183,6 +1213,7 @@ export function usePlayer() {
     stop,
     skipToNext,
     skipToPrevious,
+    skipToPreviousItem,
     skipToIndex,
     skipToPlaylistIndex,
     toggleShuffle,

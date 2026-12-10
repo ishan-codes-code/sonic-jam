@@ -1,6 +1,7 @@
 // --------------------------------------------------------------------------
-// Tests for getSkipNextState: the exact next-disabled rule (real next item,
-// repeat modes, radio refill states, empty queue).
+// Tests for getSkipNextState (the exact next-disabled rule: real next item,
+// repeat modes, radio refill states, empty queue) and getSkipPreviousState
+// (real previous item, queue-repeat wrap at the head, empty queue).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -11,7 +12,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getSkipNextState } from './skipAvailability';
+import { getSkipNextState, getSkipPreviousState } from './skipAvailability';
 
 const base = {
   queueLength: 5,
@@ -109,6 +110,69 @@ describe('getSkipNextState', () => {
     assert.equal(
       getSkipNextState({ ...base, activeIndex: null }),
       'enabled',
+    );
+  });
+});
+
+const prevBase = {
+  queueLength: 5,
+  repeatMode: 'off',
+} as const;
+
+describe('getSkipPreviousState', () => {
+  test('mid-queue is enabled', () => {
+    assert.equal(
+      getSkipPreviousState({ ...prevBase, activeIndex: 2 }),
+      'enabled',
+    );
+  });
+
+  test('head of queue with repeat off is disabled', () => {
+    assert.equal(
+      getSkipPreviousState({ ...prevBase, activeIndex: 0 }),
+      'disabled',
+    );
+  });
+
+  test('queue repeat wraps the head when a tail exists', () => {
+    assert.equal(
+      getSkipPreviousState({
+        ...prevBase,
+        activeIndex: 0,
+        repeatMode: 'queue',
+      }),
+      'enabled',
+    );
+  });
+
+  test('single item with queue repeat is disabled at the head', () => {
+    assert.equal(
+      getSkipPreviousState({
+        queueLength: 1,
+        repeatMode: 'queue',
+        activeIndex: 0,
+      }),
+      'disabled',
+    );
+  });
+
+  test('track and once repeat do not enable previous at the head', () => {
+    for (const repeatMode of ['track', 'once'] as const) {
+      assert.equal(
+        getSkipPreviousState({ ...prevBase, activeIndex: 0, repeatMode }),
+        'disabled',
+      );
+    }
+  });
+
+  test('empty queue is disabled', () => {
+    assert.equal(
+      getSkipPreviousState({
+        ...prevBase,
+        queueLength: 0,
+        activeIndex: null,
+      }),
+      'disabled',
     );
   });
 });
