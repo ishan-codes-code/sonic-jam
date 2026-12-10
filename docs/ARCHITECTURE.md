@@ -273,6 +273,19 @@
   untouched). History section reconciled (5 files, 507 lines). Suites 400
   green, `tsc --noEmit` clean. Working tree: **276 files, 37,104 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, player smoothness + song correction):
+  queue drawer renders one-pass `UpcomingRowModel`s (stable keys/handlers,
+  no-op refetch skip; drawer →310, row →240 with render-field comparator,
+  header →42); miniplayer progress owns its own subscription (→216);
+  +`playback/utils/correctionResult.ts` (60) + test (88, 9),
+  +`extractYoutubeId.ts` (84) + test (94, 38), +`correctionCaches.ts` (28)
+  + test (32, 1), +`services/songCorrectionService.ts` (136),
+  +`components/FixSongDrawer.tsx` (182); `SongInfoDrawer` →135;
+  `playback.api` →20, `playbackApi` →86, types →212. Playback tree (§4) +
+  inventory reconciled (60 files, 9,140 lines, incl. previously
+  unrecorded/stale rows); contract gains `POST /song/:id/correct`.
+  Suites 458 green, `tsc --noEmit` clean. Working tree:
+  **284 files, 38,224 lines**. Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -442,23 +455,29 @@ src/features/
 │       components/PlaylistGridItem.tsx  components/PlaylistListItem.tsx
 ├── miniplayer/                   # persistent mini player (1 file)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (47 files, largest slice)
+├── playback/                     # audio engine + queue + radio (60 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
+│   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
+│   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts
+│   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
+│   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
 │   ├── api/index.ts  api/playback.api.ts  api/playbackApi.ts  api/recommendationApi.ts
+│   ├── api/recommendParams.ts  api/recommendParams.test.ts
 │   ├── hooks/index.ts  hooks/usePlayer.ts  hooks/useProgressSyncAuth.ts  hooks/useSmartQueue.ts
 │   ├── screens/PlayerScreen.tsx
 │   ├── services/index.ts  services/jobResolver.ts  services/jobCancellation.ts
-│   ├── services/nativeSync.ts  services/playlistPendingService.ts
-│   ├── services/rateLimit.ts  services/playerSetup.ts
+│   ├── services/nativeSync.ts (+ .test.ts)  services/playlistPendingService.ts (+ .test.ts)
+│   ├── services/rateLimit.ts (+ .test.ts)  services/playerSetup.ts
 │   ├── services/pollingResolver.ts  services/repeatManager.ts
-│   ├── services/smartQueueService.ts  services/trackPlayerService.ts
+│   ├── services/smartQueueService.ts  services/songCorrectionService.ts
+│   ├── services/trackPlayerService.ts
 │   ├── store/index.ts  store/useJobStore.ts  store/usePlaybackStore.ts  store/useSmartQueueStore.ts
-│   └── components/index.ts  components/PlaybackSync.tsx  components/PlaybackLoadingIndicator.tsx
-│       components/PlayerArtwork.tsx  components/PlayerBackground.tsx  components/PlayerControls.tsx
-│       components/PlayerHeader.tsx  components/PlayerQueueDrawer.tsx  components/PlayerQueueFooter.tsx
+│   └── components/index.ts  components/FixSongDrawer.tsx  components/PlaybackSync.tsx
+│       components/PlaybackLoadingIndicator.tsx  components/PlayerArtwork.tsx
+│       components/PlayerBackground.tsx  components/PlayerControls.tsx  components/PlayerHeader.tsx
+│       components/PlayerQueueDrawer.tsx  components/PlayerQueueFooter.tsx
 │       components/PlayerQueueHeader.tsx  components/PlayerQueueItem.tsx  components/PlayerSeek.tsx
-│       components/SleepTimerDrawer.tsx  components/SmartQueueEmpty.tsx  components/SmartQueueItem.tsx
-│       components/SongInfoDrawer.tsx
+│       components/SleepTimerDrawer.tsx  components/SongInfoDrawer.tsx
 ├── processing/                   # job-center tab: read-only view over playback jobs (10 files)
 │   ├── index.ts  types/index.ts  hooks/useJobActions.tsx  hooks/useJobProgress.ts
 │   ├── hooks/useProcessingJobs.ts  screens/ProcessingScreen.tsx
