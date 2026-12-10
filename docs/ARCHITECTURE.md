@@ -293,6 +293,12 @@
   Playback section reconciled (60 files, 9,134 lines). Suites 458 green,
   `tsc --noEmit` clean. Working tree: **284 files, 38,218 lines**.
   Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, drawer back + menu rows):
+  `FixSongDrawer` 182→202 (back button swapping to the info drawer);
+  `SongInfoDrawer` 127→122 (actions reorganized to icon + title + chevron
+  menu rows). Playback section reconciled (60 files, 9,149 lines). Suites
+  458 green, `tsc --noEmit` clean. Working tree: **284 files, 38,233 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

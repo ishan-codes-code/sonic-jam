@@ -317,6 +317,12 @@
 > Playback section reconciled (60 files, 9,134 lines). Suites 458 green,
 > `tsc --noEmit` clean. Working tree:
 > **284 files, 38,218 lines**. Re-baseline on commit.
+> Structural delta (feat/player-overhaul, drawer back + menu rows):
+> `FixSongDrawer` 182→202 (back button swapping to the info drawer);
+> `SongInfoDrawer` 127→122 (actions reorganized to icon + title + chevron
+> menu rows). Playback section reconciled (60 files, 9,149 lines). Suites
+> 458 green, `tsc --noEmit` clean. Working tree:
+> **284 files, 38,233 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -532,7 +538,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 60 files, 9134 lines
+## `src/features/playback` — 60 files, 9149 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -582,7 +588,7 @@
 | `src/features/playback/store/usePlaybackStore.ts` | 210 | Core playback state + `trackMap` mirror |
 | `src/features/playback/store/useSmartQueueStore.ts` | 133 | Smart-queue tracks + cancel/init/append state |
 | `src/features/playback/components/index.ts` | 1 | Re-exports `PlaybackSync` |
-| `src/features/playback/components/FixSongDrawer.tsx` | 182 | "Wrong song?" correction form: keyboard-safe URL input, live ID validation, amber replace action, typed result handling |
+| `src/features/playback/components/FixSongDrawer.tsx` | 202 | "Wrong song?" correction form: back button to info drawer, keyboard-safe URL input, live ID validation, amber replace action, typed result handling |
 | `src/features/playback/components/PlaybackSync.tsx` | 315 | Foreground native→store sync + generation-guarded error recovery + transition handling + foreground resync + `resetPlaybackRecovery()` |
 | `src/features/playback/components/PlaybackLoadingIndicator.tsx` | 73 | Circular/job progress loading indicators † |
 | `src/features/playback/components/PlayerArtwork.tsx` | 38 | Hero artwork view † |
@@ -595,7 +601,7 @@
 | `src/features/playback/components/PlayerQueueItem.tsx` | 240 | Queue row (`RNTPQueueItem`): model props + section label + render-field memo comparator |
 | `src/features/playback/components/PlayerSeek.tsx` | 99 | Seek slider + time labels † |
 | `src/features/playback/components/SleepTimerDrawer.tsx` | 164 | Sleep-timer options drawer † |
-| `src/features/playback/components/SongInfoDrawer.tsx` | 127 | Compact song header (80px artwork + title/artist/album) + source-video / fix-audio action rows, no scroll |
+| `src/features/playback/components/SongInfoDrawer.tsx` | 122 | Compact song header + menu-pattern action rows (icon + title + chevron), no scroll |
 ## `src/features/processing` — 9 files, 563 lines
 
 | File | Lines | Responsibility |

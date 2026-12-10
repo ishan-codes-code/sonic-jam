@@ -2,9 +2,12 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { useBottomSheet } from '@/features/drawer';
+import { SongInfoDrawer } from './SongInfoDrawer';
 import { usePlayer } from '../hooks/usePlayer';
 import { correctSong } from '../api/playbackApi';
 import { extractYoutubeId } from '../utils/extractYoutubeId';
@@ -46,7 +49,7 @@ type SubmitStatus =
 
 export const FixSongDrawer = React.memo(function FixSongDrawer({ song }: FixSongDrawerProps) {
     const queryClient = useQueryClient();
-    const { close } = useBottomSheet();
+    const { open, close } = useBottomSheet();
     const { play } = usePlayer();
     const [url, setUrl] = useState('');
     const [focused, setFocused] = useState(false);
@@ -99,11 +102,28 @@ export const FixSongDrawer = React.memo(function FixSongDrawer({ song }: FixSong
         void play({ songId: status.existingSongId });
     }, [status, close, play]);
 
+    // Back to the info drawer: the store swaps content in place, and the
+    // info drawer sizes itself dynamically (no snaps, like its open call).
+    const handleBack = useCallback(() => {
+        open(<SongInfoDrawer song={song} />);
+    }, [open, song]);
+
     return (
         <View className="px-6 pt-6 pb-10">
-            <Text className="text-xl font-display text-foreground mb-1">
-                Wrong song?
-            </Text>
+            <View className="flex-row items-center mb-1 -ml-2">
+                <TouchableOpacity
+                    onPress={handleBack}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to song info"
+                    className="h-10 w-10 items-center justify-center mr-1"
+                >
+                    <Icon as={ArrowLeft} size={22} className="text-foreground" />
+                </TouchableOpacity>
+                <Text className="text-xl font-display text-foreground">
+                    Wrong song?
+                </Text>
+            </View>
             <Text className="text-sm text-muted-foreground mb-5">
                 Paste the YouTube or YouTube Music link of the right version.
             </Text>

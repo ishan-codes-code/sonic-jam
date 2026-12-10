@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { View, TouchableOpacity, Linking } from 'react-native';
 import { Image } from 'expo-image';
 import { Text } from '@/components/ui/text';
-import { Music, ExternalLink, Wrench } from 'lucide-react-native';
+import { Music, ExternalLink, Wrench, ChevronRight } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { useBottomSheet } from '@/features/drawer';
 import { useToast } from '@/features/Toast/hooks/useToast';
@@ -15,33 +15,29 @@ interface SongInfoDrawerProps {
 
 type ActionRowProps = {
     icon: React.ComponentProps<typeof Icon>['as'];
-    label: string;
-    value: string;
+    title: string;
     accent: boolean;
     last: boolean;
     onPress: () => void;
 };
 
-function ActionRow({ icon, label, value, accent, last, onPress }: ActionRowProps) {
+// Menu-pattern action row: icon + title + chevron (no detail-style label).
+function ActionRow({ icon, title, accent, last, onPress }: ActionRowProps) {
     return (
         <TouchableOpacity
             onPress={onPress}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel={value}
-            className={`flex-row items-center py-3.5 ${last ? '' : 'border-b border-muted/50'}`}
+            accessibilityLabel={title}
+            className={`flex-row items-center py-3 ${last ? '' : 'border-b border-muted/50'}`}
         >
             <View className="w-10 h-10 rounded-full bg-secondary/40 items-center justify-center mr-4">
                 <Icon as={icon} size={18} className="text-amber-300" />
             </View>
-            <View className="flex-1">
-                <Text className="text-xs text-muted-foreground font-sans-medium uppercase tracking-wider">
-                    {label}
-                </Text>
-                <Text className={`text-base font-sans-medium mt-0.5 ${accent ? 'text-amber-300' : 'text-foreground'}`}>
-                    {value}
-                </Text>
-            </View>
+            <Text className={`flex-1 text-base font-sans-medium ${accent ? 'text-amber-300' : 'text-foreground'}`}>
+                {title}
+            </Text>
+            <Icon as={ChevronRight} size={18} className="text-muted-foreground/50" />
         </TouchableOpacity>
     );
 }
@@ -68,9 +64,9 @@ export const SongInfoDrawer = React.memo(({ song }: SongInfoDrawerProps) => {
 
     const actions = [
         ...(song.youtubeId
-            ? [{ icon: ExternalLink, label: 'Source video', value: 'Open on YouTube', accent: false, onPress: handleOpenSource }]
+            ? [{ icon: ExternalLink, title: 'Open on YouTube', accent: false, onPress: handleOpenSource }]
             : []),
-        { icon: Wrench, label: 'Audio', value: 'Wrong song? Fix it', accent: true, onPress: handleFixSong },
+        { icon: Wrench, title: 'Wrong song? Fix it', accent: true, onPress: handleFixSong },
     ];
 
     return (
@@ -111,10 +107,9 @@ export const SongInfoDrawer = React.memo(({ song }: SongInfoDrawerProps) => {
             {/* Actions render directly — nothing scrollable, nothing hidden */}
             {actions.map((item, index) => (
                 <ActionRow
-                    key={item.label}
+                    key={item.title}
                     icon={item.icon}
-                    label={item.label}
-                    value={item.value}
+                    title={item.title}
                     accent={item.accent}
                     last={index === actions.length - 1}
                     onPress={item.onPress}
