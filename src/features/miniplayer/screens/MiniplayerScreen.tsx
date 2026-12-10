@@ -8,14 +8,16 @@ import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { Text } from '@/components/ui/text';
+import { MarqueeText } from '@/components/MarqueeText';
 import { useBottomSheet } from '@/features/drawer';
 import { useArtworkColors } from '@/features/artwork-colors';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
 import { LinearGradient } from 'expo-linear-gradient';
+import { GestureDetector } from 'react-native-gesture-handler';
 import AddToPlaylistDrawer from '@/features/library/components/AddToPlaylistDrawer';
 import { PlaybackLoadingIndicator } from '@/features/playback/components/PlaybackLoadingIndicator';
 import { Icon } from '@/components/ui/icon';
+import { useMiniplayerSwipe } from '../hooks/useMiniplayerSwipe';
 
 /**
  * MiniplayerScreen
@@ -55,9 +57,13 @@ const MiniplayerProgress = React.memo(function MiniplayerProgress() {
 export default function MiniplayerScreen() {
     const router = useRouter();
     const pathname = usePathname();
-    const { pause, resume } = usePlayer();
+    const { pause, resume, skipToNext, skipToPrevious } = usePlayer();
     const { open } = useBottomSheet();
     const insets = useSafeAreaInsets();
+    const { pan, swipeStyle, gestureActive, onCardLayout } = useMiniplayerSwipe({
+        skipToNext,
+        skipToPrevious,
+    });
 
     // Tab bar height = pt-2.5(10) + tabItem(~47) + paddingBottom(max safeArea, 8)
     // Updated height to account for the taller pt-14 (56px) tab bar padding
@@ -128,6 +134,7 @@ export default function MiniplayerScreen() {
             <TouchableOpacity
                 activeOpacity={0.95}
                 onPress={handleNavigateToPlayer}
+                onLayout={onCardLayout}
                 className="h-[62px] rounded-xl overflow-hidden border border-white/5 shadow-2xl"
                 style={SHADOW_STYLE}
             >
@@ -140,41 +147,60 @@ export default function MiniplayerScreen() {
                 <View className="flex-1">
                     {/* Content Layer */}
                     <View className="flex-1 flex-row items-center px-3">
-                        {/* Artwork */}
-                        <View className="w-11 h-11 rounded-lg overflow-hidden bg-white/5 justify-center items-center mr-3">
-                            {artworkSource ? (
-                                <Image
-                                    source={artworkSource}
-                                    className="absolute inset-0"
-                                    resizeMode="cover"
-                                />
-                            ) : (
-                                <>
-                                    <LinearGradient
-                                        colors={FALLBACK_GRADIENT_COLORS}
-                                        className="absolute inset-0"
+                        {/* Swipeable content (artwork + metadata): follows the
+                            finger on horizontal pans, slides out/in on track
+                            change. Controls stay outside so they never move. */}
+                        <GestureDetector gesture={pan}>
+                            <Animated.View
+                                style={swipeStyle}
+                                className="flex-1 flex-row items-center"
+                            >
+                                {/* Artwork */}
+                                <View className="w-11 h-11 rounded-lg overflow-hidden bg-white/5 justify-center items-center mr-3">
+                                    {artworkSource ? (
+                                        <Image
+                                            source={artworkSource}
+                                            className="absolute inset-0"
+                                            resizeMode="cover"
+                                        />
+                                    ) : (
+                                        <>
+                                            <LinearGradient
+                                                colors={FALLBACK_GRADIENT_COLORS}
+                                                className="absolute inset-0"
+                                            />
+                                            <Icon as={Music} size={18} className='text-muted-foreground' />
+
+                                        </>
+                                    )}
+                                </View>
+
+                                {/* Text Metadata: same marquee as the full
+                                    player, remounted per song so the loop
+                                    restarts on track change, paused while
+                                    the swipe gesture is active. */}
+                                <View className="flex-1 justify-center">
+                                    <MarqueeText
+                                        key={`mini-title-${currentSong?.id}`}
+                                        text={currentSong?.trackName ?? ''}
+                                        paused={gestureActive}
+                                        className="text-[13px] font-semibold text-white leading-tight"
                                     />
-                                    <Icon as={Music} size={18} className='text-muted-foreground' />
-
-                                </>
-                            )}
-                        </View>
-
-                        {/* Text Metadata */}
-                        <View className="flex-1 justify-center">
-                            <Text
-                                className="text-[13px] font-semibold text-white leading-tight"
-                                numberOfLines={1}
-                            >
-                                {currentSong?.trackName}
-                            </Text>
-                            <Text
-                                className="text-[11px] text-white/60 mt-0.5"
-                                numberOfLines={1}
-                            >
-                                {artistNames}
-                            </Text>
-                        </View>
+                                    {/* Margin outside MarqueeText: inside the
+                                        masked copies it would shift the line
+                                        down within the fixed mask height and
+                                        clip descenders (same as PlayerControls). */}
+                                    <View className="mt-0.5">
+                                        <MarqueeText
+                                            key={`mini-artist-${currentSong?.id}`}
+                                            text={artistNames}
+                                            paused={gestureActive}
+                                            className="text-[11px] text-white/60"
+                                        />
+                                    </View>
+                                </View>
+                            </Animated.View>
+                        </GestureDetector>
 
                         {/* Controls Group */}
                         <View className="flex-row items-center gap-1">

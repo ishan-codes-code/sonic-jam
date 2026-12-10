@@ -366,6 +366,17 @@
   + test 406→426 (32). Playback reconciled (66 files, 9,959 lines).
   Suites 496 green, `tsc --noEmit` clean. Working tree:
   **295 files, 39,479 lines**.
+- Structural delta (feat/miniplayer-gestures, miniplayer swipe + marquee):
+  +`miniplayer/hooks/useMiniplayerSwipe.ts` (243, UI-thread pan: finger
+  follow + fade, 25%-width/velocity commit, timing slide-out/in across the
+  track change, rubber-band when unavailable);
+  +`playback/hooks/useSkipPreviousState.ts` (44, live previous availability).
+  `skipAvailability` 47→72 (`getSkipPreviousState`) + test 114→167 (8→13);
+  `MarqueeText` 207→214 (optional `paused`); `MiniplayerScreen` 216→242
+  (sliding content row on the shared marquee, controls untouched).
+  Suites 484 green (17 cancelled: network-dependent config/version suites,
+  same 17 on the base commit), `tsc --noEmit` clean. Working tree:
+  **297 files, 39,877 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

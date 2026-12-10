@@ -42,18 +42,25 @@ type MarqueeTextProps = {
     text: string;
     className?: string;
     style?: StyleProp<TextStyle>;
+    /**
+     * Holds the loop at the start, exactly like paused playback (eases back
+     * to the start, restarts on release). The miniplayer sets this while its
+     * swipe gesture is active so the two motions never run together.
+     */
+    paused?: boolean;
 };
 
 /**
  * Single-line text that scrolls itself when (and only when) it overflows.
  * All motion runs on the UI thread: what you see is a translated row, never
  * a React re-render. Static plain text when the content fits, while paused
- * (eases back to the start), or under reduce motion.
+ * (eases back to the start), when `paused` is set, or under reduce motion.
  */
 export const MarqueeText = React.memo(function MarqueeText({
     text,
     className,
     style,
+    paused = false,
 }: MarqueeTextProps) {
     // Narrow subscription inside the component that needs it: play/pause
     // flips re-render only this leaf, never the parent screen.
@@ -72,7 +79,7 @@ export const MarqueeText = React.memo(function MarqueeText({
             offset.value = 0;
             return;
         }
-        if (!isPlaying) {
+        if (!isPlaying || paused) {
             cancelAnimation(offset);
             offset.value = withTiming(0, {
                 duration: 300,
@@ -97,7 +104,7 @@ export const MarqueeText = React.memo(function MarqueeText({
             -1,
         );
         return () => cancelAnimation(offset);
-    }, [overflow, isPlaying, textWidth, offset]);
+    }, [overflow, isPlaying, paused, textWidth, offset]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [{ translateX: offset.value }],

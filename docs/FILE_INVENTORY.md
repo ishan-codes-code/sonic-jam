@@ -340,6 +340,19 @@
 > `PlayerArtwork` 74→80, `PlayerHeader` 59→61. Playback reconciled (63
 > files, 9,519 lines). Suites 466 green, `tsc --noEmit` clean. Working
 > tree: **288 files, 38,789 lines**. Re-baseline on commit.
+> Structural delta (feat/miniplayer-gestures, miniplayer swipe + marquee):
+> +`miniplayer/hooks/useMiniplayerSwipe.ts` (243, horizontal pan: content
+> follows the finger with fade, 25%-width/velocity commit, timing slide-out
+> + slide-in on track change, rubber-band when the direction is unavailable);
+> +`playback/hooks/useSkipPreviousState.ts` (44, live previous availability);
+> `skipAvailability` 47→72 (`getSkipPreviousState`: real previous item,
+> queue-repeat wrap at the head) + test 114→167 (8→13 tests);
+> `MarqueeText` 207→214 (optional `paused`, same pause semantics as paused
+> playback); `MiniplayerScreen` 216→242 (gesture detector + sliding content
+> row, title/artist on the shared marquee, controls untouched). Suites 484
+> green (17 cancelled: network-dependent config/version suites, same 17 on
+> the base commit), `tsc --noEmit` clean. Working tree:
+> **297 files, 39,877 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
