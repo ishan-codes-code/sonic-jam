@@ -8,12 +8,15 @@ import {
 
 /**
  * Live previous-track availability for the miniplayer swipe. Mirrors
- * useSkipNextState: recomputes on queue revisions, active-item changes, and
- * repeat flips — never on progress ticks. Starts optimistic (enabled) so the
- * swipe never rubber-bands on first paint while the native read is in flight.
+ * useSkipNextState: recomputes on queue revisions, active-index changes
+ * (every MediaItemTransition, including between duplicate songs), song
+ * identity, and repeat flips — never on progress ticks. Starts optimistic
+ * (enabled) so the swipe never rubber-bands on first paint while the native
+ * read is in flight.
  */
 export function useSkipPreviousState(): SkipPreviousState {
   const queueRevision = usePlaybackStore((s) => s.queueRevision);
+  const activeIndex = usePlaybackStore((s) => s.activeIndex);
   const activeSongId = usePlaybackStore((s) => s.currentSong?.id);
   const repeatMode = usePlaybackStore((s) => s.repeatMode);
   const [state, setState] = useState<SkipPreviousState>("enabled");
@@ -38,7 +41,7 @@ export function useSkipPreviousState(): SkipPreviousState {
     return () => {
       cancelled = true;
     };
-  }, [queueRevision, activeSongId, repeatMode]);
+  }, [queueRevision, activeIndex, activeSongId, repeatMode]);
 
   return state;
 }

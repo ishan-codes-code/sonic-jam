@@ -367,19 +367,23 @@
   Suites 496 green, `tsc --noEmit` clean. Working tree:
   **295 files, 39,479 lines**.
 - Structural delta (feat/miniplayer-gestures, miniplayer swipe + marquee):
-  +`miniplayer/hooks/useMiniplayerSwipe.ts` (368, UI-thread pan: text-only
+  +`miniplayer/hooks/useMiniplayerSwipe.ts` (378, UI-thread pan: text-only
   follow + fade, 25%-of-card/velocity commit, 40% hold + opposite-side
   slide-in on track change, 900ms ease-back fallback, reduce-motion
-  opacity crossfade, rubber-band when unavailable, commit haptic);
-  +`playback/hooks/useSkipPreviousState.ts` (44, live previous availability).
-  `skipAvailability` 47→72 (`getSkipPreviousState`) + test 114→167 (8→13);
-  `MarqueeText` 207→214 (optional `paused`); `MiniplayerScreen` 216→247
-  (pan area over fixed artwork + clipped text block on the shared marquee
-  with restored font-sans, controls untouched); `usePlayer` 1192→1222
-  (`skipToPreviousItem`: explicit-index previous for the swipe).
-  Suites 484 green (17 cancelled: network-dependent config/version suites,
+  opacity crossfade (ReduceMotion.Never), explicit rest style, rubber-band
+  when unavailable, commit haptic);
+  +`playback/hooks/useSkipPreviousState.ts` (47, live previous availability,
+  recomputes on the published active index); `useSkipNextState` 50→53
+  (same index subscription). `skipAvailability` 47→74 (wrap needs a tail)
+  + test 114→178 (8→14); `MarqueeText` 207→214 (optional `paused`);
+  `MiniplayerScreen` 216→317 (fixed expo-image artwork + stationary clip
+  wrapper, display title + Inter artist, UI-thread background color ease);
+  `usePlayer` 1192→1223 (setup-first explicit-index previous); store
+  +`activeIndex` (210→217), types +field (212→216), `PlaybackSync` +
+  `nativeSync` publish the index (322→326, 275→287).
+  Suites 485 green (17 cancelled: network-dependent config/version suites,
   same 17 on the base commit), `tsc --noEmit` clean. Working tree:
-  **297 files, 40,037 lines**.
+  **297 files, 40,164 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

@@ -150,6 +150,10 @@ export type PlaybackState = {
   // Queue Pointer for "Add to Queue"
   manualInsertIndex: number | null;
   queueRevision: number;
+  // Last native active index, published on every MediaItemTransition
+  // (including transitions between duplicate songs, which no other field
+  // can observe). Null until the first transition or resync.
+  activeIndex: number | null;
 
   // Current song
   currentSong: Song | null;

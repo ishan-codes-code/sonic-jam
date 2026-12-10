@@ -225,6 +225,18 @@ export async function syncPlayerFromNative(): Promise<void> {
     }
 
     // ── Track ──────────────────────────────────────────────
+    // Publish the live index for reactive subscribers (skip availability):
+    // transitions while backgrounded never hit the foreground listener, and
+    // duplicate-song transitions change no other store field. A throw reads
+    // as unknown and leaves the last published index alone.
+    try {
+      const liveIndex = await TrackPlayer.getActiveMediaItemIndex();
+      if (typeof liveIndex === "number") {
+        usePlaybackStore.getState().setActiveIndex(liveIndex);
+      }
+    } catch {
+      // Fall through to the metadata resync below.
+    }
     const activeItem = TrackPlayer.getActiveMediaItem();
     if (activeItem?.mediaId) {
       const state = usePlaybackStore.getState();

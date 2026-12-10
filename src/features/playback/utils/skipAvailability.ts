@@ -3,9 +3,10 @@
 // swipe (next + previous). Next is disabled only when there is truly nothing
 // to advance to: a real next item, any native repeat mode, or pending radio
 // continuation all keep it alive. Previous exists when a real item sits
-// before the active one; at the head only queue-repeat wraps (track/one-shot
-// repeat merely restart the current item). Dependency-free and unit-tested;
-// useSkipNextState() / useSkipPreviousState() feed these live values.
+// before the active one; at the head only queue-repeat wraps to an existing
+// tail (track/one-shot repeat merely restart the current item).
+// Dependency-free and unit-tested; useSkipNextState() / useSkipPreviousState()
+// feed these live values.
 // --------------------------------------------------------------------------
 
 import type { ExtendedRepeatMode, QueueType } from "../types";
@@ -64,9 +65,10 @@ export function getSkipPreviousState(args: {
   // A real previous item sits before the active one.
   if (activeIndex > 0) return "enabled";
 
-  // At the head only queue-repeat wraps to the tail. Track/one-shot repeat
-  // merely restart the current item, so there is no previous to swipe to.
-  if (repeatMode === "queue") return "enabled";
+  // At the head only queue-repeat wraps to the tail — and only when a tail
+  // exists. Track/one-shot repeat merely restart the current item, so there
+  // is no previous to swipe to.
+  if (repeatMode === "queue" && queueLength > 1) return "enabled";
 
   return "disabled";
 }

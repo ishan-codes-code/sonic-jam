@@ -3,6 +3,7 @@ import type { LayoutChangeEvent } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import {
   Easing,
+  ReduceMotion,
   runOnJS,
   useAnimatedStyle,
   useReducedMotion,
@@ -124,6 +125,9 @@ export function useMiniplayerSwipe({
           opacitySV.value = withTiming(1, {
             duration: FADE_IN_MS,
             easing: Easing.out(Easing.quad),
+            // The fallback IS the crossfade: it must run even with the
+            // system reduce-motion setting on.
+            reduceMotion: ReduceMotion.Never,
           });
         } else {
           translateX.value = withTiming(0, {
@@ -167,6 +171,9 @@ export function useMiniplayerSwipe({
       opacitySV.value = withTiming(1, {
         duration: FADE_IN_MS,
         easing: Easing.out(Easing.quad),
+        // The crossfade-in is intended motion: exempt it from the system
+        // reduce-motion setting (translation stays off in this mode).
+        reduceMotion: ReduceMotion.Never,
       });
       return;
     }
@@ -294,7 +301,12 @@ export function useMiniplayerSwipe({
               // Opacity crossfade only: out now, back in when the track lands.
               opacitySV.value = withTiming(
                 0,
-                { duration: FADE_OUT_MS },
+                {
+                  duration: FADE_OUT_MS,
+                  // The crossfade-out is intended motion: exempt it from the
+                  // system reduce-motion setting.
+                  reduceMotion: ReduceMotion.Never,
+                },
                 (finished) => {
                   "worklet";
                   if (finished) runOnJS(handleCommit)(dir);
@@ -354,13 +366,11 @@ export function useMiniplayerSwipe({
 
   const swipeStyle = useAnimatedStyle(() => {
     "worklet";
-    const tx = translateX.value;
-    const opacity = opacitySV.value;
-    // Idle fast path: no transform, no layer, exactly like the static block.
-    if (tx === 0 && opacity === 1) return {};
+    // Always explicit so the rest state can never inherit a stale opacity
+    // or transform from a previous animation frame.
     return {
-      transform: [{ translateX: tx }],
-      opacity,
+      transform: [{ translateX: translateX.value }],
+      opacity: opacitySV.value,
     };
   });
 

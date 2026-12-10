@@ -1011,22 +1011,23 @@ export function usePlayer() {
   // keep the native restart behavior above.
   const skipToPreviousItem = useCallback(async () => {
     try {
+      await ensureSetup();
       const queue = await TrackPlayer.getQueue();
       if (queue.length === 0) return;
       const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
       if (activeIndex == null) return;
-      const target = activeIndex - 1;
-      if (target >= 0) {
-        await ensureSetup();
-        await TrackPlayer.skipToIndex(target);
-        return;
-      }
-      // At the head: only queue-repeat wraps (same rule as
-      // getSkipPreviousState). Anything else is a no-op — never a restart.
-      if (getStore().repeatMode === "queue") {
-        await ensureSetup();
-        await TrackPlayer.skipToIndex(queue.length - 1);
-      }
+      // Computed and dispatched with no await in between, so the live queue
+      // cannot shift under the target. At the head only queue-repeat wraps
+      // to the tail (same rule as getSkipPreviousState, single-item queues
+      // included); anything else is a no-op — never a restart.
+      const target =
+        activeIndex > 0
+          ? activeIndex - 1
+          : getStore().repeatMode === "queue" && queue.length > 1
+            ? queue.length - 1
+            : -1;
+      if (target < 0) return;
+      await TrackPlayer.skipToIndex(target);
     } catch (e) {
       console.error("[usePlayer] skipToPreviousItem error:", e);
     }

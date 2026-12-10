@@ -134,7 +134,7 @@ describe('getSkipPreviousState', () => {
     );
   });
 
-  test('queue repeat wraps the head', () => {
+  test('queue repeat wraps the head when a tail exists', () => {
     assert.equal(
       getSkipPreviousState({
         ...prevBase,
@@ -142,6 +142,17 @@ describe('getSkipPreviousState', () => {
         repeatMode: 'queue',
       }),
       'enabled',
+    );
+  });
+
+  test('single item with queue repeat is disabled at the head', () => {
+    assert.equal(
+      getSkipPreviousState({
+        queueLength: 1,
+        repeatMode: 'queue',
+        activeIndex: 0,
+      }),
+      'disabled',
     );
   });
 
