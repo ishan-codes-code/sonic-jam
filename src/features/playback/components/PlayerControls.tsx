@@ -16,6 +16,7 @@ import { usePlaybackStore, type Song } from "@/features/playback";
 import { PlayerSeek } from "./PlayerSeek";
 import { PlaybackLoadingIndicator } from "./PlaybackLoadingIndicator";
 import { AnimatedPressable } from "@/components/AnimatedPressable";
+import { MarqueeText } from "@/components/MarqueeText";
 import ProcessingPlaylistDrawer from "@/features/library/components/AddToPlaylistDrawer";
 import { useBottomSheet } from "@/features/drawer";
 import type { ExtendedRepeatMode } from "../types";
@@ -71,18 +72,16 @@ export const PlayerControls = memo(function PlayerControls({
       {/* 1. Meta Info & Action Row */}
       <View className="mb-2 flex-row items-center justify-between px-1">
         <View className="flex-1 pr-2.5">
-          <Text
+          <MarqueeText
+            key={`title-${currentSong.id}`}
+            text={currentSong.trackName}
             className="text-[22px] font-bold tracking-tight text-foreground"
-            numberOfLines={1}
-          >
-            {currentSong.trackName}
-          </Text>
-          <Text
+          />
+          <MarqueeText
+            key={`artist-${currentSong.id}`}
+            text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
             className="mt-0.5 text-[15px] font-medium text-foreground/50"
-            numberOfLines={1}
-          >
-            {currentSong.artists?.map((a: any) => a.name).join(", ")}
-          </Text>
+          />
         </View>
 
         <View className="flex-row items-center gap-4">
