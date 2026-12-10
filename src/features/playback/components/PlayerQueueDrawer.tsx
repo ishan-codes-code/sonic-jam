@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useCallback, useState } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeOut } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePlaybackStore, usePlayer } from "@/features/playback";
 import TrackPlayer, { Event } from "@rntp/player";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
@@ -17,6 +18,7 @@ import {
   findRowIndexAfterActive,
   hasSameQueueDisplaySequence,
   shouldShowAddingMore,
+  shouldShowQueueList,
   type UpcomingRowModel,
 } from "../utils/queueDrawerHelpers";
 import {
@@ -26,25 +28,38 @@ import {
 
 // --- Main Drawer Component ---
 
-// Static placeholder while the list defers past the sheet animation's first
-// frames: same row geometry, no images, no subscriptions. Eight rows cover
-// the ~62%-snap body on phones up to ~1000dp, so the skeleton-to-list swap
-// never shows a gap or flashes the "Nothing up next" empty state.
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7];
+// Shared crossfade curve for the skeleton-to-list swap: calm ease-out,
+// opacity only, no springs.
+const CROSSFADE_EASING = Easing.out(Easing.quad);
+const CROSSFADE_MS = 200;
+
+// Static placeholder until the list is ready: same row geometry as the real
+// rows (76px: py-2 + py-1 + 52px artwork), a section-label bar up top, no
+// images, no subscriptions. Twelve rows fill the 92%-snap body to ~1000dp
+// with no gap below. Absolutely positioned so the crossfade never shifts
+// layout: the list lays out the full body while the skeleton fades above it.
+const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 function QueueListSkeleton() {
   return (
-    <View className="flex-1 px-4 pt-2" pointerEvents="none">
+    <Animated.View
+      exiting={FadeOut.duration(CROSSFADE_MS).easing(CROSSFADE_EASING)}
+      className="absolute inset-0 px-4"
+      pointerEvents="none"
+    >
+      <View className="mb-2 h-4 w-24 rounded bg-white/5" />
       {SKELETON_ROWS.map((row) => (
-        <View key={row} className="flex-row items-center py-2">
-          <View className="mr-3 h-12 w-12 rounded-md bg-white/5" />
-          <View className="flex-1">
-            <View className="h-3.5 w-2/3 rounded bg-white/5" />
-            <View className="mt-2 h-3 w-1/3 rounded bg-white/5" />
+        <View key={row} className="py-2">
+          <View className="flex-row items-center py-1">
+            <View className="mr-3 h-[52px] w-[52px] rounded-md bg-white/5" />
+            <View className="flex-1">
+              <View className="h-[18px] w-2/3 rounded bg-white/5" />
+              <View className="mt-0.5 h-4 w-1/3 rounded bg-white/5" />
+            </View>
           </View>
         </View>
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -55,6 +70,7 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const trackMap = usePlaybackStore((s) => s.trackMap);
   const queueType = usePlaybackStore((s) => s.queueType);
   const sleepTimer = usePlaybackStore((s) => s.sleepTimer);
+  const insets = useSafeAreaInsets();
 
   const smartTracks = useSmartQueueStore((s) => s.tracks);
   const { toggleShuffle } = usePlayer();
@@ -323,13 +339,17 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         </Text>
       </View>
 
-      {/* Content Section: the list mounts two frames after open (see
-          listReady) with a short fade; the skeleton holds its place so the
-          sheet never shows a blank or a wrong empty state mid-animation.
-          No getItemLayout: rows vary in height (section labels). */}
+      {/* Content Section: the list mounts once the animation gate passes
+          AND data is ready (seeded rows show at the gate; a true cold start
+          holds the skeleton until the fetch lands). Crossfade, no layout
+          shift: the exiting skeleton is absolutely positioned. No
+          getItemLayout: rows vary in height (section labels). */}
       <View className="flex-1">
-        {listReady ? (
-          <Animated.View entering={FadeIn.duration(200)} className="flex-1">
+        {shouldShowQueueList(listReady, hasFetched, queue.length) ? (
+          <Animated.View
+            entering={FadeIn.duration(CROSSFADE_MS).easing(CROSSFADE_EASING)}
+            className="flex-1"
+          >
             <BottomSheetFlatList
               className="flex-1"
               data={rowModels}
@@ -350,9 +370,13 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         )}
       </View>
 
-      {/* Footer Action Bar */}
+      {/* Footer Action Bar: bottom padding clears the system nav/gesture
+          area (the sheet sets no bottomInset, so the footer owns it). */}
       {(currentSong || nextQueue.length > 0) && (
-        <View className="flex-row gap-3 border-t border-white/10 p-4 pb-6 bg-[#121214]">
+        <View
+          className="flex-row gap-3 border-t border-white/10 bg-[#121214] p-4"
+          style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+        >
           <TouchableOpacity
             onPress={toggleShuffle}
             activeOpacity={0.8}

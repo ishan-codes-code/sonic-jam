@@ -21,6 +21,7 @@ import {
   getUpcomingRowKey,
   hasSameQueueDisplaySequence,
   shouldShowAddingMore,
+  shouldShowQueueList,
 } from './queueDrawerHelpers';
 
 describe('getDrawerItemId', () => {
@@ -383,6 +384,25 @@ describe('hasSameQueueDisplaySequence', () => {
       ),
       true,
     );
+  });
+});
+
+describe('shouldShowQueueList', () => {
+  test('false until the animation gate passes, even when seeded', () => {
+    assert.equal(shouldShowQueueList(false, false, 5), false);
+    assert.equal(shouldShowQueueList(false, true, 5), false);
+  });
+
+  test('true at the gate when the seed already holds rows', () => {
+    assert.equal(shouldShowQueueList(true, false, 3), true);
+  });
+
+  test('true at the gate once the first fetch settled, even when empty', () => {
+    assert.equal(shouldShowQueueList(true, true, 0), true);
+  });
+
+  test('false on a true cold start: gate passed, no fetch, no seed', () => {
+    assert.equal(shouldShowQueueList(true, false, 0), false);
   });
 });
 

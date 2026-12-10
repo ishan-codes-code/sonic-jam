@@ -356,6 +356,16 @@
   inventory reconciled row-for-row (62 stale counts fixed, incl.
   pre-existing drift), baseline hash now `4846096` here and in
   `FILE_INVENTORY.md`. Historical deltas above kept as the audit trail.
+- Structural delta (feat/player-overhaul, queue first-open polish):
+  single `92%` snap; footer clears the nav/gesture area via
+  `useSafeAreaInsets`; skeleton (12 rows, 76px geometry, label bar)
+  shows until gate + data readiness, then 200ms ease-out crossfade;
+  +`hooks/useQueueSnapshotPrewarm.ts` (43) idle-fills the snapshot
+  cache on player mount + queue/active changes. `PlayerScreen`
+  163→168, `PlayerQueueDrawer` 387→411, `queueDrawerHelpers` 219→236
+  + test 406→426 (32). Playback reconciled (66 files, 9,959 lines).
+  Suites 496 green, `tsc --noEmit` clean. Working tree:
+  **295 files, 39,479 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -529,7 +539,7 @@ src/features/
 │       components/PlaylistGridItem.tsx  components/PlaylistListItem.tsx
 ├── miniplayer/                   # persistent mini player (1 file)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (65 files, largest slice)
+├── playback/                     # audio engine + queue + radio (66 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
@@ -540,7 +550,7 @@ src/features/
 │   ├── api/index.ts  api/playback.api.ts  api/playbackApi.ts  api/recommendationApi.ts
 │   ├── api/recommendParams.ts  api/recommendParams.test.ts
 │   ├── hooks/index.ts  hooks/usePlayer.ts  hooks/useProgressSyncAuth.ts  hooks/useSmartQueue.ts
-│   ├── hooks/useSkipNextState.ts
+│   ├── hooks/useSkipNextState.ts  hooks/useQueueSnapshotPrewarm.ts
 │   ├── screens/PlayerScreen.tsx
 │   ├── services/index.ts  services/jobResolver.ts  services/jobCancellation.ts
 │   ├── services/nativeSync.ts (+ .test.ts)  services/playlistPendingService.ts (+ .test.ts)

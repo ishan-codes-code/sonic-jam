@@ -1,12 +1,12 @@
 // --------------------------------------------------------------------------
 // Pure queue-drawer helpers (zero imports).
 //
-// Single source of truth for four drawer behaviours: finding a tapped row
+// Single source of truth for five drawer behaviours: finding a tapped row
 // in the live native queue by song identity (not list position), stable row
-// keys across queue shifts, display-identity retention across refetches, and
-// the quiet "Adding more songs…" footer. This module stays dependency-free
-// so the node:test suite next to it executes the EXACT predicates the
-// drawer runs.
+// keys across queue shifts, display-identity retention across refetches,
+// list-vs-skeleton readiness, and the quiet "Adding more songs…" footer.
+// This module stays dependency-free so the node:test suite next to it
+// executes the EXACT predicates the drawer runs.
 // --------------------------------------------------------------------------
 
 /** Minimal shape the helpers need — RNTP `MediaItem` + `PlaybackTrack` satisfy it. */
@@ -171,6 +171,23 @@ export function getDrawerArtworkKey(
     if (typeof uri === "string" || typeof uri === "number") return uri;
   }
   return undefined;
+}
+
+/**
+ * True when the drawer should mount the real list instead of the skeleton:
+ * the animation gate has passed AND data is ready — either the first fetch
+ * settled (even to an empty queue, which then correctly shows the empty
+ * state) or the seed already holds rows. `queueLength` is the live queue,
+ * which is exactly the seed until the first fetch adopts: so a seeded open
+ * shows rows at the gate, while a true cold start holds the skeleton until
+ * the fetch lands instead of flashing a blank list.
+ */
+export function shouldShowQueueList(
+  listGate: boolean,
+  hasFetched: boolean,
+  queueLength: number,
+): boolean {
+  return listGate && (hasFetched || queueLength > 0);
 }
 
 /**

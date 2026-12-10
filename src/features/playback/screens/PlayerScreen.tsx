@@ -14,6 +14,7 @@ import { PlayerArtwork } from '../components/PlayerArtwork';
 import { PlayerControls } from '../components/PlayerControls';
 import { PlayerBackground } from '../components/PlayerBackground';
 import { PlayerQueueDrawer } from '../components/PlayerQueueDrawer';
+import { useQueueSnapshotPrewarm } from '../hooks/useQueueSnapshotPrewarm';
 import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SongInfoDrawer } from '../components/SongInfoDrawer';
@@ -65,10 +66,14 @@ export const PlayerScreen = React.memo(() => {
         isPlaying ? pause() : resume();
     }, [isPlaying, pause, resume]);
 
+    // Idle native read that keeps the queue snapshot cache warm, so the
+    // drawer usually opens already seeded. Never runs on the open path.
+    useQueueSnapshotPrewarm();
+
     const handleOpenQueue = useCallback(() => {
-        // Open tall enough to show the body: the sheet always snaps to
-        // index 0, and 25% fits only header + footer. Pan-down still closes.
-        open(<PlayerQueueDrawer />, ['62%', '92%']);
+        // Single tall snap: body and footer fully visible at open.
+        // Pan-down still closes (enablePanDownToClose on the sheet).
+        open(<PlayerQueueDrawer />, ['92%']);
     }, [open]);
 
     // Stable reference so PlayerHeader never re-renders due to a new arrow on every cycle

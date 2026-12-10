@@ -558,7 +558,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 65 files, 9,850 lines
+## `src/features/playback` — 66 files, 9,959 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -567,8 +567,8 @@
 | `src/features/playback/utils/playbackHelpers.ts` | 47 | `createPlaybackTrack()` (verbatim `streamUrl` + playback-token headers, throws on empty URL), no-op `syncQueueTokens()` |
 | `src/features/playback/utils/streamHelpers.ts` | 190 | Pure playability predicates (`hasUsableStreamUrl`, pending detection, partition, header builder, insert positions, ready fallback) + tap-target/tail-collection planners |
 | `src/features/playback/utils/streamHelpers.test.ts` | 308 | `node:test` (20): playability/pending/partition/headers/positions/fallback/tap-targets/tail |
-| `src/features/playback/utils/queueDrawerHelpers.ts` | 219 | Pure drawer helpers: row identity/occurrence/keys, one-pass `buildUpcomingRowModels()`, `hasSameMediaIdSequence()`, live-queue lookup, adding-more footer |
-| `src/features/playback/utils/queueDrawerHelpers.test.ts` | 406 | `node:test` (28): id fallbacks, occurrences, keys, head shifts, live lookup, footer, row-model equivalence, sequence compare |
+| `src/features/playback/utils/queueDrawerHelpers.ts` | 236 | Pure drawer helpers: row identity/occurrence/keys, one-pass `buildUpcomingRowModels()`, `hasSameQueueDisplaySequence()`, live-queue lookup, list readiness, adding-more footer |
+| `src/features/playback/utils/queueDrawerHelpers.test.ts` | 426 | `node:test` (32): id fallbacks, occurrences, keys, head shifts, live lookup, footer, row-model equivalence, sequence compare, readiness |
 | `src/features/playback/utils/queueSnapshotCache.ts` | 45 | Module cache of the last-known native queue snapshot (drawer first-paint seed; cleared on session end) |
 | `src/features/playback/utils/queueSnapshotCache.test.ts` | 68 | `node:test` (6): seed round-trip, overwrite, session-end clear |
 | `src/features/playback/utils/resolvePayload.ts` | 91 | `buildResolvePayload()` + `isSoftTrackMatch()` radio payload builder † |
@@ -591,8 +591,9 @@
 | `src/features/playback/hooks/usePlayer.ts` | 1192 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio; stale loads touch nothing; `stop()` clears the queue snapshot cache |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
+| `src/features/playback/hooks/useQueueSnapshotPrewarm.ts` | 43 | Idle native read keeping the queue snapshot cache warm (mount + queue/active changes, coalesced) |
 | `src/features/playback/hooks/useSkipNextState.ts` | 50 | Live next availability (queue/repeat/radio subscriptions, tick-free, optimistic default) |
-| `src/features/playback/screens/PlayerScreen.tsx` | 163 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized) |
+| `src/features/playback/screens/PlayerScreen.tsx` | 168 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized; prewarms the queue snapshot) |
 | `src/features/playback/services/index.ts` | 40 | Service barrel (named exports, incl. playlist pending-track pipelines + song-tap trim) |
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
 | `src/features/playback/services/jobCancellation.ts` | 21 | Shared `JobPollingCancelledError` + predicate (zero imports; re-exported by the poller) |
@@ -620,7 +621,7 @@
 | `src/features/playback/components/PlayerBackground.tsx` | 25 | Dynamic gradient background † |
 | `src/features/playback/components/PlayerControls.tsx` | 278 | Transport controls (marquee meta, seek, play crossfade, availability-aware next, timing buttons, repeat fade) |
 | `src/features/playback/components/PlayerHeader.tsx` | 61 | Player top bar (timing back + more buttons with labels) |
-| `src/features/playback/components/PlayerQueueDrawer.tsx` | 387 | Queue drawer: snapshot-seeded first paint, list mounts two frames after open (skeleton + 200ms fade), one-pass row models, no-op refetch skip, stable tap/remove handlers, live-queue song-identity actions |
+| `src/features/playback/components/PlayerQueueDrawer.tsx` | 411 | Queue drawer: snapshot-seeded first paint, readiness-gated list/skeleton crossfade, one-pass row models, no-op refetch skip, stable tap/remove handlers, live-queue song-identity actions, safe-area footer |
 | `src/features/playback/components/PlayerQueueFooter.tsx` | 16 | Queue drawer footer † |
 | `src/features/playback/components/PlayerQueueHeader.tsx` | 42 | Queue drawer now-playing header row |
 | `src/features/playback/components/PlayerQueueItem.tsx` | 252 | Queue row (`RNTPQueueItem`): model props + section label + render-field memo comparator; list-size artwork + recyclingKey, timing pressable |
