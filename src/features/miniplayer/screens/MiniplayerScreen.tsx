@@ -57,12 +57,12 @@ const MiniplayerProgress = React.memo(function MiniplayerProgress() {
 export default function MiniplayerScreen() {
     const router = useRouter();
     const pathname = usePathname();
-    const { pause, resume, skipToNext, skipToPrevious } = usePlayer();
+    const { pause, resume, skipToNext, skipToPreviousItem } = usePlayer();
     const { open } = useBottomSheet();
     const insets = useSafeAreaInsets();
-    const { pan, swipeStyle, gestureActive, onCardLayout } = useMiniplayerSwipe({
+    const { pan, swipeStyle, gestureActive, onCardLayout, onTextBlockLayout } = useMiniplayerSwipe({
         skipToNext,
-        skipToPrevious,
+        skipToPreviousItem,
     });
 
     // Tab bar height = pt-2.5(10) + tabItem(~47) + paddingBottom(max safeArea, 8)
@@ -147,15 +147,12 @@ export default function MiniplayerScreen() {
                 <View className="flex-1">
                     {/* Content Layer */}
                     <View className="flex-1 flex-row items-center px-3">
-                        {/* Swipeable content (artwork + metadata): follows the
-                            finger on horizontal pans, slides out/in on track
-                            change. Controls stay outside so they never move. */}
+                        {/* Pan area (artwork + text): the gesture starts from
+                            either, but only the text block animates. Controls
+                            stay outside so they never move. */}
                         <GestureDetector gesture={pan}>
-                            <Animated.View
-                                style={swipeStyle}
-                                className="flex-1 flex-row items-center"
-                            >
-                                {/* Artwork */}
+                            <View className="flex-1 flex-row items-center">
+                                {/* Artwork (fixed) */}
                                 <View className="w-11 h-11 rounded-lg overflow-hidden bg-white/5 justify-center items-center mr-3">
                                     {artworkSource ? (
                                         <Image
@@ -178,13 +175,21 @@ export default function MiniplayerScreen() {
                                 {/* Text Metadata: same marquee as the full
                                     player, remounted per song so the loop
                                     restarts on track change, paused while
-                                    the swipe gesture is active. */}
-                                <View className="flex-1 justify-center">
+                                    the swipe gesture is active. Clipped so
+                                    sliding text never overlaps the artwork
+                                    or the controls. font-sans restores the
+                                    ui/text base family MarqueeText's raw
+                                    Text would otherwise lose (Inter). */}
+                                <Animated.View
+                                    style={swipeStyle}
+                                    onLayout={onTextBlockLayout}
+                                    className="flex-1 justify-center overflow-hidden"
+                                >
                                     <MarqueeText
                                         key={`mini-title-${currentSong?.id}`}
                                         text={currentSong?.trackName ?? ''}
                                         paused={gestureActive}
-                                        className="text-[13px] font-semibold text-white leading-tight"
+                                        className="font-sans text-[13px] font-semibold text-white leading-tight"
                                     />
                                     {/* Margin outside MarqueeText: inside the
                                         masked copies it would shift the line
@@ -195,11 +200,11 @@ export default function MiniplayerScreen() {
                                             key={`mini-artist-${currentSong?.id}`}
                                             text={artistNames}
                                             paused={gestureActive}
-                                            className="text-[11px] text-white/60"
+                                            className="font-sans text-[11px] text-white/60"
                                         />
                                     </View>
-                                </View>
-                            </Animated.View>
+                                </Animated.View>
+                            </View>
                         </GestureDetector>
 
                         {/* Controls Group */}
