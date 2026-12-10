@@ -71,7 +71,9 @@ export const PlayerScreen = React.memo(() => {
 
     const handleMorePress = useCallback(() => {
         if (!currentSong) return;
-        open(<SongInfoDrawer song={currentSong} />, ['50%', '80%']);
+        // No snap points: the compact info content sizes the sheet dynamically
+        // (GlobalBottomSheet enables dynamic sizing when snaps are undefined).
+        open(<SongInfoDrawer song={currentSong} />);
     }, [open, currentSong]);
 
     if (!currentSong) return null;

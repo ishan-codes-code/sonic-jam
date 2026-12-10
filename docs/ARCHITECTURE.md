@@ -286,6 +286,13 @@
   unrecorded/stale rows); contract gains `POST /song/:id/correct`.
   Suites 458 green, `tsc --noEmit` clean. Working tree:
   **284 files, 38,224 lines**. Re-baseline the commit hash on commit.
+- Structural delta (feat/player-overhaul, slim info drawer): `SongInfoDrawer`
+  135→127 (detail rows removed; compact 80px horizontal header with album
+  subtitle; actions render directly, no ScrollView; link failure toasts);
+  `PlayerScreen` 148→150 (info drawer opens with dynamic sizing, no snaps).
+  Playback section reconciled (60 files, 9,134 lines). Suites 458 green,
+  `tsc --noEmit` clean. Working tree: **284 files, 38,218 lines**.
+  Re-baseline the commit hash on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

@@ -310,6 +310,13 @@
 > lines, incl. previously unrecorded/stale rows). Suites 458 green,
 > `tsc --noEmit` clean. Working tree:
 > **284 files, 38,224 lines**. Re-baseline on commit.
+> Structural delta (feat/player-overhaul, slim info drawer): `SongInfoDrawer`
+> 135→127 (detail rows removed; compact 80px horizontal header with album
+> subtitle; actions render directly, no ScrollView; link failure toasts);
+> `PlayerScreen` 148→150 (info drawer opens with dynamic sizing, no snaps).
+> Playback section reconciled (60 files, 9,134 lines). Suites 458 green,
+> `tsc --noEmit` clean. Working tree:
+> **284 files, 38,218 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -525,7 +532,7 @@
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 60 files, 9140 lines
+## `src/features/playback` — 60 files, 9134 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -554,7 +561,7 @@
 | `src/features/playback/hooks/usePlayer.ts` | 1180 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio; stale loads touch nothing |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
-| `src/features/playback/screens/PlayerScreen.tsx` | 148 | Full player screen composition (memoized, shallow store select) |
+| `src/features/playback/screens/PlayerScreen.tsx` | 150 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized) |
 | `src/features/playback/services/index.ts` | 40 | Service barrel (named exports, incl. playlist pending-track pipelines + song-tap trim) |
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
 | `src/features/playback/services/jobCancellation.ts` | 21 | Shared `JobPollingCancelledError` + predicate (zero imports; re-exported by the poller) |
@@ -588,7 +595,7 @@
 | `src/features/playback/components/PlayerQueueItem.tsx` | 240 | Queue row (`RNTPQueueItem`): model props + section label + render-field memo comparator |
 | `src/features/playback/components/PlayerSeek.tsx` | 99 | Seek slider + time labels † |
 | `src/features/playback/components/SleepTimerDrawer.tsx` | 164 | Sleep-timer options drawer † |
-| `src/features/playback/components/SongInfoDrawer.tsx` | 135 | Song metadata drawer + source-video / fix-audio action rows |
+| `src/features/playback/components/SongInfoDrawer.tsx` | 127 | Compact song header (80px artwork + title/artist/album) + source-video / fix-audio action rows, no scroll |
 ## `src/features/processing` — 9 files, 563 lines
 
 | File | Lines | Responsibility |
