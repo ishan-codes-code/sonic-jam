@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { Music, Pause, Play, X } from "lucide-react-native";
 import type { PlaybackTrack, Song } from "../types";
+import type { UpcomingRowModel } from "../utils/queueDrawerHelpers";
 import { usePlaybackStore } from "../store";
 import { usePlayer } from "../hooks/usePlayer";
 import { Icon } from "@/components/ui/icon";
@@ -10,6 +11,10 @@ import { cn } from "@/lib/utils";
 import AudioWave from "@/components/AudioWave";
 
 const FOREGROUND_COLOR = "#ffffff";
+const SECTION_LABEL_CLASS =
+    "text-xs font-extrabold tracking-widest text-white/40";
+const SHUFFLE_LABEL_CLASS =
+    "text-xs font-extrabold tracking-widest italic text-white/60";
 
 function isTrackActive(currentSong: Song | null, item: PlaybackTrack) {
     if (!currentSong) return false;
@@ -72,18 +77,59 @@ function ActiveQueueControl() {
 }
 
 type RNTPQueueItemProps = {
-    item: PlaybackTrack;
-    onPress: () => void;
-    onRemove?: () => void;
+    model: UpcomingRowModel<PlaybackTrack>;
+    shuffleLabel: boolean;
+    onPressTrack: (mediaId: string, occurrence: number) => void;
+    onRemoveTrack?: (mediaId: string, occurrence: number) => void;
 };
 
+/** Display identity of the artwork: type + uri. Headers never affect pixels
+ * (artwork is a plain image URL), so they are ignored and rows survive
+ * native refetches that rebuild the same values in new objects. */
+function artworkDisplayKey(
+    artwork: PlaybackTrack["artworkUrl"],
+): string | number | undefined {
+    if (typeof artwork === "string" || typeof artwork === "number") {
+        return artwork;
+    }
+    return artwork?.uri ?? undefined;
+}
+
+function rowArtist(item: PlaybackTrack): string {
+    return item.artist || item.song?.artists?.[0]?.name || "Unknown";
+}
+
+function areEqual(
+    prev: RNTPQueueItemProps,
+    next: RNTPQueueItemProps,
+): boolean {
+    const prevItem = prev.model.item;
+    const nextItem = next.model.item;
+    return (
+        prev.model.key === next.model.key &&
+        prev.model.sectionLabel === next.model.sectionLabel &&
+        prev.shuffleLabel === next.shuffleLabel &&
+        prevItem.title === nextItem.title &&
+        rowArtist(prevItem) === rowArtist(nextItem) &&
+        prevItem.song?.id === nextItem.song?.id &&
+        prevItem.song?.externalId === nextItem.song?.externalId &&
+        prevItem.song?.trackKey === nextItem.song?.trackKey &&
+        artworkDisplayKey(prevItem.artworkUrl) ===
+            artworkDisplayKey(nextItem.artworkUrl) &&
+        prev.onPressTrack === next.onPressTrack &&
+        prev.onRemoveTrack === next.onRemoveTrack
+    );
+}
+
 export const RNTPQueueItem = React.memo(function RNTPQueueItem({
-    item,
-    onPress,
-    onRemove,
+    model,
+    shuffleLabel,
+    onPressTrack,
+    onRemoveTrack,
 }: RNTPQueueItemProps) {
+    const { item, mediaId, occurrence, sectionLabel } = model;
     const title = item.title;
-    const artist = item.artist || item.song?.artists?.[0]?.name || "Unknown";
+    const artist = rowArtist(item);
     const artwork = item.artworkUrl;
     const artworkSource = useMemo(() => {
         // RNTP 5.2+ allows a numeric uri (bundled asset); expo-image takes it as a bare number.
@@ -100,73 +146,95 @@ export const RNTPQueueItem = React.memo(function RNTPQueueItem({
     const active = usePlaybackStore((s) => isTrackActive(s.currentSong, item));
     const isPlaying = usePlaybackStore((s) => s.status === "playing");
 
-    return (
-        <View className="w-full flex-row items-center py-2">
-            <TouchableOpacity
-                onPress={onPress}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel={`Play ${title ?? "track"}`}
-                className="min-w-0 flex-1 flex-row items-center py-1"
-            >
-                <View className="mr-3 h-12 w-12 overflow-hidden rounded-md bg-white/5">
-                    {artwork ? (
-                        <Image
-                            source={artworkSource}
-                            style={{ width: "100%", height: "100%" }}
-                            contentFit="cover"
-                            cachePolicy="memory-disk"
-                            transition={0}
-                        />
-                    ) : (
-                        <View className="flex-1 items-center justify-center rounded-md bg-white/5">
-                            <Music size={20} color="#ffffff" opacity={0.4} />
-                        </View>
-                    )}
-                </View>
+    const handlePress = useCallback(() => {
+        onPressTrack(mediaId, occurrence);
+    }, [onPressTrack, mediaId, occurrence]);
 
-                <View className="mr-4 min-w-0 flex-1 justify-center">
-                    <View className="min-w-0 flex-row items-end gap-2">
-                        {active && (
-                            <AudioWave
-                                isPlaying={isPlaying}
-                                barColor="#FCD34D"
-                                barWidth={2}
-                                maxHeight={16}
-                                minHeight={2}
-                            />
-                        )}
-                        <Text
-                            numberOfLines={1}
-                            className={cn(
-                                "min-w-0 flex-1 text-[16px] font-display leading-5",
-                                active ? "text-amber-300" : "text-foreground",
-                            )}
-                        >
-                            {title}
-                        </Text>
-                    </View>
+    const handleRemove = useCallback(() => {
+        onRemoveTrack?.(mediaId, occurrence);
+    }, [onRemoveTrack, mediaId, occurrence]);
+
+    return (
+        <View>
+            {sectionLabel && (
+                <View className="pt-3 pb-1">
                     <Text
-                        numberOfLines={1}
-                        className="mt-0.5 text-sm font-heading text-muted-foreground"
+                        className={
+                            shuffleLabel ? SHUFFLE_LABEL_CLASS : SECTION_LABEL_CLASS
+                        }
                     >
-                        {artist}
+                        {sectionLabel}
                     </Text>
                 </View>
-            </TouchableOpacity>
-            {active ? (
-                <ActiveQueueControl />
-            ) : onRemove ? (
+            )}
+            <View className="w-full flex-row items-center py-2">
                 <TouchableOpacity
-                    onPress={onRemove}
+                    onPress={handlePress}
                     activeOpacity={0.7}
                     accessibilityRole="button"
-                    accessibilityLabel={`Remove ${title ?? "track"} from queue`}
-                    className="h-10 w-10 items-center justify-center rounded-full bg-card"
+                    accessibilityLabel={`Play ${title ?? "track"}`}
+                    className="min-w-0 flex-1 flex-row items-center py-1"
                 >
-                    <X size={16} color="white" />
+                    <View className="mr-3 h-12 w-12 overflow-hidden rounded-md bg-white/5">
+                        {artwork ? (
+                            <Image
+                                source={artworkSource}
+                                style={{ width: "100%", height: "100%" }}
+                                contentFit="cover"
+                                cachePolicy="memory-disk"
+                                transition={0}
+                            />
+                        ) : (
+                            <View className="flex-1 items-center justify-center rounded-md bg-white/5">
+                                <Music size={20} color="#ffffff" opacity={0.4} />
+                            </View>
+                        )}
+                    </View>
+
+                    <View className="mr-4 min-w-0 flex-1 justify-center">
+                        <View className="min-w-0 flex-row items-end gap-2">
+                            {active && (
+                                <AudioWave
+                                    isPlaying={isPlaying}
+                                    barColor="#FCD34D"
+                                    barWidth={2}
+                                    maxHeight={16}
+                                    minHeight={2}
+                                />
+                            )}
+                            <Text
+                                numberOfLines={1}
+                                className={cn(
+                                    "min-w-0 flex-1 text-[16px] font-display leading-5",
+                                    active ? "text-amber-300" : "text-foreground",
+                                )}
+                            >
+                                {title}
+                            </Text>
+                        </View>
+                        <Text
+                            numberOfLines={1}
+                            className="mt-0.5 text-sm font-heading text-muted-foreground"
+                        >
+                            {artist}
+                        </Text>
+                    </View>
                 </TouchableOpacity>
-            ) : null}
+                {active ? (
+                    <ActiveQueueControl />
+                ) : onRemoveTrack ? (
+                    <TouchableOpacity
+                        onPress={handleRemove}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${title ?? "track"} from queue`}
+                        className="h-10 w-10 items-center justify-center rounded-full bg-card"
+                    >
+                        <X size={16} color="white" />
+                    </TouchableOpacity>
+                ) : null}
+            </View>
         </View>
     );
-});
+},
+areEqual);

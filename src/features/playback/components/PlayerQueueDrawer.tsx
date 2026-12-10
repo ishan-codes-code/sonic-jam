@@ -12,19 +12,14 @@ import { RNTPQueueHeader } from "./PlayerQueueHeader";
 import { RNTPQueueFooter } from "./PlayerQueueFooter";
 import { SleepTimerDrawer } from "./SleepTimerDrawer";
 import {
+  buildUpcomingRowModels,
   findRowIndexAfterActive,
-  getDrawerItemId,
-  getOccurrenceInList,
-  getUpcomingRowKey,
+  hasSameMediaIdSequence,
   shouldShowAddingMore,
+  type UpcomingRowModel,
 } from "../utils/queueDrawerHelpers";
 
 // --- Main Drawer Component ---
-
-const SECTION_LABEL_CLASS =
-  "text-xs font-extrabold tracking-widest text-white/40";
-const SHUFFLE_LABEL_CLASS =
-  "text-xs font-extrabold tracking-widest italic text-white/60";
 
 export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const currentSong = usePlaybackStore((s) => s.currentSong);
@@ -121,7 +116,13 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
       const idx = (await TrackPlayer.getActiveMediaItemIndex()) ?? 0;
       if (!cancelled) {
         setActiveIndex(idx);
-        setQueue(q as PlaybackTrack[]);
+        // A refetch that yields the same song sequence keeps the previous
+        // array identity: no state change, no memo invalidation, no row
+        // re-renders. (Metadata-only changes to the same sequence are
+        // intentionally not picked up — see the report.)
+        setQueue((prev) =>
+          hasSameMediaIdSequence(prev, q) ? prev : (q as PlaybackTrack[]),
+        );
       }
     };
     fetchQueue();
@@ -206,62 +207,43 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
 
   // --- Memoized Render Functions for FlatList ---
 
-  const renderRNTPItem = useCallback(
-    ({ item, index }: { item: PlaybackTrack; index: number }) => {
-      const mediaId = getDrawerItemId(item);
-      const occurrence = getOccurrenceInList(upcomingQueue, index);
-      let sectionLabel: string | null = null;
-      if (index === 0) {
-        if (showShuffleHeader) sectionLabel = "SHUFFLING FROM";
-        else if (showManualHeader) sectionLabel = "NEXT IN QUEUE";
-        else if (showRadioHeader) sectionLabel = "NEXT FROM RADIO";
-        else if (showUpNextHeader) sectionLabel = "UP NEXT";
-      } else if (
-        index === manualCount &&
-        showRadioHeader &&
-        manualCount > 0
-      ) {
-        sectionLabel = "NEXT FROM RADIO";
-      }
-      return (
-        <View>
-          {sectionLabel && (
-            <View className="pt-3 pb-1">
-              <Text
-                className={
-                  showShuffleHeader
-                    ? SHUFFLE_LABEL_CLASS
-                    : SECTION_LABEL_CLASS
-                }
-              >
-                {sectionLabel}
-              </Text>
-            </View>
-          )}
-          <RNTPQueueItem
-            item={item}
-            onPress={() => handlePressTrack(mediaId, occurrence)}
-            onRemove={() => handleRemoveTrack(mediaId, occurrence)}
-          />
-        </View>
-      );
-    },
+  // Row models (key, identity, occurrence, section label) built in one pass.
+  // Stable unless the upcoming list, the manual count, or a header flag
+  // actually changes — renderItem/keyExtractor below never see the queue.
+  const rowModels = useMemo(
+    () =>
+      buildUpcomingRowModels(upcomingQueue, {
+        showShuffleHeader,
+        showManualHeader,
+        showRadioHeader,
+        showUpNextHeader,
+        manualCount,
+      }),
     [
-      handlePressTrack,
-      handleRemoveTrack,
-      manualCount,
+      upcomingQueue,
+      showShuffleHeader,
       showManualHeader,
       showRadioHeader,
-      showShuffleHeader,
       showUpNextHeader,
-      upcomingQueue,
+      manualCount,
     ],
   );
 
+  const renderRNTPItem = useCallback(
+    ({ item: model }: { item: UpcomingRowModel<PlaybackTrack> }) => (
+      <RNTPQueueItem
+        model={model}
+        shuffleLabel={showShuffleHeader}
+        onPressTrack={handlePressTrack}
+        onRemoveTrack={handleRemoveTrack}
+      />
+    ),
+    [handlePressTrack, handleRemoveTrack, showShuffleHeader],
+  );
+
   const rntpQueueKeyExtractor = useCallback(
-    (_item: PlaybackTrack, index: number) =>
-      getUpcomingRowKey(upcomingQueue, index),
-    [upcomingQueue],
+    (model: UpcomingRowModel<PlaybackTrack>) => model.key,
+    [],
   );
 
   return (
@@ -277,7 +259,7 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
       <View className="flex-1">
         <BottomSheetFlatList
           className="flex-1"
-          data={upcomingQueue}
+          data={rowModels}
           keyExtractor={rntpQueueKeyExtractor}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
           showsVerticalScrollIndicator={false}
@@ -285,9 +267,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
           ListFooterComponent={ListFooterComponent}
           ListEmptyComponent={ListEmptyComponent}
           renderItem={renderRNTPItem}
-          initialNumToRender={10}
+          initialNumToRender={15}
           maxToRenderPerBatch={10}
-          windowSize={5}
+          windowSize={7}
         />
       </View>
 
