@@ -78,16 +78,12 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
     onPressRef.current?.(event ?? song);
   }, [event, song]);
 
+  // History events are backend songs: queue by songId. (The old code sent
+  // the server UUID as externalId, which is the iTunes-origin lookup path.)
   const handlePlayNext = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const trackData = event
-      ? {
-        externalId: event.song.id,
-        trackName: event.song.trackName,
-        artistName: event.song.artists?.map((a: { name: string }) => a.name).join(", ") ?? "",
-        image: event.song.image,
-        duration: 0,
-      }
+      ? { songId: event.song.id }
       : song ? buildPlayPayload(song) : null;
     if (!trackData) return;
     await playNext(trackData);
@@ -96,13 +92,7 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
   const handleAddToQueue = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const trackData = event
-      ? {
-        externalId: event.song.id,
-        trackName: event.song.trackName,
-        artistName: event.song.artists?.map((a: { name: string }) => a.name).join(", ") ?? "",
-        image: event.song.image,
-        duration: 0,
-      }
+      ? { songId: event.song.id }
       : song ? buildPlayPayload(song) : null;
     if (!trackData) return;
     await addToQueue(trackData);

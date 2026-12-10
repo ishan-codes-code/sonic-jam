@@ -52,11 +52,17 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
     }));
 
     return (
-        // Shadow lives on the static outer node: scaling a large shadowed,
-        // clipped view re-rasterizes the shadow every frame (iOS has no
-        // shadowPath from RN; Android redraws elevation + clip + bitmap).
-        // The shadow stays full-size while the image scales — imperceptible.
-        <Animated.View className="self-center shadow-2xl" style={animatedStyle}>
+        // Shadow lives on a static layer behind the image: scaling a large
+        // shadowed, clipped view re-rasterizes the shadow every frame (iOS
+        // has no shadowPath from RN; Android redraws elevation + clip +
+        // bitmap). The layer carries its own background + radius — Android
+        // elevation needs an opaque outline to draw any shadow at all — and
+        // never scales, so the image transform composites free.
+        <Animated.View className="self-center" style={animatedStyle}>
+            <View
+                className="absolute rounded-2xl bg-zinc-900 shadow-2xl"
+                style={{ width: ARTWORK_SIZE, height: ARTWORK_SIZE }}
+            />
             {/* Inner view: the pause scale never conflicts with the outer
                 animatedStyle transforms. Hardware texture on Android uploads
                 the layer once so the scale transform composites free. */}

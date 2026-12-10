@@ -29,6 +29,10 @@ const GAP = 48;
 // width. An explicit width far beyond any real title keeps the measurer on
 // one line so onTextLayout reports the true intrinsic width.
 const MEASURER_WIDTH = 10000;
+// Slack on each scrolling copy: with width exactly textWidth, Android can
+// ellipsize a fractionally-measured line. Both copies share it, so the loop
+// math (scroll one copy + gap) stays seamless.
+const COPY_SLACK = 2;
 const SPEED_PX_PER_SEC = 45;
 const START_HOLD_MS = 1500;
 const END_HOLD_MS = 600;
@@ -78,7 +82,7 @@ export const MarqueeText = React.memo(function MarqueeText({
         }
         // Seamless loop over two copies with a gap: scrolling one copy + gap
         // lands exactly where the next copy started, so the reset is invisible.
-        const distance = textWidth + GAP;
+        const distance = textWidth + COPY_SLACK + GAP;
         offset.value = withRepeat(
             withSequence(
                 withTiming(0, { duration: 0 }),
@@ -174,7 +178,7 @@ export const MarqueeText = React.memo(function MarqueeText({
                         style={[
                             {
                                 flexDirection: 'row',
-                                width: textWidth * 2 + GAP,
+                                width: (textWidth + COPY_SLACK) * 2 + GAP,
                                 height: textSize.height,
                             },
                             animatedStyle,
@@ -182,7 +186,7 @@ export const MarqueeText = React.memo(function MarqueeText({
                     >
                         <Text
                             numberOfLines={1}
-                            style={[{ width: textWidth }, style]}
+                            style={[{ width: textWidth + COPY_SLACK }, style]}
                             className={className}
                         >
                             {text}
@@ -190,7 +194,7 @@ export const MarqueeText = React.memo(function MarqueeText({
                         <View style={{ width: GAP }} />
                         <Text
                             numberOfLines={1}
-                            style={[{ width: textWidth }, style]}
+                            style={[{ width: textWidth + COPY_SLACK }, style]}
                             className={className}
                         >
                             {text}

@@ -48,27 +48,31 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }:
         onPressRef.current?.(track);
     }, [track]);
 
+    // Queue payload: backend rows resolve by songId (track.id is the server
+    // UUID there, and the backend's externalId path is iTunes-origin lookup —
+    // a UUID in externalId would resolve as a bogus new external song).
+    // Remote rows send their iTunes id as externalId, like search rows.
+    const queuePayload = useMemo(() => (
+        track.songId
+            ? { songId: track.songId }
+            : {
+                externalId: track.externalId ?? track.id,
+                trackName: track.title,
+                artistName: track.artist,
+                image: track.artwork,
+                duration: typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration,
+            }
+    ), [track]);
+
     const handlePlayNext = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await playNext({
-            externalId: track.id,
-            trackName: track.title,
-            artistName: track.artist,
-            image: track.artwork,
-            duration: typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration,
-        });
-    }, [playNext, track]);
+        await playNext(queuePayload);
+    }, [playNext, queuePayload]);
 
     const handleAddToQueue = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await addToQueue({
-            externalId: track.id,
-            trackName: track.title,
-            artistName: track.artist,
-            image: track.artwork,
-            duration: typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration,
-        });
-    }, [addToQueue, track]);
+        await addToQueue(queuePayload);
+    }, [addToQueue, queuePayload]);
 
     // Shareable external identity: youtubeId wins (backend rows), else the
     // iTunes id (remote rows carry it; backend rows fall back to it). The

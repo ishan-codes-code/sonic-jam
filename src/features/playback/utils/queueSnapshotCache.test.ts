@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import {
   clearCachedQueueSnapshot,
   getCachedQueueSnapshot,
+  patchCachedSnapshotIndex,
   setCachedQueueSnapshot,
 } from './queueSnapshotCache';
 
@@ -46,6 +47,22 @@ describe('queueSnapshotCache', () => {
   test('clear empties the cache (session end)', () => {
     setCachedQueueSnapshot(SNAP_A);
     clearCachedQueueSnapshot();
+    assert.equal(getCachedQueueSnapshot(), null);
+  });
+
+  test('patch updates only the index, keeping the queue', () => {
+    clearCachedQueueSnapshot();
+    setCachedQueueSnapshot(SNAP_A);
+    patchCachedSnapshotIndex(0);
+    assert.deepEqual(getCachedQueueSnapshot(), {
+      queue: SNAP_A.queue,
+      activeIndex: 0,
+    });
+  });
+
+  test('patch without a snapshot is a no-op', () => {
+    clearCachedQueueSnapshot();
+    patchCachedSnapshotIndex(3);
     assert.equal(getCachedQueueSnapshot(), null);
   });
 });
