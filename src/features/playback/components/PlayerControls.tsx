@@ -155,7 +155,7 @@ export const PlayerControls = memo(function PlayerControls({
             <MarqueeText
               key={`artist-${currentSong.id}`}
               text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
-              className="font-sans-medium text-[15px] text-foreground/50"
+              className="font-sans-medium text-[15px] text-foreground/70"
             />
           </View>
         </View>

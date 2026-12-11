@@ -12,23 +12,16 @@ import Animated, {
 import {
     blendPlayerGradients,
     buildPlayerGradient,
+    READABILITY_OVERLAY_COLORS,
+    READABILITY_OVERLAY_LOCATIONS,
     type PlayerGradient,
 } from '../utils/playerGradient';
+import { BACKDROP_BLUR_ENABLED, BlurredBackdrop } from './BlurredBackdrop';
 
 // Opacity crossfade between the settled and incoming gradients: the only
 // thing that animates is layer opacity (UI thread, no per-frame JS, no
 // animated color props). First paint is instant; reduce motion is instant.
 const CROSSFADE_MS = 600;
-
-// Static bottom scrim over both layers: transparent up top so the primary
-// wash reads, easing to black through the controls zone. Replaces the old
-// flat bg-black/50 overlay.
-const SCRIM_COLORS = [
-    'rgba(0,0,0,0)',
-    'rgba(0,0,0,0)',
-    'rgba(0,0,0,0.6)',
-] as const;
-const SCRIM_LOCATIONS = [0, 0.5, 1] as const;
 
 export const PlayerBackground = React.memo(function PlayerBackground({
     artworkUri,
@@ -115,9 +108,17 @@ export const PlayerBackground = React.memo(function PlayerBackground({
                     end={{ x: 0.5, y: 1 }}
                 />
             </Animated.View>
+            {/* Blurred artwork over the wash; self-crossfading, so it sits
+                outside the wash layers. Wash shows through while loading. */}
+            {BACKDROP_BLUR_ENABLED && (
+                <BlurredBackdrop artworkUri={artworkUri} />
+            )}
+            {/* Readability overlay (pure-module constants, worst-case
+                tested): uniform 0.55 black with extra darkening at the
+                controls zone. */}
             <LinearGradient
-                colors={SCRIM_COLORS}
-                locations={SCRIM_LOCATIONS}
+                colors={READABILITY_OVERLAY_COLORS}
+                locations={READABILITY_OVERLAY_LOCATIONS}
                 style={StyleSheet.absoluteFill}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}

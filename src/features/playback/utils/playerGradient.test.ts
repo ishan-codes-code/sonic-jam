@@ -1,8 +1,10 @@
 // --------------------------------------------------------------------------
-// Tests for the player gradient math: every stop of every swept base color,
-// alpha-composited over black, keeps white text at 4.5:1 or better; and the
-// HSL derivation keeps saturated inputs rich (S >= 0.45, L in the wash
-// band) while greys stay neutral (S <= 0.1).
+// Tests for the player background math: every stop of every swept base
+// color keeps white text at 4.5:1 or better; the HSL derivation keeps
+// saturated inputs rich (top S >= 0.45, L in the wash band; mid and bottom
+// keep a visible hue) while greys stay neutral (S <= 0.1) and step down to
+// ~#101010; and the readability-overlay alphas hold 4.5:1 even over a
+// pure-white blurred backdrop.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner).
 // NODE_PATH is needed because this suite imports tinycolor2 and the /tmp
@@ -18,51 +20,57 @@ import assert from 'node:assert/strict';
 import tinycolor from 'tinycolor2';
 import {
   blendPlayerGradients,
-  blendTints,
   buildPlayerGradient,
   compositeBuiltStop,
   controlTintFor,
   deriveWash,
-  glowTintFor,
   guardControlTint,
+  overlayWorstCaseComposite,
+  READABILITY_OVERLAY_BOTTOM_ALPHA,
+  READABILITY_OVERLAY_TOP_ALPHA,
   type PlayerPaletteInput,
 } from './playerGradient';
 
 const MIN_CONTRAST = 4.5;
-const BAND_LO = 0.28;
-const BAND_HI = 0.38;
 
 const hsl = (h: number, s: number, l: number): string =>
   tinycolor({ h, s, l }).toHexString();
+
+// The wash reads base only, so the sweep carries a fixed dark secondary;
+// realistic secondary shapes are covered in the controlTintFor cases.
+const sweepPalette = (base: string): PlayerPaletteInput => ({
+  base,
+  secondary: '#2b2b2b',
+});
 
 // Hues around the wheel (full saturation, mid lightness), a saturation
 // range, a lightness range, greys, black, white, and the null fallback.
 const SWEEP: { name: string; palette: PlayerPaletteInput }[] = [
   ...[0, 60, 120, 180, 240, 300].map((h) => ({
     name: `hue ${h}°`,
-    palette: { base: hsl(h, 1, 0.5) },
+    palette: sweepPalette(hsl(h, 1, 0.5)),
   })),
   ...[0.05, 0.3, 0.7, 1].map((s) => ({
     name: `saturation ${s}`,
-    palette: { base: hsl(210, s, 0.5) },
+    palette: sweepPalette(hsl(210, s, 0.5)),
   })),
   ...[0.05, 0.3, 0.5, 0.95].map((l) => ({
     name: `lightness ${l}`,
-    palette: { base: hsl(210, 0.7, l) },
+    palette: sweepPalette(hsl(210, 0.7, l)),
   })),
-  { name: 'mid grey', palette: { base: '#808080' } },
-  { name: 'warm grey', palette: { base: '#8a8580' } },
-  { name: 'pure black', palette: { base: '#000000' } },
-  { name: 'pure white', palette: { base: '#ffffff' } },
+  { name: 'mid grey', palette: sweepPalette('#808080') },
+  { name: 'warm grey', palette: sweepPalette('#8a8580') },
+  { name: 'pure black', palette: sweepPalette('#000000') },
+  { name: 'pure white', palette: sweepPalette('#ffffff') },
   { name: 'no-colors fallback', palette: null },
 ];
 
 describe('buildPlayerGradient', () => {
   for (const { name, palette } of SWEEP) {
-    test(`${name}: every composited stop keeps white text at 4.5:1`, () => {
+    test(`${name}: every stop keeps white text at 4.5:1`, () => {
       const gradient = buildPlayerGradient(palette);
       assert.equal(gradient.colors.length, 3);
-      assert.deepEqual(gradient.locations, [0, 0.55, 1]);
+      assert.deepEqual(gradient.locations, [0, 0.5, 1]);
       for (const stop of gradient.colors) {
         assert.ok(tinycolor(stop).isValid(), `stop ${stop} parses`);
         const composite = compositeBuiltStop(stop);
@@ -75,9 +83,20 @@ describe('buildPlayerGradient', () => {
     });
   }
 
-  test('clamped stops stay colorful: saturated hues keep S >= 0.45', () => {
+  test('bottom stop is a dark tint, never black', () => {
+    for (const { name, palette } of SWEEP) {
+      const gradient = buildPlayerGradient(palette);
+      const { l } = tinycolor(gradient.colors[2]).toHsl();
+      assert.ok(
+        l >= 0.05,
+        `${name}: bottom lightness ${l.toFixed(3)} stays visible`,
+      );
+    }
+  });
+
+  test('clamped stops stay colorful: saturated hues keep S >= 0.45 up top', () => {
     for (const h of [0, 60, 120, 180, 240, 300]) {
-      const gradient = buildPlayerGradient({ base: hsl(h, 1, 0.5) });
+      const gradient = buildPlayerGradient(sweepPalette(hsl(h, 1, 0.5)));
       const { s } = tinycolor(gradient.colors[0]).toHsl();
       assert.ok(
         s >= 0.45,
@@ -86,8 +105,11 @@ describe('buildPlayerGradient', () => {
     }
   });
 
-  test('malformed base falls back instead of throwing', () => {
-    const gradient = buildPlayerGradient({ base: 'not-a-color' });
+  test('malformed colors fall back instead of throwing', () => {
+    const gradient = buildPlayerGradient({
+      base: 'not-a-color',
+      secondary: 'junk',
+    });
     for (const stop of gradient.colors) {
       const ratio = tinycolor.readability(
         '#FFFFFF',
@@ -100,50 +122,67 @@ describe('buildPlayerGradient', () => {
 
 describe('deriveWash', () => {
   test('saturated inputs land in the wash band', () => {
+    // The richness bar (top S >= 0.45) applies to saturated inputs: with
+    // the s×1.4 mapping, s >= 0.5 lands at 0.7+, while s = 0.3 maps to 0.42
+    // by design (the spec floor is 0.35) and is covered by the contrast
+    // sweep instead.
     const cases = [
       ...[0, 60, 120, 180, 240, 300].map((h) => hsl(h, 1, 0.5)),
-      hsl(210, 0.3, 0.5),
+      hsl(210, 0.5, 0.5),
       hsl(210, 0.7, 0.05),
       hsl(210, 0.7, 0.95),
     ];
     for (const base of cases) {
-      const { top, mid } = deriveWash(base);
-      for (const [label, stop] of [
-        ['top', top],
-        ['mid', mid],
+      const { top, mid, bottom } = deriveWash(base);
+      const topHsl = tinycolor(top).toHsl();
+      assert.ok(
+        topHsl.s >= 0.45,
+        `${base} top saturation ${topHsl.s.toFixed(2)} >= 0.45`,
+      );
+      assert.ok(
+        topHsl.l >= 0.28 - 0.005 && topHsl.l <= 0.38 + 0.005,
+        `${base} top lightness ${topHsl.l.toFixed(3)} within [0.28, 0.38]`,
+      );
+      for (const [label, stop, lo, hi] of [
+        ['mid', mid, 0.2, 0.24],
+        ['bottom', bottom, 0.08, 0.11],
       ] as const) {
         const { s, l } = tinycolor(stop).toHsl();
         assert.ok(
-          s >= 0.45,
-          `${base} ${label} saturation ${s.toFixed(2)} >= 0.45`,
+          s >= 0.3,
+          `${base} ${label} keeps a visible hue (S ${s.toFixed(2)} >= 0.3)`,
         );
         assert.ok(
-          l >= BAND_LO - 0.005 && l <= BAND_HI + 0.005,
-          `${base} ${label} lightness ${l.toFixed(3)} within [${BAND_LO}, ${BAND_HI}]`,
+          l >= lo - 0.005 && l <= hi + 0.005,
+          `${base} ${label} lightness ${l.toFixed(3)} within [${lo}, ${hi}]`,
         );
       }
     }
   });
 
-  test('mid stop shifts the hue ~+18° at the same richness', () => {
-    const { top, mid } = deriveWash(hsl(200, 0.8, 0.5));
+  test('mid and bottom shift the hue ~+18°', () => {
+    const { top, mid, bottom } = deriveWash(hsl(200, 0.8, 0.5));
     const topHsl = tinycolor(top).toHsl();
     const midHsl = tinycolor(mid).toHsl();
+    const bottomHsl = tinycolor(bottom).toHsl();
     const shift = (midHsl.h - topHsl.h + 360) % 360;
     assert.ok(
       shift >= 15 && shift <= 21,
       `hue shift ${shift.toFixed(1)}° within 15–21°`,
     );
-    assert.ok(Math.abs(midHsl.s - topHsl.s) < 0.02);
-    assert.ok(Math.abs(midHsl.l - topHsl.l) < 0.01);
+    assert.ok(
+      Math.abs(bottomHsl.h - midHsl.h) < 3,
+      `bottom keeps the mid hue (Δ ${(bottomHsl.h - midHsl.h).toFixed(1)}°)`,
+    );
   });
 
-  test('greys stay neutral', () => {
+  test('greys stay neutral and step down to ~#101010', () => {
     for (const base of ['#808080', '#8a8580', '#000000', '#ffffff']) {
-      const { top, mid } = deriveWash(base);
+      const { top, mid, bottom } = deriveWash(base);
       for (const [label, stop] of [
         ['top', top],
         ['mid', mid],
+        ['bottom', bottom],
       ] as const) {
         const { s } = tinycolor(stop).toHsl();
         assert.ok(
@@ -151,13 +190,29 @@ describe('deriveWash', () => {
           `${base} ${label} saturation ${s.toFixed(3)} <= 0.1`,
         );
       }
+      // The 0.28 floor is chromatic-only: neutral tops band [0.10, 0.30].
+      const topL = tinycolor(top).toHsl().l;
+      assert.ok(
+        topL >= 0.1 - 0.005 && topL <= 0.3 + 0.005,
+        `${base} neutral top lightness ${topL.toFixed(3)} within [0.10, 0.30]`,
+      );
+      const midL = tinycolor(mid).toHsl().l;
+      assert.ok(
+        midL <= topL + 0.005,
+        `${base} mid ${midL.toFixed(3)} steps down from top ${topL.toFixed(3)}`,
+      );
+      const bottomL = tinycolor(bottom).toHsl().l;
+      assert.ok(
+        Math.abs(bottomL - 0.063) < 0.01,
+        `${base} bottom lightness ${bottomL.toFixed(3)} lands ~#101010`,
+      );
     }
   });
 });
 
 describe('blendPlayerGradients', () => {
-  const from = buildPlayerGradient({ base: '#ff0000' });
-  const to = buildPlayerGradient({ base: '#0000ff' });
+  const from = buildPlayerGradient(sweepPalette('#ff0000'));
+  const to = buildPlayerGradient(sweepPalette('#0000ff'));
 
   test('endpoints reproduce their inputs', () => {
     assert.deepEqual(blendPlayerGradients(from, to, 0).colors, from.colors);
@@ -179,11 +234,19 @@ describe('blendPlayerGradients', () => {
   });
 });
 
-describe('blendTints', () => {
-  test('endpoints reproduce their inputs, midpoint mixes', () => {
-    assert.equal(blendTints('#ff0000', '#0000ff', 0), '#ff0000');
-    assert.equal(blendTints('#ff0000', '#0000ff', 1), '#0000ff');
-    assert.equal(blendTints('#ff0000', '#0000ff', 0.5), '#800080');
+describe('readability overlay', () => {
+  test('shipped alphas hold 4.5:1 over a pure-white backdrop', () => {
+    for (const alpha of [
+      READABILITY_OVERLAY_TOP_ALPHA,
+      READABILITY_OVERLAY_BOTTOM_ALPHA,
+    ]) {
+      const worst = overlayWorstCaseComposite(alpha);
+      const ratio = tinycolor.readability('#FFFFFF', worst);
+      assert.ok(
+        ratio >= MIN_CONTRAST,
+        `alpha ${alpha}: worst case ${worst} reads ${ratio.toFixed(2)}:1`,
+      );
+    }
   });
 });
 
@@ -195,34 +258,36 @@ describe('guardControlTint', () => {
 });
 
 describe('controlTintFor', () => {
-  test('tints follow the base hue; greys and null stay neutral and readable', () => {
-    const tinted = controlTintFor({ base: '#b03030' });
-    const { h, s } = tinycolor(tinted).toHsl();
-    assert.ok(s > 0.2, `tint ${tinted} keeps saturation`);
-    // Hue stays in the red family (wrapping around 0°).
-    assert.ok(h < 30 || h > 330, `tint ${tinted} keeps the base hue`);
+  test('light secondaries lift into a kept hue-family tint', () => {
+    const palette = { base: '#c0392b', secondary: '#c9905a' };
+    const tint = controlTintFor(palette);
+    assert.notEqual(tint, '#FFFFFF');
+    const { h, s } = tinycolor(tint).toHsl();
+    assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
+    assert.ok(h < 60 && h >= 0, `tint ${tint} keeps the warm hue`);
+    const backdrop = compositeBuiltStop(
+      buildPlayerGradient(palette).colors[1],
+    );
+    assert.ok(tinycolor.readability(tint, backdrop) >= MIN_CONTRAST);
+  });
 
-    for (const palette of [{ base: '#808080' }, null] as PlayerPaletteInput[]) {
-      const neutral = controlTintFor(palette);
-      assert.ok(tinycolor(neutral).toHsl().s <= 0.1);
-      const gradient = buildPlayerGradient(palette);
-      const backdrop = compositeBuiltStop(gradient.colors[1]);
-      assert.ok(tinycolor.readability(neutral, backdrop) >= MIN_CONTRAST);
+  test('dark secondaries and null fall back to white', () => {
+    for (const palette of [
+      { base: '#c0392b', secondary: '#5a2e22' },
+      { base: '#2255cc', secondary: '#1a1a1a' },
+      null,
+    ] as PlayerPaletteInput[]) {
+      assert.equal(controlTintFor(palette), '#FFFFFF');
     }
   });
-});
 
-describe('glowTintFor', () => {
-  test('returns the base hue family, neutral for greys and null', () => {
-    const tint = glowTintFor({ base: '#2255cc' });
-    const { h, s } = tinycolor(tint).toHsl();
-    assert.ok(h > 180 && h < 260, `glow ${tint} keeps the blue hue`);
-    assert.ok(s > 0.2);
-
-    for (const palette of [{ base: '#808080' }, null] as PlayerPaletteInput[]) {
-      const neutral = glowTintFor(palette);
-      assert.ok(tinycolor(neutral).isValid());
-      assert.ok(tinycolor(neutral).toHsl().s <= 0.1);
-    }
+  test('grey secondaries stay neutral and readable', () => {
+    const palette = { base: '#808080', secondary: '#808080' };
+    const neutral = controlTintFor(palette);
+    assert.ok(tinycolor(neutral).toHsl().s <= 0.1);
+    const backdrop = compositeBuiltStop(
+      buildPlayerGradient(palette).colors[1],
+    );
+    assert.ok(tinycolor.readability(neutral, backdrop) >= MIN_CONTRAST);
   });
 });

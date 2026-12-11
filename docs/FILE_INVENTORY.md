@@ -363,22 +363,27 @@
 > the base commit), `tsc --noEmit` clean. Working tree:
 > **297 files, 40,164 lines**. Re-baseline on commit.
 > Structural delta (feat/immersive-player, Phase B: palette-driven player):
-> +`playback/utils/playerGradient.ts` (202, base-driven Spotify wash in
-> HSL with 4.5:1 clamp, crossfade + tint blending, control/glow tint
-> guards) + test (228, 30: contrast sweep over 19 bases, richness on the
-> derivation, blend endpoints, tint fallback); +`utils/songArtworkUri.ts`
-> (20, one artwork-URL rule for the color cache key);
-> +`hooks/useColorPrewarm.ts` (88, idle neighbor warm with own queue read
-> + snapshot write-through); `PlayerBackground` 25→128 (two-layer 600ms
-> crossfade with layout-effect ordering + static scrim, hook-driven
-> palette); `PlayerArtwork` 91→169 (scaled glow twins, same ordering);
-> `PlayerControls` 278→283 + `PlayerSeek` 99→100 (accent prop, display
-> title + Inter medium artist); `PlayerScreen` 168→172 (accent + bg
+> +`playback/utils/playerGradient.ts` (254, tonal wash from base in HSL
+> with 4.5:1 clamp on all stops, readability-overlay constants +
+> worst-case helper, secondary-derived accent guard, crossfade blend;
+> glow helpers removed) + test (293, 32: contrast sweep over 19 bases,
+> bottom never black, richness incl. mid/bottom hue, overlay worst-case,
+> tint fallback); +`utils/songArtworkUri.ts` (20, one artwork-URL rule
+> for the color cache key); +`hooks/useColorPrewarm.ts` (88, idle
+> neighbor warm with own queue read + snapshot write-through);
+> +`components/BlurredBackdrop.tsx` (62, 32px blurred artwork at 0.75
+> opacity, self-crossfading swap, kill switch, instant under reduce
+> motion); `PlayerBackground` 25→129 (two-layer 600ms crossfade with
+> layout-effect ordering, backdrop + readability overlay, hook-driven
+> palette); `PlayerArtwork` 91→110 (single neutral shadow sharing the
+> pause scale); `PlayerControls` 278→283 + `PlayerSeek` 99→100 (accent
+> prop, display title + 70% artist); `PlayerScreen` 168→172 (accent + bg
 > props); `MiniplayerScreen` 317→315 (shared URL rule); `PlaybackSync`
 > 326→330 (mounts prewarm); `nativeSync` 287→273, store 217→210, types
-> 216→208 (`trackColors` trio removed: background was the only reader).
-> Suites 532 green (0 cancelled), `tsc --noEmit` clean. Working tree:
-> **301 files, 40,866 lines**. Re-baseline on commit.
+> 216→208 (`trackColors` trio removed: background was the only reader;
+> `glowTintFor`/`blendTints` removed: artwork was the only reader).
+> Suites 534 green (0 cancelled), `tsc --noEmit` clean. Working tree:
+> **302 files, 40,987 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
