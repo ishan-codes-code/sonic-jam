@@ -15,6 +15,9 @@ import { PlayerControls } from '../components/PlayerControls';
 import { PlayerBackground } from '../components/PlayerBackground';
 import { PlayerQueueDrawer } from '../components/PlayerQueueDrawer';
 import { useQueueSnapshotPrewarm } from '../hooks/useQueueSnapshotPrewarm';
+import { songArtworkUri } from '../utils/songArtworkUri';
+import { useArtworkColors } from '@/features/artwork-colors';
+import { controlTintFor } from '../utils/playerGradient';
 import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SongInfoDrawer } from '../components/SongInfoDrawer';
@@ -45,12 +48,12 @@ export const PlayerScreen = React.memo(() => {
     );
     const isPlaying = status === 'playing';
 
-    const artworkUri = useMemo(() => {
-        return currentSong?.image
-            ?? (currentSong?.youtubeId
-                ? `https://img.youtube.com/vi/${currentSong.youtubeId}/hqdefault.jpg`
-                : null);
-    }, [currentSong]);
+    const artworkUri = useMemo(() => songArtworkUri(currentSong), [currentSong]);
+
+    // Palette accent for the seek bar and active toggles (cache-shared with
+    // the background and artwork instances; falls back to white).
+    const { colors } = useArtworkColors(artworkUri);
+    const accentColor = useMemo(() => controlTintFor(colors), [colors]);
 
     // External share identity (youtubeId wins, else the iTunes id). The
     // backend UUID is never shared; without an external id there is no link.
@@ -97,7 +100,7 @@ export const PlayerScreen = React.memo(() => {
     return (
         <View className="flex-1 bg-black">
             {/* Immersive background with dynamic artwork colors */}
-            <PlayerBackground />
+            <PlayerBackground artworkUri={artworkUri} />
 
             <View className="flex-1 justify-between" style={{ paddingBottom: insets.bottom + 12 }}>
                 {/* Minimalist Top Bar */}
@@ -137,6 +140,7 @@ export const PlayerScreen = React.memo(() => {
                         onPrev={skipToPrevious}
                         repeatMode={repeatMode}
                         onToggleRepeat={toggleRepeatMode}
+                        accentColor={accentColor}
                     />
                 </View>
 

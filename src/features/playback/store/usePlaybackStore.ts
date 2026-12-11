@@ -5,7 +5,6 @@ import type {
   PlaybackStatus,
   PlaybackTrack,
   Song,
-  TrackColors,
   ExtendedRepeatMode,
   SleepTimer,
 } from "../types";
@@ -43,9 +42,6 @@ type PlaybackActions = {
   // Future: job support
   setPendingJobId: (jobId: string | null) => void;
 
-  // Track colors for dynamic gradient
-  setTrackColors: (colors: TrackColors | null) => void;
-
   // Repeat
   setRepeatMode: (mode: ExtendedRepeatMode) => void;
   setRepeatOnceUsed: (used: boolean) => void;
@@ -78,7 +74,6 @@ const initialState: PlaybackState = {
   error: null,
   streamUrl: null,
   pendingJobId: null,
-  trackColors: null,
   repeatMode: "off",
   repeatOnceUsed: false,
   shuffleEnabled: false,
@@ -177,8 +172,6 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
       set((state) =>
         state.pendingJobId === pendingJobId ? state : { pendingJobId },
       ),
-
-    setTrackColors: (trackColors) => set({ trackColors }),
 
     addTrackToMap: (track) =>
       set((state) => {

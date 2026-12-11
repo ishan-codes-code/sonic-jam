@@ -124,11 +124,6 @@ export type PlaybackStatus =
   | "stopped"
   | "error";
 
-export type TrackColors = {
-  primary: string;
-  secondary: string;
-};
-
 export type ExtendedRepeatMode = "off" | "queue" | "track" | "once";
 
 export type QueueType = "playlist" | "radio" | "manual";
@@ -170,9 +165,6 @@ export type PlaybackState = {
 
   // Stream state (direct playable URL returned on Song)
   streamUrl: string | null;
-
-  // Dynamic gradient colors extracted from artwork
-  trackColors: TrackColors | null;
 
   // Repeat mode
   repeatMode: ExtendedRepeatMode;

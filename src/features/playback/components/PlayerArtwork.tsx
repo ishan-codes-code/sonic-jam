@@ -14,6 +14,17 @@ import { usePlaybackStore } from '@/features/playback';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const ARTWORK_SIZE = SCREEN_WIDTH * 0.88;
 
+// Soft neutral shadow: dark and low-opacity for edge separation without a
+// halo. Explicit geometry (no tailwind shadow class) so both platforms get
+// the same modest shape — Android elevation ignores shadowColor anyway.
+const NEUTRAL_SHADOW_STYLE = {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    elevation: 10,
+} as const;
+
 const PAUSED_SCALE = 0.86;
 // Calm eased timing, zero overshoot: withTiming can never pass its target.
 const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
@@ -52,16 +63,24 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
     }));
 
     return (
-        // Shadow lives on a static layer behind the image: scaling a large
-        // shadowed, clipped view re-rasterizes the shadow every frame (iOS
-        // has no shadowPath from RN; Android redraws elevation + clip +
-        // bitmap). The layer carries its own background + radius — Android
-        // elevation needs an opaque outline to draw any shadow at all — and
-        // never scales, so the image transform composites free.
+        // Shadow lives on a single layer behind the image: it carries its
+        // own background + radius (Android elevation needs an opaque
+        // outline) and shares the pause-scale value, so the opaque backing
+        // never peeks out as a black patch around a shrunk artwork. It
+        // stays outside the clipped, hardware-textured image view, so only
+        // the shadow re-rasterizes during the short pause transition.
         <Animated.View className="self-center" style={animatedStyle}>
-            <View
-                className="absolute rounded-2xl bg-zinc-900 shadow-2xl"
-                style={{ width: ARTWORK_SIZE, height: ARTWORK_SIZE }}
+            {/* The shadow layer shares the pause-scale value as a sibling,
+                so it sits exactly behind the artwork at every scale.
+                Outside the hardware-textured view: texture upload would
+                clip the shadow spill. */}
+            <Animated.View
+                className="absolute rounded-2xl bg-zinc-900"
+                style={[
+                    { width: ARTWORK_SIZE, height: ARTWORK_SIZE },
+                    scaleStyle,
+                    NEUTRAL_SHADOW_STYLE,
+                ]}
             />
             {/* Inner view: the pause scale never conflicts with the outer
                 animatedStyle transforms. Hardware texture on Android uploads

@@ -362,6 +362,31 @@
 > green (17 cancelled: network-dependent config/version suites, same 17 on
 > the base commit), `tsc --noEmit` clean. Working tree:
 > **297 files, 40,164 lines**. Re-baseline on commit.
+> Structural delta (feat/immersive-player, Phase B: palette-driven player):
+> +`playback/utils/playerGradient.ts` (320, tonal wash from base in HSL
+> with post-overlay 4.5:1 clamp net (never fires on wash outputs),
+> overlay-alpha interpolation, blur-inclusive 3:1 accent guard with
+> lighten recovery, crossfade blend; glow helpers + `compositeBuiltStop`
+> removed) + test (450, 42: post-overlay sweep over 19 bases, no-fire +
+> no-olive pins, bottom never black, richness, overlay math, worst-case
+> + recovery tint outcomes); +`utils/songArtworkUri.ts` (20, one
+> artwork-URL rule for the color cache key); +`hooks/useColorPrewarm.ts`
+> (101, idle neighbor warm with own queue read + snapshot write-through,
+> store-index reconcile); +`components/BlurredBackdrop.tsx` (72, 32px
+> blurred artwork at 0.75 opacity, self-crossfading swap, kill switch,
+> onError unmount, instant under reduce motion);
+> `utils/queueSnapshotCache` 45→70 + test 68→100 (warm-index resolve +
+> neighbor helpers, 6 tests); `PlayerBackground` 25→129 (two-layer 600ms
+> crossfade with layout-effect ordering, backdrop + readability overlay,
+> hook-driven palette); `PlayerArtwork` 91→110 (single neutral shadow
+> sharing the pause scale); `PlayerControls` 278→311 + `PlayerSeek`
+> 99→100 (accent prop, display title + 70% artist, per-mode repeat
+> icons, state dots); `PlayerScreen` 168→172 (accent + bg props);
+> `MiniplayerScreen` 317→315 (shared URL rule); `PlaybackSync` 326→330
+> (mounts prewarm); `nativeSync` 287→273, store 217→210, types 216→208
+> (`trackColors` trio removed: background was the only reader). Suites
+> 550 green (0 cancelled), `tsc --noEmit` clean. Working tree: **302
+> files, 41,318 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.

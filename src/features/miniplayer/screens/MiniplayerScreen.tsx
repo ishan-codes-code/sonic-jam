@@ -23,6 +23,7 @@ import { MarqueeText } from '@/components/MarqueeText';
 import { useBottomSheet } from '@/features/drawer';
 import { useArtworkColors } from '@/features/artwork-colors';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
+import { songArtworkUri } from '@/features/playback/utils/songArtworkUri';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GestureDetector } from 'react-native-gesture-handler';
 import AddToPlaylistDrawer from '@/features/library/components/AddToPlaylistDrawer';
@@ -94,10 +95,7 @@ export default function MiniplayerScreen() {
     const isVisible = useMemo(() => currentSong !== null && status !== 'idle' && pathname !== '/player', [currentSong, status, pathname]);
     const isPlaying = status === 'playing';
 
-    const artworkUri = useMemo(() => {
-        if (!currentSong) return null;
-        return currentSong.image ?? (currentSong.youtubeId ? `https://img.youtube.com/vi/${currentSong.youtubeId}/hqdefault.jpg` : null);
-    }, [currentSong]);
+    const artworkUri = useMemo(() => songArtworkUri(currentSong), [currentSong]);
 
     const artworkSource = useMemo(() => (artworkUri ? { uri: artworkUri } : undefined), [artworkUri]);
     const artistNames = useMemo(
