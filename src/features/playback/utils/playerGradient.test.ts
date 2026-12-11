@@ -1,10 +1,11 @@
 // --------------------------------------------------------------------------
 // Tests for the player background math: every stop of every swept base
-// color keeps white text at 4.5:1 or better; the HSL derivation keeps
-// saturated inputs rich (top S >= 0.45, L in the wash band; mid and bottom
-// keep a visible hue) while greys stay neutral (S <= 0.1) and step down to
-// ~#101010; and the readability-overlay alphas hold 4.5:1 even over a
-// pure-white blurred backdrop.
+// color keeps white text at 4.5:1 or better on its post-overlay composite;
+// the clamp safety net no longer fires on wash outputs (vivid yellow tops
+// stay vivid); the HSL derivation keeps saturated inputs rich while greys
+// stay neutral; the readability-overlay alphas hold 4.5:1 even over a
+// pure-white blurred backdrop; and the accent guards at 3:1 against the
+// rendered mid stop.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner).
 // NODE_PATH is needed because this suite imports tinycolor2 and the /tmp
@@ -21,17 +22,20 @@ import tinycolor from 'tinycolor2';
 import {
   blendPlayerGradients,
   buildPlayerGradient,
-  compositeBuiltStop,
   controlTintFor,
   deriveWash,
+  dimByOverlay,
   guardControlTint,
+  overlayAlphaAt,
   overlayWorstCaseComposite,
+  postOverlayComposite,
   READABILITY_OVERLAY_BOTTOM_ALPHA,
   READABILITY_OVERLAY_TOP_ALPHA,
   type PlayerPaletteInput,
 } from './playerGradient';
 
 const MIN_CONTRAST = 4.5;
+const MIN_COMPONENT_CONTRAST = 3;
 
 const hsl = (h: number, s: number, l: number): string =>
   tinycolor({ h, s, l }).toHexString();
@@ -67,21 +71,53 @@ const SWEEP: { name: string; palette: PlayerPaletteInput }[] = [
 
 describe('buildPlayerGradient', () => {
   for (const { name, palette } of SWEEP) {
-    test(`${name}: every stop keeps white text at 4.5:1`, () => {
+    test(`${name}: every post-overlay stop keeps white text at 4.5:1`, () => {
       const gradient = buildPlayerGradient(palette);
       assert.equal(gradient.colors.length, 3);
       assert.deepEqual(gradient.locations, [0, 0.5, 1]);
-      for (const stop of gradient.colors) {
+      for (let i = 0; i < 3; i++) {
+        const stop = gradient.colors[i];
         assert.ok(tinycolor(stop).isValid(), `stop ${stop} parses`);
-        const composite = compositeBuiltStop(stop);
-        const ratio = tinycolor.readability('#FFFFFF', composite);
+        const rendered = postOverlayComposite(stop, gradient.locations[i]);
+        const ratio = tinycolor.readability('#FFFFFF', rendered);
         assert.ok(
           ratio >= MIN_CONTRAST,
-          `${name}: stop ${stop} composites to ${composite} (${ratio.toFixed(2)}:1)`,
+          `${name}: stop ${stop} renders as ${rendered} (${ratio.toFixed(2)}:1)`,
         );
       }
     });
   }
+
+  test('the clamp safety net does not fire on sweep inputs', () => {
+    for (const { name, palette } of SWEEP) {
+      const wash = deriveWash(palette?.base ?? '#121212');
+      const built = buildPlayerGradient(palette).colors;
+      for (const [label, derived, stop] of [
+        ['top', wash.top, built[0]],
+        ['mid', wash.mid, built[1]],
+        ['bottom', wash.bottom, built[2]],
+      ] as const) {
+        assert.equal(
+          stop,
+          `${derived}ff`,
+          `${name} ${label}: built stop matches the derivation (no clamp)`,
+        );
+      }
+    }
+  });
+
+  test('vivid yellow/green/cyan tops are not pushed to olive', () => {
+    for (const h of [60, 120, 180]) {
+      const base = hsl(h, 1, 0.5);
+      const built = buildPlayerGradient(sweepPalette(base)).colors[0];
+      assert.equal(built, `${deriveWash(base).top}ff`);
+      const { s, l } = tinycolor(built).toHsl();
+      assert.ok(
+        s >= 0.75 && l >= 0.37 && l <= 0.39,
+        `hue ${h}° top keeps S ${s.toFixed(2)} / L ${l.toFixed(2)}`,
+      );
+    }
+  });
 
   test('bottom stop is a dark tint, never black', () => {
     for (const { name, palette } of SWEEP) {
@@ -94,7 +130,7 @@ describe('buildPlayerGradient', () => {
     }
   });
 
-  test('clamped stops stay colorful: saturated hues keep S >= 0.45 up top', () => {
+  test('built tops stay colorful: saturated hues keep S >= 0.45 up top', () => {
     for (const h of [0, 60, 120, 180, 240, 300]) {
       const gradient = buildPlayerGradient(sweepPalette(hsl(h, 1, 0.5)));
       const { s } = tinycolor(gradient.colors[0]).toHsl();
@@ -110,10 +146,10 @@ describe('buildPlayerGradient', () => {
       base: 'not-a-color',
       secondary: 'junk',
     });
-    for (const stop of gradient.colors) {
+    for (let i = 0; i < 3; i++) {
       const ratio = tinycolor.readability(
         '#FFFFFF',
-        compositeBuiltStop(stop),
+        postOverlayComposite(gradient.colors[i], gradient.locations[i]),
       );
       assert.ok(ratio >= MIN_CONTRAST);
     }
@@ -234,6 +270,24 @@ describe('blendPlayerGradients', () => {
   });
 });
 
+describe('overlayAlphaAt', () => {
+  test('flat 0.55 across the top half, ramping to 0.7 at the bottom', () => {
+    assert.equal(overlayAlphaAt(0), READABILITY_OVERLAY_TOP_ALPHA);
+    assert.equal(overlayAlphaAt(0.25), READABILITY_OVERLAY_TOP_ALPHA);
+    assert.equal(overlayAlphaAt(0.5), READABILITY_OVERLAY_TOP_ALPHA);
+    assert.equal(overlayAlphaAt(1), READABILITY_OVERLAY_BOTTOM_ALPHA);
+    assert.ok(Math.abs(overlayAlphaAt(0.75) - 0.625) < 1e-9);
+  });
+
+  test('dimming matches the worst-case math', () => {
+    assert.equal(dimByOverlay('#ffffff', 0.55), '#737373');
+    assert.equal(
+      postOverlayComposite('#ffffff', 0),
+      overlayWorstCaseComposite(READABILITY_OVERLAY_TOP_ALPHA),
+    );
+  });
+});
+
 describe('readability overlay', () => {
   test('shipped alphas hold 4.5:1 over a pure-white backdrop', () => {
     for (const alpha of [
@@ -255,9 +309,33 @@ describe('guardControlTint', () => {
     assert.equal(guardControlTint('#e8c872', '#1a1a1a'), '#e8c872');
     assert.equal(guardControlTint('#333333', '#1a1a1a'), '#FFFFFF');
   });
+
+  test('pins the 3:1 component threshold', () => {
+    // 3.24:1 — kept at 3:1, would fall back at the 4.5:1 text standard.
+    const keptRatio = tinycolor.readability('#239cc3', '#0c436e');
+    assert.ok(keptRatio >= 3 && keptRatio < 4.5);
+    assert.equal(guardControlTint('#239cc3', '#0c436e'), '#239cc3');
+    // 2.90:1 — falls back (the dark-brown tint against its dimmed mid).
+    const droppedRatio = tinycolor.readability('#9d503b', '#311705');
+    assert.ok(droppedRatio < 3);
+    assert.equal(guardControlTint('#9d503b', '#311705'), '#FFFFFF');
+  });
 });
 
 describe('controlTintFor', () => {
+  test('vivid teal and cyan secondaries pass', () => {
+    for (const [palette, expected, hueLo, hueHi] of [
+      [{ base: '#14b8a6', secondary: '#175e59' }, '#29a89f', 150, 200],
+      [{ base: '#06b6d4', secondary: '#155e75' }, '#239cc3', 180, 220],
+    ] as const) {
+      const tint = controlTintFor(palette);
+      assert.equal(tint, expected);
+      const { h, s } = tinycolor(tint).toHsl();
+      assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
+      assert.ok(h > hueLo && h < hueHi, `tint ${tint} keeps its hue`);
+    }
+  });
+
   test('light secondaries lift into a kept hue-family tint', () => {
     const palette = { base: '#c0392b', secondary: '#c9905a' };
     const tint = controlTintFor(palette);
@@ -265,15 +343,29 @@ describe('controlTintFor', () => {
     const { h, s } = tinycolor(tint).toHsl();
     assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
     assert.ok(h < 60 && h >= 0, `tint ${tint} keeps the warm hue`);
-    const backdrop = compositeBuiltStop(
+    const backdrop = dimByOverlay(
       buildPlayerGradient(palette).colors[1],
+      READABILITY_OVERLAY_TOP_ALPHA,
     );
-    assert.ok(tinycolor.readability(tint, backdrop) >= MIN_CONTRAST);
+    assert.ok(
+      tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+    );
+  });
+
+  test('guards against the rendered mid at 3:1', () => {
+    const palette = { base: '#14b8a6', secondary: '#175e59' };
+    const mid = buildPlayerGradient(palette).colors[1];
+    const expected = guardControlTint(
+      tinycolor(palette.secondary).lighten(18).toHexString(),
+      dimByOverlay(mid, READABILITY_OVERLAY_TOP_ALPHA),
+    );
+    assert.equal(controlTintFor(palette), expected);
   });
 
   test('dark secondaries and null fall back to white', () => {
     for (const palette of [
       { base: '#c0392b', secondary: '#5a2e22' },
+      { base: '#92400e', secondary: '#3f2417' },
       { base: '#2255cc', secondary: '#1a1a1a' },
       null,
     ] as PlayerPaletteInput[]) {
@@ -285,9 +377,12 @@ describe('controlTintFor', () => {
     const palette = { base: '#808080', secondary: '#808080' };
     const neutral = controlTintFor(palette);
     assert.ok(tinycolor(neutral).toHsl().s <= 0.1);
-    const backdrop = compositeBuiltStop(
+    const backdrop = dimByOverlay(
       buildPlayerGradient(palette).colors[1],
+      READABILITY_OVERLAY_TOP_ALPHA,
     );
-    assert.ok(tinycolor.readability(neutral, backdrop) >= MIN_CONTRAST);
+    assert.ok(
+      tinycolor.readability(neutral, backdrop) >= MIN_COMPONENT_CONTRAST,
+    );
   });
 });

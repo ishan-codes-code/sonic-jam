@@ -7,10 +7,12 @@
 // The wash derives from the RAW vibrant base (not the darkened service
 // primary, which muddies): a Spotify-style single-hue gradient, rich at
 // the top and stepping down to a dark tint at the bottom — never black.
-// Readability is non-negotiable: every stop is checked against white text
-// at 4.5:1 and darkened (hue and saturation preserved) until it passes,
-// and the black overlay over the blurred backdrop carries its own
-// worst-case guarantee (see overlayWorstCaseComposite).
+// Readability is non-negotiable: every stop is checked post-overlay
+// against white text at 4.5:1, with a darken-until-pass safety net that no
+// longer fires on wash outputs, and the black overlay over the blurred
+// backdrop carries its own worst-case guarantee
+// (see overlayWorstCaseComposite). The accent guards at 3:1, the
+// UI-component standard, against the rendered mid stop.
 // --------------------------------------------------------------------------
 
 import tinycolor from "tinycolor2";
@@ -43,6 +45,8 @@ export type WashStops = {
 const LOCATIONS: [number, number, number] = [0, 0.5, 1];
 const OPAQUE = 0xff;
 const MIN_CONTRAST = 4.5;
+// UI-component contrast standard (text uses 4.5:1).
+const MIN_COMPONENT_CONTRAST = 3;
 
 // Wash bands: chromatic hues keep their hue with input-scaled saturation
 // and per-stop lightness bands; dark inputs rise to each floor and light
@@ -133,37 +137,75 @@ export function deriveWash(base: string): WashStops {
   };
 }
 
+// Readability overlay over the blurred backdrop: uniform black at the top
+// alpha — the minimum that holds 4.5:1 over a pure-white worst case — with
+// a slight extra darkening toward the controls zone.
+export const READABILITY_OVERLAY_TOP_ALPHA = 0.55;
+export const READABILITY_OVERLAY_BOTTOM_ALPHA = 0.7;
+export const READABILITY_OVERLAY_LOCATIONS: [number, number, number] = [
+  0, 0.5, 1,
+];
+export const READABILITY_OVERLAY_COLORS: [string, string, string] = [
+  `rgba(0,0,0,${READABILITY_OVERLAY_TOP_ALPHA})`,
+  `rgba(0,0,0,${READABILITY_OVERLAY_TOP_ALPHA})`,
+  `rgba(0,0,0,${READABILITY_OVERLAY_BOTTOM_ALPHA})`,
+];
+
 /**
- * Composite a built (alpha-baked) stop over black — what white text
- * actually sits on. Used by the tint guard and the contrast sweep.
+ * Overlay alpha at a gradient location, piecewise-linear over the overlay
+ * stops (flat 0.55 across the top half, ramping to 0.7 at the bottom).
+ * Endpoint constants return exactly so tests can pin them.
  */
-export function compositeBuiltStop(stop: string): string {
-  const { r, g, b, a } = tinycolor(stop).toRgb();
+export function overlayAlphaAt(location: number): number {
+  const [, mid, end] = READABILITY_OVERLAY_LOCATIONS;
+  if (location <= mid) return READABILITY_OVERLAY_TOP_ALPHA;
+  if (location >= end) return READABILITY_OVERLAY_BOTTOM_ALPHA;
+  const t = (location - mid) / (end - mid);
+  return (
+    READABILITY_OVERLAY_TOP_ALPHA +
+    (READABILITY_OVERLAY_BOTTOM_ALPHA - READABILITY_OVERLAY_TOP_ALPHA) * t
+  );
+}
+
+/**
+ * Dim a color by an overlay alpha: rgb × (1 − alpha). The single dimming
+ * implementation behind both the post-overlay composite and the tint guard.
+ */
+export function dimByOverlay(color: string, alpha: number): string {
+  const { r, g, b } = tinycolor(color).toRgb();
+  const k = 1 - alpha;
   return tinycolor({
-    r: Math.round(r * a),
-    g: Math.round(g * a),
-    b: Math.round(b * a),
+    r: Math.round(r * k),
+    g: Math.round(g * k),
+    b: Math.round(b * k),
   }).toHexString();
 }
 
 /**
- * Darken a stop color until white text over its black-composite reaches
- * 4.5:1. Returns the darkened color (alpha applied separately), so the
- * rendered composite is exactly the checked one. Hue and saturation are
- * preserved — clamped stops go deep, never muddy. Terminates: the composite
- * of black at any alpha is black (21:1).
+ * Post-overlay composite of a built stop: the stop dimmed by the overlay
+ * alpha at its gradient location — what white text actually sits on.
  */
-function clampStop(color: string, alphaByte: number): string {
+export function postOverlayComposite(
+  stop: string,
+  location: number,
+): string {
+  return dimByOverlay(stop, overlayAlphaAt(location));
+}
+
+/**
+ * Safety net: darken a stop color until white text over its post-overlay
+ * composite reaches 4.5:1. Returns the darkened color (alpha applied
+ * separately), so the rendered composite is exactly the checked one. Hue
+ * and saturation are preserved. The overlay dims every stop so much that
+ * this no longer fires on wash outputs — yellow tops stay vivid — but the
+ * net stays for the function contract. Terminates: post-overlay black is
+ * black (21:1).
+ */
+function clampStop(color: string, location: number): string {
   let current = tinycolor(color);
   for (let i = 0; i < 25; i++) {
-    const { r, g, b } = current.toRgb();
-    const a = alphaByte / 255;
-    const composite = tinycolor({
-      r: Math.round(r * a),
-      g: Math.round(g * a),
-      b: Math.round(b * a),
-    }).toHexString();
-    if (tinycolor.readability("#FFFFFF", composite) >= MIN_CONTRAST) {
+    const rendered = postOverlayComposite(current.toHexString(), location);
+    if (tinycolor.readability("#FFFFFF", rendered) >= MIN_CONTRAST) {
       return current.toHexString();
     }
     current = current.darken(4);
@@ -175,11 +217,15 @@ export function buildPlayerGradient(
   palette: PlayerPaletteInput,
 ): PlayerGradient {
   const wash = deriveWash(palette?.base ?? FALLBACK_BASE);
-  const stop = (color: string): string =>
-    clampStop(color, OPAQUE) + toHexByte(OPAQUE);
+  const stop = (color: string, location: number): string =>
+    clampStop(color, location) + toHexByte(OPAQUE);
   // 8-digit throughout so crossfade blends round-trip exactly.
   return {
-    colors: [stop(wash.top), stop(wash.mid), stop(wash.bottom)],
+    colors: [
+      stop(wash.top, LOCATIONS[0]),
+      stop(wash.mid, LOCATIONS[1]),
+      stop(wash.bottom, LOCATIONS[2]),
+    ],
     locations: LOCATIONS,
   };
 }
@@ -207,20 +253,6 @@ export function blendPlayerGradients(
   };
 }
 
-// Readability overlay over the blurred backdrop: uniform black at the top
-// alpha — the minimum that holds 4.5:1 over a pure-white worst case — with
-// a slight extra darkening toward the controls zone.
-export const READABILITY_OVERLAY_TOP_ALPHA = 0.55;
-export const READABILITY_OVERLAY_BOTTOM_ALPHA = 0.7;
-export const READABILITY_OVERLAY_LOCATIONS: [number, number, number] = [
-  0, 0.5, 1,
-];
-export const READABILITY_OVERLAY_COLORS: [string, string, string] = [
-  `rgba(0,0,0,${READABILITY_OVERLAY_TOP_ALPHA})`,
-  `rgba(0,0,0,${READABILITY_OVERLAY_TOP_ALPHA})`,
-  `rgba(0,0,0,${READABILITY_OVERLAY_BOTTOM_ALPHA})`,
-];
-
 /**
  * Worst case for the overlay math: the blurred backdrop at full white, so
  * white text sits on (1 − alpha) × white. The shipped alphas must hold
@@ -233,20 +265,27 @@ export function overlayWorstCaseComposite(alpha: number): string {
 
 /** Contrast guard: keep the tint only if it reads against the backdrop. */
 export function guardControlTint(tint: string, backdrop: string): string {
-  return tinycolor.readability(tint, backdrop) >= MIN_CONTRAST
+  return tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST
     ? tinycolor(tint).toHexString()
     : "#FFFFFF";
 }
 
 /**
  * Light accent tint for the seek bar and active toggles: the service
- * secondary lifted 18 points and guarded against the mid-stop composite —
- * the brightest the wash gets anywhere near the controls — falling back
- * to white. The wash itself still derives from base only.
+ * secondary lifted 18 points and guarded at 3:1 (the UI-component
+ * standard) against the mid stop dimmed by the TOP overlay alpha —
+ * falling back to white. The top alpha, not the controls-zone value, is
+ * the closer estimate of the true rendered stack: this model ignores the
+ * blur layer's brightening, so the smaller dim factor compensates — and it
+ * keeps vivid teals passing while dark browns stay white. The wash itself
+ * still derives from base only.
  */
 export function controlTintFor(palette: PlayerPaletteInput): string {
   const gradient = buildPlayerGradient(palette);
-  const backdrop = compositeBuiltStop(gradient.colors[1]);
+  const backdrop = dimByOverlay(
+    gradient.colors[1],
+    READABILITY_OVERLAY_TOP_ALPHA,
+  );
   const tint = tinycolor(sanitize(palette?.secondary, FALLBACK_SECONDARY))
     .lighten(18)
     .toHexString();

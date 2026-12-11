@@ -385,23 +385,26 @@
   same 17 on the base commit), `tsc --noEmit` clean. Working tree:
   **297 files, 40,164 lines**.
 - Structural delta (feat/immersive-player, Phase B: palette-driven player):
-  +`playback/utils/playerGradient.ts` (254, tonal wash from base in HSL,
-  4.5:1 clamp on all stops, readability-overlay math, secondary-derived
-  accent, crossfade blend) + test (293, 32: sweep + bottom-tint, richness
-  incl. mid/bottom hue, overlay worst-case, tint fallback);
+  +`playback/utils/playerGradient.ts` (293, tonal wash from base in HSL,
+  post-overlay 4.5:1 clamp net (never fires), overlay interpolation,
+  3:1 accent guard vs rendered mid, crossfade blend) + test (388, 39:
+  post-overlay sweep, no-fire + no-olive pins, richness, overlay math,
+  3:1 threshold + vivid/dark tint outcomes);
   +`utils/songArtworkUri.ts` (20, one cache-key rule);
   +`hooks/useColorPrewarm.ts` (88, idle warm + snapshot write-through);
   +`components/BlurredBackdrop.tsx` (62, 32px blurred artwork @0.75 with
   kill switch, instant under reduce motion).
   `PlayerBackground` 25→129 (600ms crossfade, layout-effect ordering,
   backdrop + readability overlay); `PlayerArtwork` 91→110 (single neutral
-  shadow, shared pause scale); `PlayerControls` 278→283 + `PlayerSeek`
-  99→100 (accent, display title, 70% artist); `PlayerScreen` 168→172;
-  `MiniplayerScreen` 317→315 (shared rule); `PlaybackSync` 326→330
-  (mounts prewarm); `nativeSync` 287→273, store 217→210, types 216→208
-  (`trackColors` trio removed). `glowTintFor`/`blendTints` removed
-  (artwork was the only reader). Suites 534 green (0 cancelled),
-  `tsc --noEmit` clean. Working tree: **302 files, 40,987 lines**.
+  shadow, shared pause scale); `PlayerControls` 278→311 + `PlayerSeek`
+  99→100 (accent, display title, 70% artist, per-mode repeat icons +
+  state dots); `PlayerScreen` 168→172; `MiniplayerScreen` 317→315
+  (shared rule); `PlaybackSync` 326→330 (mounts prewarm); `nativeSync`
+  287→273, store 217→210, types 216→208 (`trackColors` trio removed).
+  `glowTintFor`/`blendTints` removed (artwork was the only reader);
+  `compositeBuiltStop` removed (superseded by post-overlay composite).
+  Suites 541 green (0 cancelled), `tsc --noEmit` clean. Working tree:
+  **302 files, 41,149 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

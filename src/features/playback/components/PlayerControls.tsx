@@ -8,6 +8,7 @@ import {
   X,
   PlusCircle,
   Repeat,
+  Repeat1,
   Timer,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
@@ -90,6 +91,17 @@ const PLAY_ICON_CROSSFADE_STYLE = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
+// Active-state dot under toggle icons (Spotify-style): absolute inside the
+// 44px button so it never shifts layout; accent-colored so the state reads
+// even when the accent falls back to white.
+const STATE_DOT_STYLE = {
+  position: "absolute",
+  bottom: 6,
+  width: 4,
+  height: 4,
+  borderRadius: 2,
+  alignSelf: "center",
+} as const;
 
 interface PlayerControlsProps {
   currentSong: Song;
@@ -119,6 +131,14 @@ export const PlayerControls = memo(function PlayerControls({
 }: PlayerControlsProps) {
   const { open } = useBottomSheet();
   const sleepTimer = usePlaybackStore((state) => state.sleepTimer);
+
+  // Every repeat mode except off is active. track/once show the Repeat1
+  // glyph; once is unreachable (nothing sets it, the store doesn't persist
+  // it, and toggle folds it to off), so it renders exactly like track — the
+  // least confusing treatment if the state ever surfaces.
+  const repeatActive = repeatMode !== "off";
+  const RepeatIcon =
+    repeatMode === "track" || repeatMode === "once" ? Repeat1 : Repeat;
 
   const handleOpenAddToPlaylist = useCallback(() => {
     if (currentSong) {
@@ -191,22 +211,25 @@ export const PlayerControls = memo(function PlayerControls({
           onPress={onToggleRepeat}
           scaleTo={0.92}
           feedback="timing"
-          accessibilityLabel="Toggle repeat"
+          accessibilityLabel={`Repeat: ${repeatMode}`}
           style={ICON_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Animated.View key={repeatMode} entering={FadeIn.duration(180)}>
             <Icon
-              as={Repeat}
+              as={RepeatIcon}
               // Dynamic hex via color prop when active (className can't take
               // it); inactive keeps the muted theme class. Never both.
-              color={repeatMode === "track" ? accentColor : undefined}
-              className={
-                repeatMode === "track" ? undefined : "text-muted-foreground"
-              }
+              color={repeatActive ? accentColor : undefined}
+              className={repeatActive ? undefined : "text-muted-foreground"}
               size={22}
             />
           </Animated.View>
+          {repeatActive ? (
+            <View
+              style={[STATE_DOT_STYLE, { backgroundColor: accentColor }]}
+            />
+          ) : null}
         </AnimatedPressable>
 
         <AnimatedPressable
@@ -276,6 +299,11 @@ export const PlayerControls = memo(function PlayerControls({
             className={sleepTimer ? undefined : "text-muted-foreground"}
             size={22}
           />
+          {sleepTimer ? (
+            <View
+              style={[STATE_DOT_STYLE, { backgroundColor: accentColor }]}
+            />
+          ) : null}
         </AnimatedPressable>
       </View>
     </Animated.View>
