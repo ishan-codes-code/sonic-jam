@@ -12,7 +12,8 @@
 // longer fires on wash outputs, and the black overlay over the blurred
 // backdrop carries its own worst-case guarantee
 // (see overlayWorstCaseComposite). The accent guards at 3:1, the
-// UI-component standard, against the rendered mid stop.
+// UI-component standard, against the blur-inclusive worst case, recovering
+// via lightening before falling back to white.
 // --------------------------------------------------------------------------
 
 import tinycolor from "tinycolor2";
@@ -151,6 +152,10 @@ export const READABILITY_OVERLAY_COLORS: [string, string, string] = [
   `rgba(0,0,0,${READABILITY_OVERLAY_BOTTOM_ALPHA})`,
 ];
 
+// Blurred-backdrop opacity over the wash — single source shared with the
+// BlurredBackdrop component (imported there, never duplicated).
+export const BACKDROP_OPACITY = 0.75;
+
 /**
  * Overlay alpha at a gradient location, piecewise-linear over the overlay
  * stops (flat 0.55 across the top half, ramping to 0.7 at the bottom).
@@ -270,24 +275,46 @@ export function guardControlTint(tint: string, backdrop: string): string {
     : "#FFFFFF";
 }
 
+// Weakest overlay in the controls zone: the tint guard takes the brightest
+// the zone gets, so a passing tint reads everywhere below it.
+const TINT_WORST_CASE_LOCATION = 0.7;
+
+/**
+ * Worst-case tint backdrop: pure-white artwork at backdrop opacity over the
+ * mid stop, then the weakest controls-zone overlay. The tint must read 3:1
+ * here — real artwork is dimmer than white, so it only reads better.
+ */
+export function tintWorstCaseBackdrop(midStop: string): string {
+  const overWash = tinycolor
+    .mix(midStop, "#FFFFFF", BACKDROP_OPACITY * 100)
+    .toHexString();
+  return dimByOverlay(overWash, overlayAlphaAt(TINT_WORST_CASE_LOCATION));
+}
+
+// Accent recovery: a failing tint lightens in small steps (hue preserved)
+// before giving up to white.
+const TINT_LIGHTEN_STEP = 4;
+const TINT_LIGHTEN_STEPS = 12;
+
 /**
  * Light accent tint for the seek bar and active toggles: the service
  * secondary lifted 18 points and guarded at 3:1 (the UI-component
- * standard) against the mid stop dimmed by the TOP overlay alpha —
- * falling back to white. The top alpha, not the controls-zone value, is
- * the closer estimate of the true rendered stack: this model ignores the
- * blur layer's brightening, so the smaller dim factor compensates — and it
- * keeps vivid teals passing while dark browns stay white. The wash itself
- * still derives from base only.
+ * standard) against the blur-inclusive worst case. A failing tint
+ * lightens in steps until it passes (hue preserved); if it never passes,
+ * white. The wash itself still derives from base only.
  */
 export function controlTintFor(palette: PlayerPaletteInput): string {
   const gradient = buildPlayerGradient(palette);
-  const backdrop = dimByOverlay(
-    gradient.colors[1],
-    READABILITY_OVERLAY_TOP_ALPHA,
-  );
-  const tint = tinycolor(sanitize(palette?.secondary, FALLBACK_SECONDARY))
-    .lighten(18)
-    .toHexString();
-  return guardControlTint(tint, backdrop);
+  const backdrop = tintWorstCaseBackdrop(gradient.colors[1]);
+  let current = tinycolor(
+    sanitize(palette?.secondary, FALLBACK_SECONDARY),
+  ).lighten(18);
+  for (let i = 0; i <= TINT_LIGHTEN_STEPS; i++) {
+    const hex = current.toHexString();
+    if (tinycolor.readability(hex, backdrop) >= MIN_COMPONENT_CONTRAST) {
+      return hex;
+    }
+    current = tinycolor(hex).lighten(TINT_LIGHTEN_STEP);
+  }
+  return "#FFFFFF";
 }

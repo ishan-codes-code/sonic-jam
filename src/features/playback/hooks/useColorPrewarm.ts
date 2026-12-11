@@ -8,7 +8,10 @@ import {
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import {
   getCachedQueueSnapshot,
+  patchCachedSnapshotIndex,
+  resolveWarmIndex,
   setCachedQueueSnapshot,
+  warmNeighborIndexes,
 } from "../utils/queueSnapshotCache";
 import type { DrawerQueueItem } from "../utils/queueDrawerHelpers";
 import { songArtworkUri } from "../utils/songArtworkUri";
@@ -47,7 +50,17 @@ export function useColorPrewarm(): void {
           let snapIndex: number;
           const snapshot = getCachedQueueSnapshot();
           if (snapshot && readRevisionRef.current === queueRevision) {
-            ({ queue, activeIndex: snapIndex } = snapshot);
+            ({ queue } = snapshot);
+            // The cached index can lag the store (skips publish the
+            // transition without touching the cache): the store's live
+            // index wins, patched back so later readers see it too. No
+            // native read. Fresh reads below are already live, so only
+            // cached seeds reconcile.
+            const storeIndex = usePlaybackStore.getState().activeIndex;
+            snapIndex = resolveWarmIndex(snapshot.activeIndex, storeIndex);
+            if (snapIndex !== snapshot.activeIndex) {
+              patchCachedSnapshotIndex(snapIndex);
+            }
           } else {
             const [liveQueue, rawIndex] = await Promise.all([
               TrackPlayer.getQueue(),
@@ -61,7 +74,7 @@ export function useColorPrewarm(): void {
           }
           if (cancelled) return;
           const { trackMap } = usePlaybackStore.getState();
-          for (const i of [snapIndex - 1, snapIndex + 1, snapIndex + 2]) {
+          for (const i of warmNeighborIndexes(snapIndex, queue.length)) {
             const item = queue[i];
             if (!item?.mediaId) continue;
             // Songs come from the track map (same refs the player renders);

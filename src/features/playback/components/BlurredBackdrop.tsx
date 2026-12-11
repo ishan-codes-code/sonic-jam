@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Dimensions, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { BACKDROP_OPACITY } from '../utils/playerGradient';
 
 /**
  * Kill switch for the blurred-artwork layer: when false the player falls
@@ -13,8 +14,6 @@ export const BACKDROP_BLUR_ENABLED = true;
 // small blur radius melts the rest. 32px keeps the decode + blur cheap.
 const SOURCE_SIZE = 32;
 const BLUR_RADIUS = 10;
-// Lets the tonal wash read through while the blur adds multi-hue richness.
-const BACKDROP_OPACITY = 0.75;
 // Matches the wash crossfade so the two ease in step.
 const SWAP_CROSSFADE_MS = 600;
 
@@ -38,7 +37,13 @@ export const BlurredBackdrop = React.memo(function BlurredBackdrop({
     artworkUri: string | null;
 }) {
     const reduceMotion = useReducedMotion();
-    if (!artworkUri) return null;
+    // Failed URIs unmount the image (wash only) instead of sitting on a
+    // broken load. A new URI renders normally; the ref guards the error
+    // handler so an old request's late error never hides newer artwork.
+    const [failedUri, setFailedUri] = useState<string | null>(null);
+    const uriRef = useRef(artworkUri);
+    uriRef.current = artworkUri;
+    if (!artworkUri || failedUri === artworkUri) return null;
     return (
         <View
             className="absolute inset-0 items-center justify-center overflow-hidden"
@@ -56,6 +61,11 @@ export const BlurredBackdrop = React.memo(function BlurredBackdrop({
                 blurRadius={BLUR_RADIUS}
                 cachePolicy="memory-disk"
                 transition={reduceMotion ? 0 : SWAP_CROSSFADE_MS}
+                onError={() => {
+                    if (uriRef.current === artworkUri) {
+                        setFailedUri(artworkUri);
+                    }
+                }}
             />
         </View>
     );

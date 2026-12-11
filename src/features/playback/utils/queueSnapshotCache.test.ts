@@ -16,7 +16,9 @@ import {
   clearCachedQueueSnapshot,
   getCachedQueueSnapshot,
   patchCachedSnapshotIndex,
+  resolveWarmIndex,
   setCachedQueueSnapshot,
+  warmNeighborIndexes,
 } from './queueSnapshotCache';
 
 const SNAP_A = {
@@ -64,5 +66,35 @@ describe('queueSnapshotCache', () => {
     clearCachedQueueSnapshot();
     patchCachedSnapshotIndex(3);
     assert.equal(getCachedQueueSnapshot(), null);
+  });
+});
+
+describe('resolveWarmIndex', () => {
+  test('stale cache: the live store index wins', () => {
+    assert.equal(resolveWarmIndex(5, 7), 7);
+  });
+
+  test('null store index trusts the snapshot', () => {
+    assert.equal(resolveWarmIndex(5, null), 5);
+  });
+
+  test('agreeing indexes pass through', () => {
+    assert.equal(resolveWarmIndex(5, 5), 5);
+  });
+});
+
+describe('warmNeighborIndexes', () => {
+  test('previous one, next two', () => {
+    assert.deepEqual(warmNeighborIndexes(3, 10), [2, 4, 5]);
+  });
+
+  test('bounds-checked at the head and tail', () => {
+    assert.deepEqual(warmNeighborIndexes(0, 10), [1, 2]);
+    assert.deepEqual(warmNeighborIndexes(9, 10), [8]);
+    assert.deepEqual(warmNeighborIndexes(0, 1), []);
+  });
+
+  test('stale index beyond the end warms nothing', () => {
+    assert.deepEqual(warmNeighborIndexes(7, 5), []);
   });
 });

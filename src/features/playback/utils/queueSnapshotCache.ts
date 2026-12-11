@@ -40,6 +40,31 @@ export function patchCachedSnapshotIndex(activeIndex: number): void {
   }
 }
 
+/**
+ * Resolve which index to warm from: the store's live index wins over a
+ * possibly-stale snapshot (skips publish the transition without touching
+ * the cache). A null store index trusts the snapshot.
+ */
+export function resolveWarmIndex(
+  snapshotIndex: number,
+  storeIndex: number | null,
+): number {
+  return storeIndex ?? snapshotIndex;
+}
+
+/**
+ * Neighbor indexes to warm around the active one: the previous item and
+ * the next two, bounds-checked against the queue length.
+ */
+export function warmNeighborIndexes(
+  activeIndex: number,
+  queueLength: number,
+): number[] {
+  return [activeIndex - 1, activeIndex + 1, activeIndex + 2].filter(
+    (i) => i >= 0 && i < queueLength,
+  );
+}
+
 export function clearCachedQueueSnapshot(): void {
   snapshot = null;
 }

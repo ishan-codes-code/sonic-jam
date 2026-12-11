@@ -5,7 +5,7 @@
 // stay vivid); the HSL derivation keeps saturated inputs rich while greys
 // stay neutral; the readability-overlay alphas hold 4.5:1 even over a
 // pure-white blurred backdrop; and the accent guards at 3:1 against the
-// rendered mid stop.
+// blur-inclusive worst case, recovering via lightening before white.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner).
 // NODE_PATH is needed because this suite imports tinycolor2 and the /tmp
@@ -20,6 +20,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import tinycolor from 'tinycolor2';
 import {
+  BACKDROP_OPACITY,
   blendPlayerGradients,
   buildPlayerGradient,
   controlTintFor,
@@ -31,6 +32,7 @@ import {
   postOverlayComposite,
   READABILITY_OVERLAY_BOTTOM_ALPHA,
   READABILITY_OVERLAY_TOP_ALPHA,
+  tintWorstCaseBackdrop,
   type PlayerPaletteInput,
 } from './playerGradient';
 
@@ -322,64 +324,124 @@ describe('guardControlTint', () => {
   });
 });
 
-describe('controlTintFor', () => {
-  test('vivid teal and cyan secondaries pass', () => {
-    for (const [palette, expected, hueLo, hueHi] of [
-      [{ base: '#14b8a6', secondary: '#175e59' }, '#29a89f', 150, 200],
-      [{ base: '#06b6d4', secondary: '#155e75' }, '#239cc3', 180, 220],
-    ] as const) {
-      const tint = controlTintFor(palette);
-      assert.equal(tint, expected);
-      const { h, s } = tinycolor(tint).toHsl();
-      assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
-      assert.ok(h > hueLo && h < hueHi, `tint ${tint} keeps its hue`);
-    }
+describe('tintWorstCaseBackdrop', () => {
+  test('white artwork over the mid, then the weakest controls-zone overlay', () => {
+    assert.equal(BACKDROP_OPACITY, 0.75);
+    assert.ok(Math.abs(overlayAlphaAt(0.7) - 0.61) < 1e-9);
+    assert.equal(tintWorstCaseBackdrop('#6e330cff'), '#55504c');
+    assert.equal(tintWorstCaseBackdrop('#ffffffff'), '#636363');
   });
+});
 
-  test('light secondaries lift into a kept hue-family tint', () => {
-    const palette = { base: '#c0392b', secondary: '#c9905a' };
+describe('controlTintFor', () => {
+  test('CodeRabbit palette recovers to a vivid orange, not the raw tint', () => {
+    const palette = { base: '#92400e', secondary: '#772d00' };
+    const raw = tinycolor(palette.secondary).lighten(18).toHexString();
+    assert.equal(raw, '#d35000');
     const tint = controlTintFor(palette);
-    assert.notEqual(tint, '#FFFFFF');
+    assert.notEqual(tint, raw);
+    assert.equal(tint, '#ff8538');
     const { h, s } = tinycolor(tint).toHsl();
-    assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
-    assert.ok(h < 60 && h >= 0, `tint ${tint} keeps the warm hue`);
-    const backdrop = dimByOverlay(
+    assert.ok(Math.abs(h - 23) < 5, `tint ${tint} keeps its hue`);
+    assert.ok(s > 0.8, `tint ${tint} keeps its saturation`);
+    const backdrop = tintWorstCaseBackdrop(
       buildPlayerGradient(palette).colors[1],
-      READABILITY_OVERLAY_TOP_ALPHA,
     );
     assert.ok(
       tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
     );
   });
 
-  test('guards against the rendered mid at 3:1', () => {
-    const palette = { base: '#14b8a6', secondary: '#175e59' };
-    const mid = buildPlayerGradient(palette).colors[1];
-    const expected = guardControlTint(
-      tinycolor(palette.secondary).lighten(18).toHexString(),
-      dimByOverlay(mid, READABILITY_OVERLAY_TOP_ALPHA),
-    );
-    assert.equal(controlTintFor(palette), expected);
+  test('vivid teal and cyan recover, staying vivid', () => {
+    for (const [palette, expected, hueLo, hueHi] of [
+      [{ base: '#14b8a6', secondary: '#175e59' }, '#2db8af', 150, 200],
+      [{ base: '#06b6d4', secondary: '#155e75' }, '#34b2db', 180, 220],
+    ] as const) {
+      const tint = controlTintFor(palette);
+      assert.equal(tint, expected);
+      assert.notEqual(tint, '#FFFFFF');
+      const { h, s } = tinycolor(tint).toHsl();
+      assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
+      assert.ok(h > hueLo && h < hueHi, `tint ${tint} keeps its hue`);
+      const backdrop = tintWorstCaseBackdrop(
+        buildPlayerGradient(palette).colors[1],
+      );
+      assert.ok(
+        tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+      );
+    }
   });
 
-  test('dark secondaries and null fall back to white', () => {
-    for (const palette of [
-      { base: '#c0392b', secondary: '#5a2e22' },
-      { base: '#92400e', secondary: '#3f2417' },
-      { base: '#2255cc', secondary: '#1a1a1a' },
-      null,
-    ] as PlayerPaletteInput[]) {
-      assert.equal(controlTintFor(palette), '#FFFFFF');
+  test('dark browns recover to light tans (accepted behavior change)', () => {
+    // Round 4 returned white for these; the 12-step recovery lightens them
+    // into passing tints instead (6–9 steps). Hue kept, 3:1 holds.
+    for (const [palette, expected, hue] of [
+      [{ base: '#c0392b', secondary: '#5a2e22' }, '#d29484', 13],
+      [{ base: '#92400e', secondary: '#3f2417' }, '#d29b86', 17],
+    ] as const) {
+      const tint = controlTintFor(palette);
+      assert.equal(tint, expected);
+      const { h, s } = tinycolor(tint).toHsl();
+      assert.ok(Math.abs(h - hue) < 5, `tint ${tint} keeps its hue`);
+      assert.ok(s > 0.3, `tint ${tint} keeps saturation`);
+      const backdrop = tintWorstCaseBackdrop(
+        buildPlayerGradient(palette).colors[1],
+      );
+      assert.ok(
+        tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+      );
     }
+  });
+
+  test('near-black and null recover to grey, not white', () => {
+    assert.equal(
+      controlTintFor({ base: '#2255cc', secondary: '#1a1a1a' }),
+      '#a2a2a2',
+    );
+    assert.equal(controlTintFor(null), '#9f9f9f');
+  });
+
+  test('only unrecoverable tints fall back to white', () => {
+    // Near-black navy needs 15 steps (budget is 12): the white fallback is
+    // now a safety net that realistic inputs never reach.
+    const palette = { base: '#172554', secondary: '#000010' };
+    assert.equal(controlTintFor(palette), '#FFFFFF');
+    // Pin the exhaustion: every recovery candidate fails 3:1.
+    const backdrop = tintWorstCaseBackdrop(
+      buildPlayerGradient(palette).colors[1],
+    );
+    let current = tinycolor(palette.secondary).lighten(18);
+    for (let k = 0; k <= 12; k++) {
+      assert.ok(
+        tinycolor.readability(current.toHexString(), backdrop) < 3,
+        `candidate ${k} still fails`,
+      );
+      current = tinycolor(current.toHexString()).lighten(4);
+    }
+  });
+
+  test('light secondaries lift into a kept hue-family tint', () => {
+    const palette = { base: '#c0392b', secondary: '#c9905a' };
+    const tint = controlTintFor(palette);
+    assert.equal(tint, '#e0bf9f');
+    const { h, s } = tinycolor(tint).toHsl();
+    assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
+    assert.ok(h < 60 && h >= 0, `tint ${tint} keeps the warm hue`);
+    const backdrop = tintWorstCaseBackdrop(
+      buildPlayerGradient(palette).colors[1],
+    );
+    assert.ok(
+      tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+    );
   });
 
   test('grey secondaries stay neutral and readable', () => {
     const palette = { base: '#808080', secondary: '#808080' };
     const neutral = controlTintFor(palette);
+    assert.equal(neutral, '#aeaeae');
     assert.ok(tinycolor(neutral).toHsl().s <= 0.1);
-    const backdrop = dimByOverlay(
+    const backdrop = tintWorstCaseBackdrop(
       buildPlayerGradient(palette).colors[1],
-      READABILITY_OVERLAY_TOP_ALPHA,
     );
     assert.ok(
       tinycolor.readability(neutral, backdrop) >= MIN_COMPONENT_CONTRAST,
