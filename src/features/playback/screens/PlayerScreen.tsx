@@ -175,7 +175,7 @@ export const PlayerScreen = React.memo(() => {
                 </View>
 
                 {/* Primary Interaction Area */}
-                <View className="px-7 pb-3">
+                <View className="px-7 pb-4">
                     {status === 'loading' && pendingJobId && (
                         <Animated.View
                             entering={FadeInDown.duration(400)}
@@ -198,6 +198,8 @@ export const PlayerScreen = React.memo(() => {
                         repeatMode={repeatMode}
                         onToggleRepeat={toggleRepeatMode}
                         accentColor={accentColor}
+                        lyricsVisible={lyricsVisible}
+                        artworkUri={artworkUri}
                     />
                 </View>
 

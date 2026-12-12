@@ -961,7 +961,9 @@ export function usePlayer() {
     // tap-to-seek lyrics and the seek bar both need the new position now.
     try {
       await TrackPlayer.seekTo(Math.max(0, seconds));
-    } catch { }
+    } catch (error) {
+      if (__DEV__) console.warn('[player] seek failed', error);
+    }
   }, []);
 
   const stop = useCallback(() => {

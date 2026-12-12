@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   Text,
   View,
@@ -33,6 +34,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { usePlayer } from '@/features/playback';
+import { resolveSettleSnap } from '../utils/settleDecision';
 import type { SyncedLine } from '../types';
 import {
   LYRICS_ACTIVE_OPACITY,
@@ -51,8 +53,10 @@ export const AUTO_RESUME_MS = 6000;
 const ACTIVE_LINE_VIEW_POSITION = 0.38;
 // Row opacity crossfade + programmatic-scroll glide (both UI thread).
 const COLOR_TRANSITION_MS = 220;
-const SCROLL_ANIM_DURATION_MS = 480;
-const SCROLL_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+const SCROLL_ANIM_DURATION_MS = 700;
+// Gentle ease-in-out (iOS sheet curve): long glides far down the list stay
+// calm instead of arriving fast. LEAD_MS stays 200 (tracker-side choice).
+const SCROLL_EASING = Easing.bezier(0.32, 0.72, 0, 1);
 // Edge-fade mask stops: ~19% fade at the top, ~20% at the bottom.
 const FADE_TOP_END = 0.19;
 const FADE_BOTTOM_START = 0.8;
@@ -334,20 +338,31 @@ export function SyncedLyrics({
     ],
   );
 
+  // Hidden: forget the settle, so reopening snaps to the current line
+  // instead of gliding from wherever the list was left (the tracker is
+  // unmounted while hidden, so the held index is stale by then).
+  useEffect(() => {
+    if (!visible) hasSettledRef.current = false;
+  }, [visible]);
+
   // Follow the active line while auto-scroll is engaged. The first settle
   // (mount, or reopening after visible flips false → true) snaps without
   // animation so opening mid-song never whips down from line 0 during the
-  // crossfade; later advances glide.
+  // crossfade; later advances glide. The decision (incl. the layout gate:
+  // hasSettled must not flip before the viewport measures) is pure and
+  // unit-tested in settleDecision.
   useEffect(() => {
     const becameVisible = visible && !prevVisibleRef.current;
     prevVisibleRef.current = visible;
-    // Gate on layout: until the viewport has measured, there is no safe
-    // settle target — and hasSettled must not flip early (the effect
-    // re-runs when containerHeight lands, still unsettled → snap).
-    if (!visible || !autoScroll || activeIndex < 0 || containerHeight <= 0) {
-      return;
-    }
-    const snap = becameVisible || !hasSettledRef.current;
+    const snap = resolveSettleSnap({
+      visible,
+      autoScroll,
+      activeIndex,
+      containerHeight,
+      becameVisible,
+      hasSettled: hasSettledRef.current,
+    });
+    if (snap === null) return;
     requestScrollToLine(activeIndex, snap);
     hasSettledRef.current = true;
   }, [
@@ -472,6 +487,14 @@ export function SyncedLyrics({
         paddingBottom,
       }}
       showsVerticalScrollIndicator={false}
+      fadingEdgeLength={
+        Platform.OS === 'android' && LYRICS_EDGE_FADE_ENABLED
+          ? {
+              start: Math.round(containerHeight * FADE_TOP_END),
+              end: Math.round(containerHeight * (1 - FADE_BOTTOM_START)),
+            }
+          : undefined
+      }
       onScroll={scrollHandler}
       scrollEventThrottle={16}
       onScrollEndDrag={scheduleAutoResume}
@@ -480,9 +503,14 @@ export function SyncedLyrics({
     />
   );
 
+  // Android fades natively (fadingEdgeLength above): MaskedView composites
+  // scrolling content per frame there. iOS keeps the MaskedView gradient.
+  // The kill switch disables both.
+  const useMaskFade = LYRICS_EDGE_FADE_ENABLED && Platform.OS !== 'android';
+
   return (
     <View className="flex-1" onLayout={handleContainerLayout}>
-      {LYRICS_EDGE_FADE_ENABLED ? (
+      {useMaskFade ? (
         <MaskedView
           style={{ flex: 1 }}
           maskElement={

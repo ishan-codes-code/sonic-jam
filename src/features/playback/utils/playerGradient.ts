@@ -297,18 +297,28 @@ const TINT_LIGHTEN_STEP = 4;
 const TINT_LIGHTEN_STEPS = 12;
 
 /**
- * Light accent tint for the seek bar and active toggles: the service
- * secondary lifted 18 points and guarded at 3:1 (the UI-component
+ * Vivid accent tint for active toggles (the seek bar stays white): the
+ * service secondary taken vivid — saturation raised to at least 0.65,
+ * lightness set to about 0.6 — then guarded at 3:1 (the UI-component
  * standard) against the blur-inclusive worst case. A failing tint
  * lightens in steps until it passes (hue preserved); if it never passes,
- * white. The wash itself still derives from base only.
+ * white. Near-grey secondaries (saturation below 0.2) invent no hue:
+ * they stay neutral white. The wash itself still derives from base only.
  */
 export function controlTintFor(palette: PlayerPaletteInput): string {
   const gradient = buildPlayerGradient(palette);
   const backdrop = tintWorstCaseBackdrop(gradient.colors[1]);
-  let current = tinycolor(
+  const secondary = tinycolor(
     sanitize(palette?.secondary, FALLBACK_SECONDARY),
-  ).lighten(18);
+  ).toHsl();
+  if (secondary.s < 0.2) {
+    return "#FFFFFF";
+  }
+  let current = tinycolor({
+    h: secondary.h,
+    s: Math.max(secondary.s, 0.65),
+    l: 0.6,
+  });
   for (let i = 0; i <= TINT_LIGHTEN_STEPS; i++) {
     const hex = current.toHexString();
     if (tinycolor.readability(hex, backdrop) >= MIN_COMPONENT_CONTRAST) {

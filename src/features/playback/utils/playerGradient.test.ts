@@ -334,117 +334,129 @@ describe('tintWorstCaseBackdrop', () => {
 });
 
 describe('controlTintFor', () => {
-  test('CodeRabbit palette recovers to a vivid orange, not the raw tint', () => {
+  // Vivid derivation: saturation raised to at least 0.65, lightness ~0.6,
+  // then the 3:1 guard lightens in steps if needed. Near-grey secondaries
+  // (s < 0.2) invent no hue and stay white.
+  const backdropFor = (palette: PlayerPaletteInput): string =>
+    tintWorstCaseBackdrop(buildPlayerGradient(palette).colors[1]);
+
+  test('CodeRabbit palette recovers to a vivid orange at lightness 0.6', () => {
     const palette = { base: '#92400e', secondary: '#772d00' };
-    const raw = tinycolor(palette.secondary).lighten(18).toHexString();
-    assert.equal(raw, '#d35000');
     const tint = controlTintFor(palette);
-    assert.notEqual(tint, raw);
-    assert.equal(tint, '#ff8538');
-    const { h, s } = tinycolor(tint).toHsl();
+    assert.equal(tint, '#ff8033');
+    const { h, s, l } = tinycolor(tint).toHsl();
     assert.ok(Math.abs(h - 23) < 5, `tint ${tint} keeps its hue`);
-    assert.ok(s > 0.8, `tint ${tint} keeps its saturation`);
-    const backdrop = tintWorstCaseBackdrop(
-      buildPlayerGradient(palette).colors[1],
-    );
+    assert.ok(s >= 0.65, `tint ${tint} is vivid`);
+    assert.ok(Math.abs(l - 0.6) < 0.02, `tint ${tint} sits at l 0.6`);
     assert.ok(
-      tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+      tinycolor.readability(tint, backdropFor(palette)) >=
+        MIN_COMPONENT_CONTRAST,
     );
   });
 
-  test('vivid teal and cyan recover, staying vivid', () => {
+  test('vivid teal and cyan recover at the 0.65 saturation floor', () => {
     for (const [palette, expected, hueLo, hueHi] of [
-      [{ base: '#14b8a6', secondary: '#175e59' }, '#2db8af', 150, 200],
-      [{ base: '#06b6d4', secondary: '#155e75' }, '#34b2db', 180, 220],
+      [{ base: '#14b8a6', secondary: '#175e59' }, '#57dbd2', 150, 200],
+      [{ base: '#06b6d4', secondary: '#155e75' }, '#52bee0', 180, 220],
     ] as const) {
       const tint = controlTintFor(palette);
       assert.equal(tint, expected);
       assert.notEqual(tint, '#FFFFFF');
       const { h, s } = tinycolor(tint).toHsl();
-      assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
+      assert.ok(s >= 0.6, `tint ${tint} keeps saturation`);
       assert.ok(h > hueLo && h < hueHi, `tint ${tint} keeps its hue`);
-      const backdrop = tintWorstCaseBackdrop(
-        buildPlayerGradient(palette).colors[1],
-      );
       assert.ok(
-        tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+        tinycolor.readability(tint, backdropFor(palette)) >=
+          MIN_COMPONENT_CONTRAST,
       );
     }
   });
 
-  test('dark browns recover to light tans (accepted behavior change)', () => {
-    // Round 4 returned white for these; the 12-step recovery lightens them
-    // into passing tints instead (6–9 steps). Hue kept, 3:1 holds.
+  test('dark browns recover vivid, hue kept, guard lightening only', () => {
     for (const [palette, expected, hue] of [
-      [{ base: '#c0392b', secondary: '#5a2e22' }, '#d29484', 13],
-      [{ base: '#92400e', secondary: '#3f2417' }, '#d29b86', 17],
+      [{ base: '#c0392b', secondary: '#5a2e22' }, '#e38f79', 13],
+      [{ base: '#92400e', secondary: '#3f2417' }, '#df8f68', 17],
     ] as const) {
       const tint = controlTintFor(palette);
       assert.equal(tint, expected);
       const { h, s } = tinycolor(tint).toHsl();
       assert.ok(Math.abs(h - hue) < 5, `tint ${tint} keeps its hue`);
-      assert.ok(s > 0.3, `tint ${tint} keeps saturation`);
-      const backdrop = tintWorstCaseBackdrop(
-        buildPlayerGradient(palette).colors[1],
-      );
+      assert.ok(s >= 0.6, `tint ${tint} is vivid`);
       assert.ok(
-        tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+        tinycolor.readability(tint, backdropFor(palette)) >=
+          MIN_COMPONENT_CONTRAST,
       );
     }
   });
 
-  test('near-black and null recover to grey, not white', () => {
-    assert.equal(
-      controlTintFor({ base: '#2255cc', secondary: '#1a1a1a' }),
-      '#a2a2a2',
+  test('muted chromatic secondaries get their saturation raised', () => {
+    // Source saturation ~0.30: below the floor, so the tint is rebuilt at
+    // 0.65 instead of staying muted.
+    const palette = { base: '#8a6d4b', secondary: '#8a6d4b' };
+    assert.ok(tinycolor(palette.secondary).toHsl().s < 0.65);
+    const tint = controlTintFor(palette);
+    assert.equal(tint, '#db9e57');
+    assert.ok(tinycolor(tint).toHsl().s >= 0.6);
+    assert.ok(
+      tinycolor.readability(tint, backdropFor(palette)) >=
+        MIN_COMPONENT_CONTRAST,
     );
-    assert.equal(controlTintFor(null), '#9f9f9f');
   });
 
-  test('only unrecoverable tints fall back to white', () => {
-    // Near-black navy needs 15 steps (budget is 12): the white fallback is
-    // now a safety net that realistic inputs never reach.
+  test('near-grey secondaries invent no hue: neutral white', () => {
+    for (const palette of [
+      { base: '#2255cc', secondary: '#1a1a1a' },
+      { base: '#808080', secondary: '#808080' },
+      { base: '#2255cc', secondary: '#7a6a53' },
+    ]) {
+      const tint = controlTintFor(palette);
+      assert.equal(tint, '#FFFFFF');
+      assert.ok(tinycolor(tint).toHsl().s <= 0.1);
+    }
+    // No palette at all: the fallback secondary is near-grey too.
+    assert.equal(controlTintFor(null), '#FFFFFF');
+  });
+
+  test('guard lightens a failing vivid start until it passes', () => {
+    // Near-black navy starts vivid at l 0.6 but fails 3:1 on its backdrop;
+    // the guard lightens it (hue preserved) instead of falling to white.
     const palette = { base: '#172554', secondary: '#000010' };
-    assert.equal(controlTintFor(palette), '#FFFFFF');
-    // Pin the exhaustion: every recovery candidate fails 3:1.
-    const backdrop = tintWorstCaseBackdrop(
-      buildPlayerGradient(palette).colors[1],
+    const tint = controlTintFor(palette);
+    assert.equal(tint, '#9797ff');
+    const { h } = tinycolor(tint).toHsl();
+    assert.ok(Math.abs(h - 240) < 5, `tint ${tint} keeps its hue`);
+    assert.ok(
+      tinycolor.readability(tint, backdropFor(palette)) >=
+        MIN_COMPONENT_CONTRAST,
     );
-    let current = tinycolor(palette.secondary).lighten(18);
-    for (let k = 0; k <= 12; k++) {
-      assert.ok(
-        tinycolor.readability(current.toHexString(), backdrop) < 3,
-        `candidate ${k} still fails`,
-      );
-      current = tinycolor(current.toHexString()).lighten(4);
-    }
   });
 
-  test('light secondaries lift into a kept hue-family tint', () => {
+  test('light secondaries keep their warm hue at vivid lightness', () => {
     const palette = { base: '#c0392b', secondary: '#c9905a' };
     const tint = controlTintFor(palette);
-    assert.equal(tint, '#e0bf9f');
+    assert.equal(tint, '#db9757');
     const { h, s } = tinycolor(tint).toHsl();
-    assert.ok(s > 0.2, `tint ${tint} keeps saturation`);
+    assert.ok(s >= 0.6, `tint ${tint} is vivid`);
     assert.ok(h < 60 && h >= 0, `tint ${tint} keeps the warm hue`);
-    const backdrop = tintWorstCaseBackdrop(
-      buildPlayerGradient(palette).colors[1],
-    );
     assert.ok(
-      tinycolor.readability(tint, backdrop) >= MIN_COMPONENT_CONTRAST,
+      tinycolor.readability(tint, backdropFor(palette)) >=
+        MIN_COMPONENT_CONTRAST,
     );
   });
 
-  test('grey secondaries stay neutral and readable', () => {
-    const palette = { base: '#808080', secondary: '#808080' };
-    const neutral = controlTintFor(palette);
-    assert.equal(neutral, '#aeaeae');
-    assert.ok(tinycolor(neutral).toHsl().s <= 0.1);
-    const backdrop = tintWorstCaseBackdrop(
-      buildPlayerGradient(palette).colors[1],
-    );
-    assert.ok(
-      tinycolor.readability(neutral, backdrop) >= MIN_COMPONENT_CONTRAST,
-    );
+  test('the 3:1 guard holds across the base sweep', () => {
+    for (const { palette } of SWEEP) {
+      const input: PlayerPaletteInput = {
+        base: palette?.base ?? '#808080',
+        secondary: '#175e59',
+      };
+      const tint = controlTintFor(input);
+      assert.ok(
+        tint === '#FFFFFF' ||
+          tinycolor.readability(tint, backdropFor(input)) >=
+            MIN_COMPONENT_CONTRAST,
+        `${tint} on ${backdropFor(input)} must read 3:1`,
+      );
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { isBackendSongId, useLyrics } from '../hooks/useLyrics';
 import { useLyricsViewStore } from '../store/useLyricsViewStore';
 import type { SyncedLine } from '../types';
@@ -51,6 +52,20 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
     seekSettleUntilRef.current = 0;
   }, [songId]);
 
+  // Hidden: drop the held index. The tracker is unmounted while hidden, so
+  // the held index goes stale — keeping it would flash the stale row's
+  // highlight on reopen and glide from it. Resetting to -1 lets the first
+  // real index after reopen snap straight to the current line.
+  useEffect(() => {
+    if (!visible) {
+      setActiveIndex(-1);
+      seekSettleUntilRef.current = 0;
+    }
+  }, [visible]);
+
+  const reduceMotion = useReducedMotion();
+  const listEntering = reduceMotion ? undefined : FadeIn.duration(220);
+
   const handleRetry = useCallback(() => {
     void refetch();
   }, [refetch]);
@@ -93,14 +108,23 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
             seekSettleUntilRef={seekSettleUntilRef}
           />
         )}
-        <SyncedLyrics
-          key={songId}
-          lines={lines}
-          activeIndex={activeIndex}
-          visible={visible}
-          onSelectLine={handleSelectLine}
-          accentColor={accentColor}
-        />
+        {/* Entering-only fade on the keyed remount per song (no exiting):
+            the previous song's list never stays visible (loading state
+            covers the gap), the new one fades in over ~220ms. */}
+        <Animated.View
+          key={`list-fade-${songId}`}
+          entering={listEntering}
+          style={{ flex: 1 }}
+        >
+          <SyncedLyrics
+            key={songId}
+            lines={lines}
+            activeIndex={activeIndex}
+            visible={visible}
+            onSelectLine={handleSelectLine}
+            accentColor={accentColor}
+          />
+        </Animated.View>
       </View>
     );
   }

@@ -459,6 +459,17 @@
   grid, header tracking). Lyrics 1,103→1,173 lines. Suites 581 green,
   `tsc --noEmit` clean, lint 20E/100W (unchanged). Working tree:
   **318 files, 42,713 lines**.
+- Structural delta (feat/lyrics-view, final polish round): vivid accent
+  (`controlTintFor`: s≥0.65, l≈0.6, grey stays white, 3:1 guard) +
+  tests rewritten; state dots deleted (2.25 stroke + selected instead);
+  lyrics-mode artwork thumbnail + marquee pause + entering-only title
+  fade in `PlayerControls` (props from `PlayerScreen`); Android native
+  `fadingEdgeLength` (MaskedView iOS-only), 700ms sheet-ease glide,
+  list entering fade; reopen reset (index −1 on hide, settle forgotten,
+  `settleDecision` helper + 6 tests); seek-hold (`seekHold` helper + 4
+  tests); spacing scaled at 640dp (14/14/16 — full 14/18/20 gave 11.2dp
+  slack). Suites 592 green, `tsc --noEmit` clean, lint 20E/100W.
+  Working tree: **322 files, 43,049 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -630,10 +641,10 @@ src/features/
 │       components/LibraryFavoritesCard.tsx  components/LibraryHeader.tsx
 │       components/LibrarySkeleton.tsx  components/PlaylistArtwork.tsx
 │       components/PlaylistGridItem.tsx  components/PlaylistListItem.tsx
-├── lyrics/                       # synced/plain lyrics in the player (16 files)
+├── lyrics/                       # synced/plain lyrics in the player (18 files)
 │   ├── index.ts  types/index.ts  api/lyricsApi.ts  api/lyricsKeys.ts
 │   ├── hooks/useLyrics.ts  store/useLyricsViewStore.ts
-│   ├── utils/findActiveLineIndex.ts (+ .test.ts)  utils/lyricsTheme.ts (+ .test.ts)
+│   ├── utils/findActiveLineIndex.ts (+ .test.ts)  utils/lyricsTheme.ts (+ .test.ts)  utils/settleDecision.ts (+ .test.ts)
 │   └── components/LyricsView.tsx  components/SyncedLyrics.tsx
 │       components/ActiveLineTracker.tsx  components/PlainLyrics.tsx
 │       components/LyricsStates.tsx  components/LyricsToggleButton.tsx
@@ -643,7 +654,7 @@ src/features/
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
-│   ├── utils/queueSnapshotCache.ts (+ .test.ts)
+│   ├── utils/queueSnapshotCache.ts (+ .test.ts)  utils/seekHold.ts (+ .test.ts)
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
 │   ├── utils/*.test.ts (skipAvailability)
@@ -731,7 +742,7 @@ Known boundary crossings (do not widen without an ADR): `library` invalidates `c
 `processing` reads `playback` job store; `playback/smartQueue` imports `search` utils; `collections` calls
 `libraryApi`; `miniplayer` opens `library` drawers; `apiClient` imports the Toast singleton;
 `playback`↔`lyrics`: PlayerScreen composes the lyrics view, corrections invalidate `lyricsKeys` via the
-exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_DOT_STYLE`.
+exported key factory, and the synced list seeks via `usePlayer`.
 
 ## 6. Shared module locations
 
@@ -764,9 +775,9 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/history` | 5 | 502 |
 | `src/features/home` | 11 | 935 |
 | `src/features/library` | 15 | 1,221 |
-| `src/features/lyrics` | 16 | 1,173 |
+| `src/features/lyrics` | 18 | 1,308 |
 | `src/features/miniplayer` | 1 | 216 |
-| `src/features/playback` | 65 | 9,954 |
+| `src/features/playback` | 67 | 10,155 |
 | `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 30 | 2,057 |
@@ -775,7 +786,7 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **310** | **40,692** |
+| **Total** | **314** | **41,028** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/hooks/usePlayer.ts` (1,224), `server/api/adminSongsApi.test.ts` (806),

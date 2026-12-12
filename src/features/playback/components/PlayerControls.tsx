@@ -1,6 +1,8 @@
-import React, { memo, useCallback } from "react";
+import React, { memo, useCallback, useEffect } from "react";
 import { View } from "react-native";
+import { Image } from "expo-image";
 import {
+  Music,
   Pause,
   Play,
   SkipBack,
@@ -11,7 +13,14 @@ import {
   Timer,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { usePlaybackStore, type Song } from "@/features/playback";
 import { PlayerSeek } from "./PlayerSeek";
 import { PlaybackLoadingIndicator } from "./PlaybackLoadingIndicator";
@@ -105,18 +114,8 @@ const PLAY_ICON_CROSSFADE_STYLE = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
-// Active-state dot under toggle icons (Spotify-style): absolute inside the
-// 44px button so it never shifts layout; accent-colored so the state reads
-// even when the accent falls back to white. Exported for the lyrics footer
-// toggle, which reuses the same dot instead of duplicating it.
-export const STATE_DOT_STYLE = {
-  position: "absolute",
-  bottom: 6,
-  width: 4,
-  height: 4,
-  borderRadius: 2,
-  alignSelf: "center",
-} as const;
+// Active toggles read through accent color + heavier stroke (2.25 vs 1.75)
+// + accessibilityState.selected — no state dot any more.
 
 interface PlayerControlsProps {
   currentSong: Song;
@@ -130,6 +129,10 @@ interface PlayerControlsProps {
   animatedStyle?: any;
   /** Palette-derived accent (contrast-guarded, falls back to white). */
   accentColor: string;
+  /** Lyrics view open: shows the artwork thumbnail + pauses marquees. */
+  lyricsVisible?: boolean;
+  /** Forced-cache artwork URI for the lyrics-mode thumbnail. */
+  artworkUri?: string | null;
 }
 
 export const PlayerControls = memo(function PlayerControls({
@@ -143,13 +146,32 @@ export const PlayerControls = memo(function PlayerControls({
   onToggleRepeat,
   animatedStyle,
   accentColor,
+  lyricsVisible = false,
+  artworkUri,
 }: PlayerControlsProps) {
   const { open } = useBottomSheet();
   const sleepTimer = usePlaybackStore((state) => state.sleepTimer);
+  const reduceMotion = useReducedMotion();
+
+  // Lyrics-mode artwork thumbnail: mounted at fixed width (never animated
+  // per frame — that would re-measure the marquee every frame), opacity
+  // fades in over ~220ms. Hidden state unmounts it entirely.
+  const thumbOpacity = useSharedValue(0);
+  useEffect(() => {
+    thumbOpacity.value = !lyricsVisible
+      ? 0
+      : reduceMotion
+        ? 1
+        : withTiming(1, { duration: 220 });
+  }, [lyricsVisible, reduceMotion, thumbOpacity]);
+  const thumbStyle = useAnimatedStyle(() => ({
+    opacity: thumbOpacity.value,
+  }));
+  const titleEntering = reduceMotion ? undefined : FadeIn.duration(200);
 
   // Every repeat mode except off is active. The glyph never swaps: the
-  // standard Repeat icon always renders, and the active state reads purely
-  // through the accent color + the state dot below.
+  // standard Repeat icon always renders, and the active state reads through
+  // the accent color, a heavier stroke, and selected accessibility state.
   const repeatActive = repeatMode !== "off";
 
   const handleOpenAddToPlaylist = useCallback(() => {
@@ -174,21 +196,51 @@ export const PlayerControls = memo(function PlayerControls({
     <Animated.View className="w-full pt-2" style={animatedStyle}>
       {/* 1. Meta Info & Action Row */}
       <View className="mb-2 flex-row items-center justify-between">
+        {lyricsVisible && (
+          <Animated.View style={[thumbStyle, { marginRight: 12 }]}>
+            {artworkUri ? (
+              <Image
+                source={{ uri: artworkUri }}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                style={{ width: 44, height: 44, borderRadius: 8 }}
+              />
+            ) : (
+              <View className="h-11 w-11 items-center justify-center rounded-lg bg-white/10">
+                <Music size={20} color="#FFFFFF" opacity={0.6} />
+              </View>
+            )}
+          </Animated.View>
+        )}
         <View className="flex-1 pr-2.5">
-          <MarqueeText
-            key={`title-${currentSong.id}`}
-            text={currentSong.trackName}
-            className="font-display text-[23px] leading-[29px] text-foreground"
-          />
+          {/* Entering-only fade per song (no exiting — those blank the hero
+              on screen unmount). Marquees pause while lyrics are open. */}
+          <Animated.View
+            key={`title-fade-${currentSong.id}`}
+            entering={titleEntering}
+          >
+            <MarqueeText
+              key={`title-${currentSong.id}`}
+              text={currentSong.trackName}
+              className="font-display text-[23px] leading-[29px] text-foreground"
+              paused={lyricsVisible}
+            />
+          </Animated.View>
           {/* Margin outside MarqueeText: inside the masked copies it would
               shift the line down within the fixed mask height and clip
               descenders. */}
           <View className="mt-1">
-            <MarqueeText
-              key={`artist-${currentSong.id}`}
-              text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
-              className="font-sans-medium text-[15px] text-foreground/70"
-            />
+            <Animated.View
+              key={`artist-fade-${currentSong.id}`}
+              entering={titleEntering}
+            >
+              <MarqueeText
+                key={`artist-${currentSong.id}`}
+                text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
+                className="font-sans-medium text-[15px] text-foreground/70"
+                paused={lyricsVisible}
+              />
+            </Animated.View>
           </View>
         </View>
 
@@ -213,17 +265,18 @@ export const PlayerControls = memo(function PlayerControls({
       </View>
 
       {/* 2. Seek Bar */}
-      <View className="mt-2.5">
+      <View className="mt-3.5">
         <PlayerSeek />
       </View>
 
       {/* 3. Main Playback Controls */}
-      <View className="mt-3 flex-row items-center justify-between">
+      <View className="mt-3.5 flex-row items-center justify-between">
         <AnimatedPressable
           onPress={onToggleRepeat}
           scaleTo={0.92}
           feedback="timing"
           accessibilityLabel={`Repeat: ${repeatMode}`}
+          accessibilityState={{ selected: repeatActive }}
           style={OUTER_LEFT_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
@@ -235,13 +288,9 @@ export const PlayerControls = memo(function PlayerControls({
               color={repeatActive ? accentColor : undefined}
               className={repeatActive ? undefined : "text-muted-foreground"}
               size={22}
+              strokeWidth={repeatActive ? 2.25 : 1.75}
             />
           </Animated.View>
-          {repeatActive ? (
-            <View
-              style={[STATE_DOT_STYLE, { backgroundColor: accentColor }]}
-            />
-          ) : null}
         </AnimatedPressable>
 
         <AnimatedPressable
@@ -302,6 +351,7 @@ export const PlayerControls = memo(function PlayerControls({
           scaleTo={0.92}
           feedback="timing"
           accessibilityLabel="Open sleep timer"
+          accessibilityState={{ selected: !!sleepTimer }}
           style={OUTER_RIGHT_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
@@ -310,12 +360,8 @@ export const PlayerControls = memo(function PlayerControls({
             color={sleepTimer ? accentColor : undefined}
             className={sleepTimer ? undefined : "text-muted-foreground"}
             size={22}
+            strokeWidth={sleepTimer ? 2.25 : 1.75}
           />
-          {sleepTimer ? (
-            <View
-              style={[STATE_DOT_STYLE, { backgroundColor: accentColor }]}
-            />
-          ) : null}
         </AnimatedPressable>
       </View>
     </Animated.View>

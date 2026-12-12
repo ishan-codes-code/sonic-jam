@@ -1,13 +1,12 @@
 import React from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity } from 'react-native';
 import { MicVocal } from 'lucide-react-native';
-import { STATE_DOT_STYLE } from '@/features/playback/components/PlayerControls';
 import { useLyricsViewStore } from '../store/useLyricsViewStore';
 
 /**
  * Full-player footer toggle for the lyrics view. Same 48px target as its
- * footer siblings; when on, the accent color plus the shared active-state
- * dot (reused from PlayerControls, never duplicated).
+ * footer siblings; when on, the accent color, a heavier stroke, and
+ * selected accessibility state carry the active cue.
  */
 export function LyricsToggleButton({ accentColor }: { accentColor: string }) {
   const visible = useLyricsViewStore((s) => s.visible);
@@ -24,12 +23,10 @@ export function LyricsToggleButton({ accentColor }: { accentColor: string }) {
     >
       <MicVocal
         size={22}
+        strokeWidth={visible ? 2.25 : 1.75}
         color={visible ? accentColor : 'white'}
         opacity={visible ? 1 : 0.6}
       />
-      {visible ? (
-        <View style={[STATE_DOT_STYLE, { backgroundColor: accentColor }]} />
-      ) : null}
     </TouchableOpacity>
   );
 }

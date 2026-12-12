@@ -1,8 +1,12 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
 import { useProgress } from '@rntp/player';
+import {
+    SEEK_HOLD_TIMEOUT_MS,
+    shouldReleaseSeekHold,
+} from '../utils/seekHold';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -48,17 +52,55 @@ export const PlayerSeek = React.memo(function PlayerSeek() {
 
     const [isSliding, setIsSliding] = useState(false);
     const [slidingValue, setSlidingValue] = useState(0);
+    // Post-release hold: after seek() resolves, the 1s poll can still
+    // report the pre-seek position, so keep showing the released value
+    // until the poll lands within tolerance of it (or the timeout fires).
+    const [holdTarget, setHoldTarget] = useState<number | null>(null);
+    const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const canSeek = duration > 0;
 
-    const displayedPosition = isSliding ? slidingValue : position;
+    const clearHold = useCallback(() => {
+        if (holdTimerRef.current) {
+            clearTimeout(holdTimerRef.current);
+            holdTimerRef.current = null;
+        }
+        setHoldTarget(null);
+    }, []);
+
+    const displayedPosition = isSliding
+        ? slidingValue
+        : holdTarget !== null
+          ? holdTarget
+          : position;
+
+    // Release the hold as soon as the polled position catches up.
+    useEffect(() => {
+        if (
+            shouldReleaseSeekHold({
+                target: holdTarget,
+                position,
+                timedOut: false,
+            })
+        ) {
+            clearHold();
+        }
+    }, [holdTarget, position, clearHold]);
+
+    useEffect(() => {
+        return () => {
+            if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+        };
+    }, []);
 
     // ── Callbacks ────────────────────────────────────────────────────────────
 
     const handleSlidingStart = useCallback(() => {
         if (!canSeek) return;
+        // A new slide cancels any post-release hold.
+        clearHold();
         setSlidingValue(displayedPosition);
         setIsSliding(true);
-    }, [canSeek, displayedPosition]);
+    }, [canSeek, clearHold, displayedPosition]);
 
     const handleValueChange = useCallback((value: number) => {
         setSlidingValue(value);
@@ -74,6 +116,14 @@ export const PlayerSeek = React.memo(function PlayerSeek() {
             setSlidingValue(nextPosition);
             await seek(nextPosition);
             setIsSliding(false);
+            // Hold the released value until the poll catches up (release
+            // effect above) or the timeout fires, whichever comes first.
+            setHoldTarget(nextPosition);
+            if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+            holdTimerRef.current = setTimeout(() => {
+                holdTimerRef.current = null;
+                setHoldTarget(null);
+            }, SEEK_HOLD_TIMEOUT_MS);
         },
         [canSeek, duration, seek]
     );
