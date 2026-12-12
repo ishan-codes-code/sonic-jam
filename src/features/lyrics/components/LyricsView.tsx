@@ -2,6 +2,7 @@ import { isAxiosError } from 'axios';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { usePlaybackStore } from '../../playback/store/usePlaybackStore';
 import { isBackendSongId, useLyrics } from '../hooks/useLyrics';
 import { useLyricsViewStore } from '../store/useLyricsViewStore';
 import type { SyncedLine } from '../types';
@@ -38,6 +39,10 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
   // PlayerScreen mounts this only while the view is open; reading the flag
   // as well keeps "nothing is fetched while closed" true regardless.
   const visible = useLyricsViewStore((s) => s.visible);
+  // Narrow status read: a temp id whose resolution FAILED must not hold
+  // the loading skeleton forever (below), and nothing else here needs the
+  // playback store — so subscribe to this one field only.
+  const playbackStatus = usePlaybackStore((s) => s.status);
   const { data, isLoading, isError, error, refetch } = useLyrics(
     songId,
     visible,
@@ -77,9 +82,17 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
     setActiveIndex(index);
   }, []);
 
-  // Optimistic `temp_…` track still resolving: no fetch fired (useLyrics
-  // gates on the backend id), show the loading skeleton until it resolves.
-  if (!isBackendSongId(songId)) return <LyricsLoadingState />;
+  // Optimistic `temp_…` track: no fetch fired (useLyrics gates on the
+  // backend id). While resolution is pending show the loading skeleton;
+  // when it FAILED (store status 'error') show the empty state instead of
+  // a skeleton that can never resolve.
+  if (!isBackendSongId(songId)) {
+    return playbackStatus === 'error' ? (
+      <LyricsEmptyState />
+    ) : (
+      <LyricsLoadingState />
+    );
+  }
 
   if (isLoading) return <LyricsLoadingState />;
 
@@ -105,6 +118,7 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
           <ActiveLineTracker
             lines={lines}
             onChange={setActiveIndex}
+            activeIndex={activeIndex}
             seekSettleUntilRef={seekSettleUntilRef}
           />
         )}
@@ -128,7 +142,8 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
       </View>
     );
   }
-  if (data.plain) return <PlainLyrics text={data.plain} />;
+  // Keyed by song so the scroll offset resets when the track changes.
+  if (data.plain) return <PlainLyrics key={songId} text={data.plain} />;
   if (data.status === 'instrumental') return <LyricsInstrumentalState />;
   return <LyricsEmptyState />;
 }

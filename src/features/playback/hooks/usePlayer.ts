@@ -956,13 +956,17 @@ export function usePlayer() {
     }
   }, []);
 
-  const seek = useCallback(async (seconds: number) => {
+  const seek = useCallback(async (seconds: number): Promise<boolean> => {
     // Commits immediately: no debug reads, no artificial settle delay —
     // tap-to-seek lyrics and the seek bar both need the new position now.
+    // Returns whether the seek landed so callers can react to failure
+    // (PlayerSeek only installs its post-release hold on a real seek).
     try {
       await TrackPlayer.seekTo(Math.max(0, seconds));
+      return true;
     } catch (error) {
       if (__DEV__) console.warn('[player] seek failed', error);
+      return false;
     }
   }, []);
 

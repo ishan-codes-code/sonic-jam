@@ -4,8 +4,9 @@
 > Agents must preserve this structure (see `AGENTS.md` preservation rules) and update this file
 > whenever an approved structural change makes it inaccurate.
 
-- Baseline commit: `4846096` (`4846096aa62f663625ecb88a6a4d34f32f1eb1ec`, 2026-12-10).
-- Baseline stats: `src/` holds **294 files, 39,370 lines** (method: `wc -l`; per-file table in `docs/FILE_INVENTORY.md`).
+- Baseline commit: `2486b5c` (`2486b5cfc679f2984251c9ac60e9a10163864b02`, 2026-12-12) — the parent of
+  the commit that re-baselined; the stats below describe that tree exactly.
+- Baseline stats: `src/` holds **322 files, 43,049 lines** at `2486b5c` (method: `wc -l`; per-file table in `docs/FILE_INVENTORY.md`).
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.
@@ -470,6 +471,19 @@
   tests); spacing scaled at 640dp (14/14/16 — full 14/18/20 gave 11.2dp
   slack). Suites 592 green, `tsc --noEmit` clean, lint 20E/100W.
   Working tree: **322 files, 43,049 lines**.
+- Baseline refresh (docs, commit on top of `2486b5c`): stats above regenerated
+  from the `2486b5c` tree (322 files, 43,049 lines); §7 playback reconciled to
+  74 files / 11,619 lines (was 67/10,155 here vs 68/10,264 in the inventory),
+  miniplayer 2/693, components 2,698. This commit also lands: mid-bright
+  `#8c8c8c` tint worst case + saturation floor 0.75 (of the eight report hues
+  only 260 still lightens; the rest pass at the vivid start); inactive lyrics opacity 0.42 (sweep minimum 0.40 on the same
+  backdrop); blur radius 8; tracker held-index reconcile (`activeLineNotify`
+  helper + 5 tests); temp-id resolution failure → empty state; `PlainLyrics`
+  keyed per song; row a11y label/hint; fallback `animated` respects reduce
+  motion; retry cancelled on drag, re-checked via refs, snap mode preserved;
+  `PlayerSeek` hold keyed to the current song + late completions dropped;
+  `seek()` returns boolean. Suites 597 green, `tsc --noEmit` clean.
+  Working tree: **324 files, 43,285 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -530,7 +544,7 @@ Directories that intentionally DO NOT exist: `android/`, `ios/` (managed prebuil
 Line counts per file are in `docs/FILE_INVENTORY.md`. Structure:
 ```text
 src/
-├── api/                          # shared network layer (1 file)
+├── api/                          # shared network layer (3 files)
 │   └── apiClient.ts              # axios instance, BASE_URL/MEDIA_URL (runtime-settable), token + device interceptors, 401 queue, toasts
 ├── app/                          # expo-router routes: thin wrappers + layouts (28 files)
 │   ├── _layout.tsx               # RootLayout: providers, guards (Version/Server/Auth), Stack, player setup
@@ -583,7 +597,7 @@ src/
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   └── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
-└── features/                     # vertical feature slices (19 features, 251 files)
+└── features/                     # vertical feature slices (19 features, 263 files)
 ```
 ```text
 src/features/
@@ -764,7 +778,7 @@ exported key factory, and the synced list seeks via `usePlayer`.
 |------|------:|------:|
 | `src/api` | 3 | 637 |
 | `src/app` | 28 | 1,070 |
-| `src/components` | 23 | 2,618 |
+| `src/components` | 23 | 2,698 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 143 |
 | `src/features/app-validations` | 7 | 1,053 |
@@ -776,8 +790,8 @@ exported key factory, and the synced list seeks via `usePlayer`.
 | `src/features/home` | 11 | 935 |
 | `src/features/library` | 15 | 1,221 |
 | `src/features/lyrics` | 18 | 1,308 |
-| `src/features/miniplayer` | 1 | 216 |
-| `src/features/playback` | 67 | 10,155 |
+| `src/features/miniplayer` | 2 | 693 |
+| `src/features/playback` | 74 | 11,619 |
 | `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 30 | 2,057 |
@@ -786,10 +800,10 @@ exported key factory, and the synced list seeks via `usePlayer`.
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **314** | **41,028** |
+| **Total** | **322** | **43,049** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
-`playback/hooks/usePlayer.ts` (1,224), `server/api/adminSongsApi.test.ts` (806),
+`playback/hooks/usePlayer.ts` (1,226), `server/api/adminSongsApi.test.ts` (806),
 `playback/services/smartQueueService.ts` (787), `server/api/adminStorageApi.test.ts` (773),
 `server/api/setupApi.test.ts` (771), `server/api/setupApi.ts` (703),
 `server/api/adminSongsApi.ts` (643).

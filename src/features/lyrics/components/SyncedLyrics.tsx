@@ -182,7 +182,8 @@ const LyricLineRow = memo(function LyricLineRow({
       onPress={handlePress}
       onLayout={handleLayout}
       accessibilityRole="button"
-      accessibilityLabel={`Seek to line ${index + 1}`}
+      accessibilityLabel={text}
+      accessibilityHint="Seeks to this line"
     >
       <Animated.Text
         style={[LYRIC_TEXT_STYLE, animatedStyle]}
@@ -247,6 +248,13 @@ export function SyncedLyrics({
   const rowHeightsRef = useRef(new Map<number, number>());
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Snap mode of the request whose scrollToIndex failed, reused by the
+  // retry (an initial snap must not come back as a 700ms glide).
+  const retrySnapRef = useRef(false);
+  // Live mirrors so a pending retry can re-check follow/visibility at
+  // fire time instead of trusting the closure it was scheduled with.
+  const autoScrollRef = useRef(autoScroll);
+  const visibleRef = useRef(visible);
 
   const clearResumeTimer = useCallback(() => {
     if (resumeTimerRef.current) {
@@ -274,7 +282,7 @@ export function SyncedLyrics({
 
   /**
    * Move the list so `index` sits at ACTIVE_LINE_VIEW_POSITION. Measured
-   * path drives scrollTo on the UI thread (snap when `snap`, else a 480ms
+   * path drives scrollTo on the UI thread (snap when `snap`, else a 700ms
    * eased glide from the current offset); anything unmeasured falls back
    * to scrollToIndex.
    */
@@ -319,11 +327,14 @@ export function SyncedLyrics({
           return;
         }
       }
+      // Remember this request's snap mode: if scrollToIndex fails, the
+      // retry replays the same kind of scroll (snap stays a snap).
+      retrySnapRef.current = snap;
       (listRef.current as unknown as FlatList<SyncedLine> | null)?.scrollToIndex(
         {
           index,
           viewPosition: ACTIVE_LINE_VIEW_POSITION,
-          animated: !snap,
+          animated: !snap && !reduceMotion,
         },
       );
     },
@@ -342,6 +353,7 @@ export function SyncedLyrics({
   // instead of gliding from wherever the list was left (the tracker is
   // unmounted while hidden, so the held index is stale by then).
   useEffect(() => {
+    visibleRef.current = visible;
     if (!visible) hasSettledRef.current = false;
   }, [visible]);
 
@@ -375,6 +387,7 @@ export function SyncedLyrics({
 
   const resumeAutoScroll = useCallback(() => {
     clearResumeTimer();
+    autoScrollRef.current = true;
     setAutoScroll(true);
   }, [clearResumeTimer]);
 
@@ -382,12 +395,20 @@ export function SyncedLyrics({
     clearResumeTimer();
     resumeTimerRef.current = setTimeout(() => {
       resumeTimerRef.current = null;
+      autoScrollRef.current = true;
       setAutoScroll(true);
     }, AUTO_RESUME_MS);
   }, [clearResumeTimer]);
 
   const handleScrollBeginDrag = useCallback(() => {
     clearResumeTimer();
+    // A manual drag owns the position now: cancel any pending
+    // scroll-to-index retry so it cannot yank the list back.
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    autoScrollRef.current = false;
     setAutoScroll(false);
   }, [clearResumeTimer]);
 
@@ -446,7 +467,12 @@ export function SyncedLyrics({
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       retryTimerRef.current = setTimeout(() => {
         retryTimerRef.current = null;
-        requestScrollToLine(info.index, false);
+        // Re-check through refs: if the user took over (manual scroll) or
+        // the view hid since this retry was scheduled, drop it. A retry
+        // whose request still owns auto-follow proceeds, replaying the
+        // failed request's snap mode.
+        if (!autoScrollRef.current || !visibleRef.current) return;
+        requestScrollToLine(info.index, retrySnapRef.current);
       }, SCROLL_RETRY_MS);
     },
     [listRef, paddingTop, requestScrollToLine],

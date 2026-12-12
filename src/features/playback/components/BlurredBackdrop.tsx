@@ -13,7 +13,7 @@ export const BACKDROP_BLUR_ENABLED = true;
 // Tiny source upscaled by a transform: the GPU smooths the upscale, and a
 // small blur radius melts the rest. 32px keeps the decode + blur cheap.
 const SOURCE_SIZE = 32;
-const BLUR_RADIUS = 10;
+const BLUR_RADIUS = 8;
 // Matches the wash crossfade so the two ease in step.
 const SWAP_CROSSFADE_MS = 600;
 

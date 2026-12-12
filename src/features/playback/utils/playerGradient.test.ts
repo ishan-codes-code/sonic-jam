@@ -325,16 +325,16 @@ describe('guardControlTint', () => {
 });
 
 describe('tintWorstCaseBackdrop', () => {
-  test('white artwork over the mid, then the weakest controls-zone overlay', () => {
+  test('mid-bright artwork over the mid, then the weakest controls-zone overlay', () => {
     assert.equal(BACKDROP_OPACITY, 0.75);
     assert.ok(Math.abs(overlayAlphaAt(0.7) - 0.61) < 1e-9);
-    assert.equal(tintWorstCaseBackdrop('#6e330cff'), '#55504c');
-    assert.equal(tintWorstCaseBackdrop('#ffffffff'), '#636363');
+    assert.equal(tintWorstCaseBackdrop('#6e330cff'), '#342e2a');
+    assert.equal(tintWorstCaseBackdrop('#ffffffff'), '#424242');
   });
 });
 
 describe('controlTintFor', () => {
-  // Vivid derivation: saturation raised to at least 0.65, lightness ~0.6,
+  // Vivid derivation: saturation raised to at least 0.75, lightness ~0.6,
   // then the 3:1 guard lightens in steps if needed. Near-grey secondaries
   // (s < 0.2) invent no hue and stay white.
   const backdropFor = (palette: PlayerPaletteInput): string =>
@@ -346,7 +346,7 @@ describe('controlTintFor', () => {
     assert.equal(tint, '#ff8033');
     const { h, s, l } = tinycolor(tint).toHsl();
     assert.ok(Math.abs(h - 23) < 5, `tint ${tint} keeps its hue`);
-    assert.ok(s >= 0.65, `tint ${tint} is vivid`);
+    assert.ok(s >= 0.75, `tint ${tint} is vivid`);
     assert.ok(Math.abs(l - 0.6) < 0.02, `tint ${tint} sits at l 0.6`);
     assert.ok(
       tinycolor.readability(tint, backdropFor(palette)) >=
@@ -354,10 +354,10 @@ describe('controlTintFor', () => {
     );
   });
 
-  test('vivid teal and cyan recover at the 0.65 saturation floor', () => {
+  test('vivid teal and cyan recover at the 0.75 saturation floor', () => {
     for (const [palette, expected, hueLo, hueHi] of [
-      [{ base: '#14b8a6', secondary: '#175e59' }, '#57dbd2', 150, 200],
-      [{ base: '#06b6d4', secondary: '#155e75' }, '#52bee0', 180, 220],
+      [{ base: '#14b8a6', secondary: '#175e59' }, '#4ce6db', 150, 200],
+      [{ base: '#06b6d4', secondary: '#155e75' }, '#4cc1e6', 180, 220],
     ] as const) {
       const tint = controlTintFor(palette);
       assert.equal(tint, expected);
@@ -374,8 +374,8 @@ describe('controlTintFor', () => {
 
   test('dark browns recover vivid, hue kept, guard lightening only', () => {
     for (const [palette, expected, hue] of [
-      [{ base: '#c0392b', secondary: '#5a2e22' }, '#e38f79', 13],
-      [{ base: '#92400e', secondary: '#3f2417' }, '#df8f68', 17],
+      [{ base: '#c0392b', secondary: '#5a2e22' }, '#e66d4c', 13],
+      [{ base: '#92400e', secondary: '#3f2417' }, '#e67e4c', 17],
     ] as const) {
       const tint = controlTintFor(palette);
       assert.equal(tint, expected);
@@ -391,11 +391,11 @@ describe('controlTintFor', () => {
 
   test('muted chromatic secondaries get their saturation raised', () => {
     // Source saturation ~0.30: below the floor, so the tint is rebuilt at
-    // 0.65 instead of staying muted.
+    // 0.75 instead of staying muted.
     const palette = { base: '#8a6d4b', secondary: '#8a6d4b' };
-    assert.ok(tinycolor(palette.secondary).toHsl().s < 0.65);
+    assert.ok(tinycolor(palette.secondary).toHsl().s < 0.75);
     const tint = controlTintFor(palette);
-    assert.equal(tint, '#db9e57');
+    assert.equal(tint, '#e69f4c');
     assert.ok(tinycolor(tint).toHsl().s >= 0.6);
     assert.ok(
       tinycolor.readability(tint, backdropFor(palette)) >=
@@ -422,7 +422,7 @@ describe('controlTintFor', () => {
     // the guard lightens it (hue preserved) instead of falling to white.
     const palette = { base: '#172554', secondary: '#000010' };
     const tint = controlTintFor(palette);
-    assert.equal(tint, '#9797ff');
+    assert.equal(tint, '#6f6fff');
     const { h } = tinycolor(tint).toHsl();
     assert.ok(Math.abs(h - 240) < 5, `tint ${tint} keeps its hue`);
     assert.ok(
@@ -434,7 +434,7 @@ describe('controlTintFor', () => {
   test('light secondaries keep their warm hue at vivid lightness', () => {
     const palette = { base: '#c0392b', secondary: '#c9905a' };
     const tint = controlTintFor(palette);
-    assert.equal(tint, '#db9757');
+    assert.equal(tint, '#e6974c');
     const { h, s } = tinycolor(tint).toHsl();
     assert.ok(s >= 0.6, `tint ${tint} is vivid`);
     assert.ok(h < 60 && h >= 0, `tint ${tint} keeps the warm hue`);

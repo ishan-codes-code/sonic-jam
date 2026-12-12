@@ -38,6 +38,9 @@ export const PlayerSeek = React.memo(function PlayerSeek() {
     const { position, duration: nativeDuration } = useProgress(1);
     const { seek } = usePlayer();
     const storeDuration = usePlaybackStore(s => s.duration);
+    const currentSongId = usePlaybackStore(s => s.currentSong?.id);
+    const currentSongIdRef = useRef(currentSongId);
+    currentSongIdRef.current = currentSongId;
 
     // Hardened check: must be a positive finite number, not the native 'unset' sentinel
     const isValidNativeDuration =
@@ -92,6 +95,16 @@ export const PlayerSeek = React.memo(function PlayerSeek() {
         };
     }, []);
 
+    // A hold belongs to the song it was released on: a track change (next,
+    // previous, auto-advance) drops it so the new song shows its own poll.
+    const prevSongIdRef = useRef(currentSongId);
+    useEffect(() => {
+        if (prevSongIdRef.current !== currentSongId) {
+            prevSongIdRef.current = currentSongId;
+            clearHold();
+        }
+    }, [currentSongId, clearHold]);
+
     // ── Callbacks ────────────────────────────────────────────────────────────
 
     const handleSlidingStart = useCallback(() => {
@@ -114,8 +127,14 @@ export const PlayerSeek = React.memo(function PlayerSeek() {
             }
             const nextPosition = Math.min(Math.max(value, 0), duration);
             setSlidingValue(nextPosition);
-            await seek(nextPosition);
+            const songIdAtStart = currentSongIdRef.current;
+            const landed = await seek(nextPosition);
             setIsSliding(false);
+            // A failed seek installs no hold; a completion that resolves
+            // after a track change belongs to the previous song — drop it.
+            if (!landed || songIdAtStart !== currentSongIdRef.current) {
+                return;
+            }
             // Hold the released value until the poll catches up (release
             // effect above) or the timeout fires, whichever comes first.
             setHoldTarget(nextPosition);
