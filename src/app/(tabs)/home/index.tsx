@@ -1,5 +1,6 @@
 import HomeFeedScreen from "@/features/home/screens/HomeFeedScreen";
 import React, { useCallback } from "react";
+import { View } from "react-native";
 import { CleanedSearchResult } from "@/features/search/types";
 import { buildPlayPayload } from "@/features/search/utils/playPayload";
 import { usePlayer } from "@/features/playback";
@@ -22,5 +23,10 @@ export default function FeedTab() {
         void addToQueue(payload);
     }, [addToQueue]);
 
-    return <HomeFeedScreen onSongPress={handleSongPress} onPlayNext={handlePlayNext} onAddToQueue={handleAddToQueue} />;
+    // pt-12 clears the top-pinned TabHeader tab bar (see home/_layout.tsx).
+    return (
+        <View className="flex-1 pt-12">
+            <HomeFeedScreen onSongPress={handleSongPress} onPlayNext={handlePlayNext} onAddToQueue={handleAddToQueue} />
+        </View>
+    );
 }

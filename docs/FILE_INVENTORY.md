@@ -462,6 +462,21 @@
 > keyed to song + late completions dropped; `seek()` returns boolean.
 > Suites 597 green, `tsc` clean. Working tree: **324 files, 43,285 lines**.
 > Re-baseline on commit.
+> Structural delta (feat/home-feed, from `release/4.0` `7ed8058`): home
+> Feed/Recents are now expo-router `Tabs` with `TabHeader` as the top tabBar
+> (`lazy`, `freezeOnBlur`, fade-only, back-to-Feed); `GET
+> /home/on-repeat|rediscover|artist-mix|because-you-played` hooks
+> (`['home', section]`, 10-min stale, focus-stale refetch, logout clear);
+> `HomeFeedScreen` section `FlatList` (greeting, Continue listening, Made
+> for you, Because you played, Trending Songs, Top Albums; You Might Also
+> Like + Trending Now removed); mix cards (`PlaylistArtwork` covers) open
+> `CollectionScreen?mix=` read-only through the same home query; cards take
+> stable queue handlers (no per-card `usePlayer`), horizontal lists use
+> `getItemLayout`/`initialNumToRender={3}`, charts request 25 (verified).
+> +`MadeForYouSection` (86) +`MixCard` (83) +`BecauseYouPlayedSection` (87)
+> +`homeFeed` (82) +`homeFeed.test` (136); `HistoryScreen` unchanged.
+> Suites 605 green, `tsc --noEmit` clean, lint 20E/100W (baseline-red).
+> Working tree: **329 files, 44,150 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -496,9 +511,9 @@
 | `src/app/(tabs)/processing.tsx` | 5 | Route wrapper rendering `ProcessingScreen` |
 | `src/app/(tabs)/about/developers.tsx` | 4 | Route wrapper rendering `DeveloperScreen` |
 | `src/app/(tabs)/collections/[id].tsx` | 5 | Route wrapper rendering `CollectionScreen` |
-| `src/app/(tabs)/home/_layout.tsx` | 42 | Feed/Recents `TabHeader` + nested stack (`index`, `recents`) |
-| `src/app/(tabs)/home/index.tsx` | 26 | Feed tab: renders `HomeFeedScreen` with `play()` wiring |
-| `src/app/(tabs)/home/recents.tsx` | 6 | Recents tab: renders `HistoryScreen` |
+| `src/app/(tabs)/home/_layout.tsx` | 87 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur, fade, back-to-Feed) |
+| `src/app/(tabs)/home/index.tsx` | 32 | Feed tab: renders `HomeFeedScreen` with `play()` wiring (pads under top tabBar) |
+| `src/app/(tabs)/home/recents.tsx` | 13 | Recents tab: renders `HistoryScreen` (pads under top tabBar) |
 | `src/app/(tabs)/settings/index.tsx` | 5 | Route wrapper rendering `SettingsScreen` (hub) |
 | `src/app/(tabs)/settings/account.tsx` | 5 | Route wrapper rendering `ProfileScreen` |
 | `src/app/(tabs)/settings/server.tsx` | 5 | Route wrapper rendering `ServerManagementScreen` |
@@ -611,13 +626,13 @@
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/collections/index.ts` | 4 | Barrel (screen, types, hook, API) |
-| `src/features/collections/types.ts` | 90 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId`) |
+| `src/features/collections/types.ts` | 100 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId` + mix `trackKey`; `Collection.isMix`) |
 | `src/features/collections/api/collections.api.ts` | 46 | `fetchRemoteAlbum()` via iTunes lookup |
-| `src/features/collections/components/CollectionAlbumHeader.tsx` | 231 | Album/playlist hero header + share † |
-| `src/features/collections/components/SongListCard.tsx` | 228 | Memoized track row with active/remove states † |
+| `src/features/collections/components/CollectionAlbumHeader.tsx` | 234 | Album/playlist hero header + share (mixes: Play pill only) † |
+| `src/features/collections/components/SongListCard.tsx` | 235 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey queue payloads) † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 196 | Collapsing blur header on scroll † |
-| `src/features/collections/hooks/useCollection.ts` | 121 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) |
-| `src/features/collections/screens/CollectionScreen.tsx` | 498 | Collection detail screen (largest non-playback file; resolution-aware skip for pending playlists) † |
+| `src/features/collections/hooks/useCollection.ts` | 163 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) + pure `mapHomeSectionToCollection` |
+| `src/features/collections/screens/CollectionScreen.tsx` | 564 | Collection detail screen (mix read-only branch via `?mix=`; resolution-aware skip for pending playlists) † |
 
 ## `src/features/drawer` — 5 files, 272 lines
 
@@ -639,21 +654,26 @@
 | `src/features/history/components/HistorySongCard.tsx` | 283 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
 | `src/features/history/screens/HistoryScreen.tsx` | 140 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 11 files, 935 lines
+## `src/features/home` — 16 files, 1,610 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/home/index.ts` | 17 | Barrel (screens, components, hooks, API, types) |
-| `src/features/home/types/index.ts` | 47 | iTunes RSS V2 feed types + `FeedSection` shape |
-| `src/features/home/api/feed.api.ts` | 36 | `fetchTopSongs()`/`fetchTopAlbums()` from Apple RSS |
-| `src/features/home/hooks/useFeedSections.ts` | 19 | `useTopSongs()`/`useTopAlbums()` cached queries |
-| `src/features/home/screens/HomeFeedScreen.tsx` | 155 | Home feed composition root † |
-| `src/features/home/components/ContinueListeningCard.tsx` | 178 | Resume card driven by listening history † |
-| `src/features/home/components/FeedSection.tsx` | 147 | Chart section list with error state † |
+| `src/features/home/index.ts` | 20 | Barrel (screens, components, hooks, API, types) |
+| `src/features/home/types/index.ts` | 71 | iTunes RSS V2 feed types + backend home-section types |
+| `src/features/home/api/feed.api.ts` | 91 | `fetchTopSongs()`/`fetchTopAlbums()` (25) from Apple RSS + `fetchHomeSection()` from `GET /home/<section>` |
+| `src/features/home/hooks/useFeedSections.ts` | 66 | Chart + personalised-section queries (`['home', section]`, 10-min stale, focus-stale refetch) |
+| `src/features/home/screens/HomeFeedScreen.tsx` | 209 | Virtualised section `FlatList` composition root (per-section query owners) † |
+| `src/features/home/utils/homeFeed.ts` | 82 | Pure mix identity/payload + because-you-played row mappers |
+| `src/features/home/utils/homeFeed.test.ts` | 136 | `node:test` (8): identities, never-externalId payloads, covers, ytm mapping |
+| `src/features/home/components/ContinueListeningCard.tsx` | 177 | Resume card driven by listening history (no layout spring) † |
+| `src/features/home/components/FeedSection.tsx` | 155 | Chart section list with exported header/error states † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 46 | Greeting header † |
-| `src/features/home/components/HorizontalSongCard.tsx` | 176 | Horizontal song card + share link † |
-| `src/features/home/components/TabHeader.tsx` | 53 | Feed/Recents tab switcher † |
+| `src/features/home/components/HorizontalSongCard.tsx` | 187 | Horizontal song card + share link (queue handlers passed in; stride export) † |
+| `src/features/home/components/TabHeader.tsx` | 53 | Feed/Recents tab switcher (top tabBar) † |
+| `src/features/home/components/MadeForYouSection.tsx` | 86 | Mix-card row; heading hides when all mixes empty † |
+| `src/features/home/components/MixCard.tsx` | 83 | Per-mix card: skeleton / hidden-empty / retry tile / collage cover † |
+| `src/features/home/components/BecauseYouPlayedSection.tsx` | 87 | YTM-only rows under the response title; hidden empty, shared retry † |
 ## `src/features/library` — 15 files, 1,221 lines
 
 | File | Lines | Responsibility |

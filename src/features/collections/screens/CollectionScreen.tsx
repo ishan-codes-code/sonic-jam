@@ -2,7 +2,11 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/text';
-import { useCollection } from '../hooks/useCollection';
+import { mapHomeSectionToCollection, useCollection } from '../hooks/useCollection';
+import { useHomeSection } from '@/features/home/hooks/useFeedSections';
+import { MIX_SECTION_IDS } from '@/features/home/types';
+import type { HomeSectionId } from '@/features/home/types';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import { CollectionAlbumHeader } from '../components/CollectionAlbumHeader';
 import { StickyCollectionHeader } from '../components/StickyCollectionHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,21 +46,61 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
+/**
+ * Play payload for a mix track: server songs by songId; everything else by
+ * youtubeId (preferred) or trackKey — never as an externalId. Null when the
+ * track carries no usable identity (mapper drops those rows, so this is a
+ * defensive guard only).
+ */
+function buildMixTrackPayload(track: CollectionTrack): PlaySongMetadata | { songId: string } | null {
+    if (track.songId) return { songId: track.songId };
+    const seconds = Number(track.duration);
+    const base = {
+        trackName: track.title,
+        artistName: track.artist,
+        image: track.artwork,
+        duration: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined,
+    };
+    if (track.youtubeId) return { ...base, youtubeId: track.youtubeId };
+    if (track.trackKey) return { ...base, trackKey: track.trackKey };
+    return null;
+}
+
 export const CollectionScreen = () => {
-    const { id, isRemote } = useLocalSearchParams<{ id: string; isRemote: string }>();
+    const { id, isRemote, mix } = useLocalSearchParams<{ id: string; isRemote: string; mix: string }>();
 
     const insets = useSafeAreaInsets();
     const scrollY = useSharedValue(0);
 
     const isRemoteVal = isRemote === 'true';
+    // Personalised home mixes (?mix=<section>): read the SAME
+    // ['home', section] query the home card used, so the mix opens from
+    // cache; the normal collection query stays disabled.
+    const mixSection = (MIX_SECTION_IDS as string[]).includes(mix ?? '')
+        ? (mix as HomeSectionId)
+        : undefined;
+    const isMix = !!mixSection;
+    const mixQuery = useHomeSection(mixSection ?? 'on-repeat', isMix);
+
     const {
-        data: collection,
+        data: regularCollection,
         rawSongs,
         playbackToken,
-        isLoading,
-        isError,
-        refetch,
-    } = useCollection(id, isRemoteVal);
+        isLoading: isRegularLoading,
+        isError: isRegularError,
+        refetch: refetchRegular,
+    } = useCollection(isMix ? '' : id, isRemoteVal);
+
+    const collection = useMemo(
+        () =>
+            isMix
+                ? (mixQuery.data ? mapHomeSectionToCollection(mixSection, mixQuery.data) : undefined)
+                : regularCollection,
+        [isMix, mixSection, mixQuery.data, regularCollection],
+    );
+    const isLoading = isMix ? mixQuery.isLoading : isRegularLoading;
+    const isError = isMix ? mixQuery.isError : isRegularError;
+    const refetch = isMix ? mixQuery.refetch : refetchRegular;
 
     const currentSong = usePlaybackStore((s) => s.currentSong);
     const playlistMeta = usePlaybackStore((s) => s.playlistMeta);
@@ -102,7 +146,7 @@ export const CollectionScreen = () => {
         }
     };
     const shareCollection = useCallback(async () => {
-        if (!collection) return;
+        if (!collection || collection.isMix) return;
         if (!collection.isRemote && !collection.isPublic) {
             toast.error('Only public collections can be shared');
             return;
@@ -121,7 +165,8 @@ export const CollectionScreen = () => {
     }, [collection, MEDIA_URL, toast]);
 
     const handleMorePress = useCallback(() => {
-        if (!collection || collection.type !== 'playlist') return;
+        // Mixes are read-only: no share/edit/delete drawer.
+        if (!collection || collection.isMix || collection.type !== 'playlist') return;
 
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
@@ -220,6 +265,14 @@ export const CollectionScreen = () => {
 
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
+        if (collection.isMix) {
+            // Mix play-all kicks off the first track by its own identity
+            // (songId / youtubeId / trackKey — never externalId).
+            const payload = buildMixTrackPayload(collection.tracks[0]);
+            if (payload) play(payload);
+            return;
+        }
+
         if (!collection.isRemote && rawSongs?.length) {
             // Local playlist — play the full queue at once
             playPlaylist(rawSongs, 0, collection.id, playbackToken);
@@ -237,10 +290,11 @@ export const CollectionScreen = () => {
         }
     }, [collection, rawSongs, playbackToken, play, playPlaylist]);
 
-    // Only the owner may remove songs — never on remote collections or
-    // someone else's playlist. (Favorites included: there is no separate
-    // like/unlike flow in the app, so nothing to desync.)
+    // Only the owner may remove songs — never on remote collections,
+    // someone else's playlist, or personalised mixes. (Favorites included:
+    // there is no separate like/unlike flow in the app, so nothing to desync.)
     const canRemoveSongs = !!collection &&
+        !collection.isMix &&
         collection.type === 'playlist' &&
         !collection.isRemote &&
         !!user?.id &&
@@ -287,6 +341,15 @@ export const CollectionScreen = () => {
 
     // ── Song press ───────────────────────────────────────────────────────────
     const handleSongPress = useCallback((track: CollectionTrack) => {
+        if (collection?.isMix) {
+            // Mix tracks resolve by their own identity only: songId plays
+            // the server song; otherwise youtubeId/trackKey metadata —
+            // never externalId.
+            const payload = buildMixTrackPayload(track);
+            if (payload) play(payload);
+            return;
+        }
+
         const index = collection?.tracks.findIndex((t) => t.id === track.id) ?? -1;
 
         if (collection && !collection.isRemote && rawSongs?.length && index !== -1) {
@@ -335,11 +398,12 @@ export const CollectionScreen = () => {
                     track={item}
                     onPress={handleSongPress}
                     isActive={isActive}
+                    hideShare={!!collection?.isMix}
                     onRemove={canRemoveSongs && !isRemoving ? handleRemoveSong : undefined}
                 />
             );
         },
-        [handleSongPress, handleRemoveSong, canRemoveSongs, isRemoving, currentSong]
+        [handleSongPress, handleRemoveSong, canRemoveSongs, isRemoving, currentSong, collection?.isMix]
     );
 
     const keyExtractor = useCallback((item: CollectionTrack) => item.id, []);
@@ -382,13 +446,15 @@ export const CollectionScreen = () => {
                     No songs yet
                 </Text>
                 <Text className="text-muted-foreground text-sm text-center leading-relaxed">
-                    {collection?.type === 'playlist'
-                        ? 'Add songs to this playlist to get started.'
-                        : 'This album has no tracks available.'}
+                    {collection?.isMix
+                        ? 'This mix has no tracks available.'
+                        : collection?.type === 'playlist'
+                            ? 'Add songs to this playlist to get started.'
+                            : 'This album has no tracks available.'}
                 </Text>
             </View>
         ),
-        [collection?.type]
+        [collection?.type, collection?.isMix]
     );
 
     const contentStyle = useMemo(
@@ -456,7 +522,7 @@ export const CollectionScreen = () => {
                 insets={insets}
                 threshold={HEADER_THRESHOLD}
                 tracksLength={collection.tracks.length}
-                backRoute={collection.type === 'album' ? '/home' : '/library'}
+                backRoute={collection.isMix || collection.type === 'album' ? '/home' : '/library'}
             />
 
             <Animated.FlatList

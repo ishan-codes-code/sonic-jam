@@ -23,6 +23,7 @@ const areEqual = (prev: SongListCardProps, next: SongListCardProps) =>
     prev.track.artist === next.track.artist &&
     prev.track.artwork === next.track.artwork &&
     prev.isActive === next.isActive &&
+    prev.hideShare === next.hideShare &&
     prev.onPress === next.onPress &&
     prev.onRemove === next.onRemove;
 
@@ -30,10 +31,12 @@ interface SongListCardProps {
     track: CollectionTrack;
     onPress?: (track: CollectionTrack) => void;
     isActive?: boolean;
+    /** Personalised mixes: rows expose no Share action. */
+    hideShare?: boolean;
     onRemove?: (track: CollectionTrack) => void;
 }
 
-const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }: SongListCardProps) => {
+const SongListCard = React.memo(({ track, onPress, isActive = false, hideShare = false, onRemove }: SongListCardProps) => {
     const { open, close } = useBottomSheet();
     const { playNext, addToQueue } = usePlayer();
     const isPlaying = usePlaybackStore((s) => s.status === "playing");
@@ -51,18 +54,22 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }:
     // Queue payload: backend rows resolve by songId (track.id is the server
     // UUID there, and the backend's externalId path is iTunes-origin lookup —
     // a UUID in externalId would resolve as a bogus new external song).
-    // Remote rows send their iTunes id as externalId, like search rows.
-    const queuePayload = useMemo(() => (
-        track.songId
-            ? { songId: track.songId }
-            : {
-                externalId: track.externalId ?? track.id,
-                trackName: track.title,
-                artistName: track.artist,
-                image: track.artwork,
-                duration: typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration,
-            }
-    ), [track]);
+    // Mix rows without a songId resolve by youtubeId/trackKey — never as
+    // externalId. Remote rows send their iTunes id as externalId, like
+    // search rows.
+    const queuePayload = useMemo(() => {
+        if (track.songId) return { songId: track.songId };
+        const seconds = typeof track.duration === 'string' ? parseInt(track.duration, 10) : track.duration;
+        const base = {
+            trackName: track.title,
+            artistName: track.artist,
+            image: track.artwork,
+            duration: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined,
+        };
+        if (track.youtubeId) return { ...base, youtubeId: track.youtubeId };
+        if (track.trackKey) return { ...base, trackKey: track.trackKey };
+        return { ...base, externalId: track.externalId ?? track.id };
+    }, [track]);
 
     const handlePlayNext = useCallback(async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
@@ -110,7 +117,7 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }:
                 icon: <Icon as={ListMusic} size={18} className="mr-2" />,
                 onPress: handleAddToQueue,
             },
-            ...(shareTarget ? [
+            ...(shareTarget && !hideShare ? [
                 {
                     label: 'Share',
                     icon: <Icon as={Share2} size={18} className="mr-2" />,
@@ -131,7 +138,7 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, onRemove }:
         }
 
         return items;
-    }, [handlePress, handlePlayNext, handleAddToQueue, handleRemove, onRemove, track.title, track.songId, shareTarget]);
+    }, [handlePress, handlePlayNext, handleAddToQueue, handleRemove, onRemove, track.title, track.songId, shareTarget, hideShare]);
 
     const handleOpenOptions = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
