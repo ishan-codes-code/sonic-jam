@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { FlatList, Platform, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { CleanedSearchResult } from '@/features/search/types';
@@ -199,7 +199,6 @@ const HomeFeedScreen = React.memo(({ onSongPress, onPlayNext, onAddToQueue }: Ho
             initialNumToRender={3}
             maxToRenderPerBatch={3}
             windowSize={5}
-            removeClippedSubviews={Platform.OS === 'android'}
         />
     );
 });

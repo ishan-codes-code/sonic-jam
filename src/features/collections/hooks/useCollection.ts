@@ -124,7 +124,7 @@ export function mapHomeSectionToCollection(
     return {
         id: section,
         title: raw.title,
-        artist: raw.items[0]?.artistName ?? '',
+        artist: 'Made for you',
         artwork: mixCoverImages(raw.items),
         // 'playlist' type so the header shows its Play controls; isMix
         // suppresses share/edit/delete/remove for these read-only mixes.
