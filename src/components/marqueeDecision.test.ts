@@ -12,7 +12,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldMarquee } from './marqueeDecision';
+import { getMarqueeMaskColors, shouldMarquee } from './marqueeDecision';
 
 describe('shouldMarquee', () => {
   test('false when the text fits inside the container', () => {
@@ -35,5 +35,25 @@ describe('shouldMarquee', () => {
 
   test('false under reduce motion even when overflowing', () => {
     assert.equal(shouldMarquee(300, 450, true), false);
+  });
+});
+
+describe('getMarqueeMaskColors', () => {
+  test('scrolling fades both edges', () => {
+    assert.deepEqual(getMarqueeMaskColors(true), [
+      'transparent',
+      'black',
+      'black',
+      'transparent',
+    ]);
+  });
+
+  test('at rest the left edge is fully opaque, right edge still fades', () => {
+    assert.deepEqual(getMarqueeMaskColors(false), [
+      'black',
+      'black',
+      'black',
+      'transparent',
+    ]);
   });
 });

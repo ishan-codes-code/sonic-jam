@@ -1,7 +1,8 @@
 # Sonic Jam — Source File Inventory (Baseline)
 
-> Baseline commit `4846096` (`4846096aa62f663625ecb88a6a4d34f32f1eb1ec`, 2026-12-10). Counts generated with `wc -l` on that tree.
-> Total: **294 files, 39,370 lines** under `src/`.
+> Baseline commit `2486b5c` (`2486b5cfc679f2984251c9ac60e9a10163864b02`, 2026-12-12) — the parent of
+> the commit that re-baselined. Counts generated with `wc -l` on that tree.
+> Total: **322 files, 43,049 lines** under `src/`.
 > Structural delta (uncommitted, 2026-11-21): +`src/features/server/` (7 files, 598 lines);
 > `apiClient.ts` 205→225, `_layout.tsx` 281→320, `playerSetup.ts` 61→66.
 > Structural delta (uncommitted, 2026-11-22, Settings hub + Server Management):
@@ -387,23 +388,97 @@
 > (`trackColors` trio removed: background was the only reader). Suites
 > 550 green (0 cancelled), `tsc --noEmit` clean. Working tree: **302
 > files, 41,318 lines**. Re-baseline on commit.
+> Structural delta (feat/lyrics-view, lyrics view in the full player):
+> +`src/features/lyrics/` (16 files, 875 lines: types 16, `lyricsKeys` 8,
+> `lyricsApi` 11, `useLyrics` 34, view store 16, `findActiveLineIndex` 28 +
+> test 58 with 6 tests, `lyricsTheme` 10 + sweep test 104 with 21 tests,
+> `ActiveLineTracker` 40, `LyricsStates` 85, `LyricsToggleButton` 35,
+> `LyricsView` 83, `PlainLyrics` 19, `SyncedLyrics` 305, barrel 23);
+> inactive lines 0.55→0.85 (sweep-pinned 4.5:1 minimum on the hero worst
+> case). `PlayerScreen` 172→195 (Share/Lyrics/Queue footer, artwork↔lyrics
+> 250ms crossfade); `PlayerControls` 311→312 (`STATE_DOT_STYLE` export);
+> `requestPolicy` 75→87 + test 152→182 (+2 tests); `correctionCaches`
+> 28→35 + test 29→30 (lyrics invalidation). Suites 579 green (0
+> cancelled), `tsc --noEmit` clean. Working tree: **318 files, 42,267
+> lines**. Re-baseline on commit.
+> Structural delta (feat/lyrics-view, player/lyrics polish round):
+> inactive opacity 0.85→0.59 (26sp bold = AA Large Text 3.0:1; pure sweep
+> minimum 0.574, shipped 0.59) + row scale 1.0/0.96; edge fades 19%/20%,
+> content padding 72/140 (Plain 16/64), FlatList tuning + measured-offset
+> scrolls, 400ms seek-settle guard in the tracker; `PlayerSeek` crisp
+> white (accent prop removed; named memo) + edge-aligned geometry
+> (slider −14, outer buttons −11, plus −7, title/timestamps at column
+> edges); Repeat glyph never swaps (Repeat1 removed, color + dot only);
+> `seek()` debug/delay stripped; hero shared-value crossfade replaces
+> entering/exiting (no dismiss dark patch; player contentStyle black);
+> header height = inset + 56; temp_-id lyrics gate (UUID predicate,
+> skeleton until resolved); `stop()` hides lyrics view; state text /80 +
+> pulse cancel. Suites 579 green, `tsc --noEmit` clean, lint 20E/100W
+> (−1E display-name). Working tree: **318 files, 42,474 lines**.
+> Re-baseline on commit.
+> Structural delta (feat/lyrics-view, smoothness round): `SyncedLyrics`
+> rows/scroll fully UI-thread (activeIndex SharedValue + derived opacity
+> 220ms, scale removed; Animated.FlatList + animated scroll handler,
+> 480ms glide, initial-settle snap on mount/reopen, drag interrupts on
+> frame 0); hero height locked flex-1 (50% cap removed) + hardware
+> textures on the artwork layer and `BlurredBackdrop`; `MarqueeText`
+> phase loop (hold/scroll timers + withTiming callback) with rest-state
+> left-edge-opaque mask via `getMarqueeMaskColors` (+2 tests).
+> Suites 581 green, `tsc --noEmit` clean, lint 20E/100W (unchanged).
+> Working tree: **318 files, 42,632 lines**. Re-baseline on commit.
+> Structural delta (feat/lyrics-view, smoothness fixes round): both
+> `SyncedLyrics` scroll branches run via `runOnUI` module worklets
+> (snap + 480ms glide with finish-gated programmatic flag); rows observe
+> the shared active index directly (no derived value); container height
+> is state (settle gated on layout) driving dynamic edge-clear padding
+> (0.35H/0.48H, fallbacks 140/200) and list tuning 40/20/15; line height
+> 34 + py-2.5; `MarqueeText` pause ease-back settles via `afterPauseEase`
+> (cancelled-flag checked); player proportions round (artwork
+> min(width−56, 0.42H), 23/29 title, 26px plus, 68px play circle, 28px
+> skips, tabular seek timestamps, px-7 footer grid, header tracking).
+> Suites 581 green, `tsc --noEmit` clean, lint 20E/100W (unchanged).
+> Working tree: **318 files, 42,713 lines**. Re-baseline on commit.
+> Structural delta (feat/lyrics-view, final polish round): vivid accent
+> (`controlTintFor`: s≥0.65, l≈0.6, grey stays white, 3:1 guard) + tests
+> rewritten; state dots deleted (stroke 2.25/1.75 + selected instead);
+> lyrics-mode artwork thumbnail + marquee pause + entering-only title
+> fade in `PlayerControls` (props from `PlayerScreen`); Android native
+> `fadingEdgeLength` (MaskedView iOS-only now), 700ms sheet-ease glide,
+> list entering fade; reopen reset (activeIndex −1 on hide, settle
+> forgotten — `settleDecision` pure helper + 6 tests); seek-hold
+> (`seekHold` helper + 4 tests, thumb/label hold ≤1.5s/1500ms);
+> spacing scaled at 640dp (seek 14, transport 14, footer gap 16 —
+> full 14/18/20 left 11.2dp slack). Suites 592 green, `tsc` clean,
+> lint 20E/100W. Working tree: **322 files, 43,049 lines**.
+> Baseline refresh (commit on top of `2486b5c`): header + section totals now
+> describe the `2486b5c` tree (322 files, 43,049 lines); playback reconciled
+> to 74 files / 11,619 lines in both docs (inventory had 68/10,264,
+> ARCHITECTURE §7 had 67/10,155), miniplayer 2/693. This commit also lands:
+> mid-bright `#8c8c8c` tint worst case + saturation floor 0.75; inactive
+> lyrics opacity 0.42 (sweep minimum 0.40); blur radius 8; tracker held-index
+> reconcile (`activeLineNotify` + 5 tests); temp-id failure → empty state;
+> `PlainLyrics` keyed per song; row a11y label/hint; fallback scroll respects
+> reduce motion; retry cancel/recheck/snap-preserving; `PlayerSeek` hold
+> keyed to song + late completions dropped; `seek()` returns boolean.
+> Suites 597 green, `tsc` clean. Working tree: **324 files, 43,285 lines**.
+> Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
 
-## `src/api` — 3 files, 595 lines
+## `src/api` — 3 files, 637 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/api/apiClient.ts` | 368 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`; refresh no longer touches the progress-sync header) |
-| `src/api/requestPolicy.ts` | 75 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors |
-| `src/api/requestPolicy.test.ts` | 152 | `node:test` (11): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token) |
+| `src/api/requestPolicy.ts` | 87 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) |
+| `src/api/requestPolicy.test.ts` | 182 | `node:test` (13): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics) |
 
-## `src/app` — 28 files, 1,067 lines
+## `src/app` — 28 files, 1,070 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/app/_layout.tsx` | 493 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` + `admin-storage` screens, `admin-songs` + `admin-users` screens, background handler |
+| `src/app/_layout.tsx` | 496 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` (black contentStyle) + `admin-storage` screens, `admin-songs` + `admin-users` screens, background handler |
 | `src/app/index.tsx` | 10 | Default route renders null; guards own boot routing (single owner per redirect) |
 | `src/app/player.tsx` | 4 | Route wrapper rendering `PlayerScreen` as full-screen modal |
 | `src/app/notification.click.tsx` | 7 | Notification-tap bounce route redirecting to `/player` |
@@ -432,16 +507,16 @@
 | `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 23 files, 2,618 lines
+## `src/components` — 23 files, 2,698 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/components/AnimatedPressable.tsx` | 337 | Reanimated pressable primitive with scale/opacity feedback † |
 | `src/components/AudioWave.tsx` | 94 | Audio waveform visual component † |
 | `src/components/GradientText.tsx` | 50 | Masked-view gradient text (used by library headers) † |
-| `src/components/MarqueeText.tsx` | 207 | Overflow-only UI-thread text marquee (masked edge fades, play-gated, reduce-motion static, explicit-width measurer) |
-| `src/components/marqueeDecision.ts` | 15 | Pure marquee overflow decision (container/text widths + reduce motion, 1px tolerance) |
-| `src/components/marqueeDecision.test.ts` | 39 | `node:test` (5): fit/overflow, 1px tolerance, unlaid container, reduce motion |
+| `src/components/MarqueeText.tsx` | 254 | Overflow-only UI-thread text marquee (phase hold/scroll loop, rest-state left-edge-opaque mask, play-gated, reduce-motion static, explicit-width measurer) |
+| `src/components/marqueeDecision.ts` | 28 | Pure marquee overflow decision (container/text widths + reduce motion, 1px tolerance) + `getMarqueeMaskColors` rest/scrolling stops |
+| `src/components/marqueeDecision.test.ts` | 59 | `node:test` (7): fit/overflow, 1px tolerance, unlaid container, reduce motion, mask colors rest vs scrolling |
 | `src/components/RemoteSongListCard.tsx` | 354 | Swipeable song row with gesture-handler + haptics † |
 | `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
@@ -599,13 +674,38 @@
 | `src/features/library/components/PlaylistGridItem.tsx` | 46 | Grid tile for a playlist † |
 | `src/features/library/components/PlaylistListItem.tsx` | 40 | List row for a playlist † |
 
-## `src/features/miniplayer` — 1 file, 216 lines
+## `src/features/lyrics` — 18 files, 1,308 lines
+
+| File | Lines | Responsibility |
+|------|------:|----------------|
+| `src/features/lyrics/index.ts` | 23 | Barrel (view, toggle, hook, store, api, keys, util, types) |
+| `src/features/lyrics/types/index.ts` | 16 | `LyricsStatus`, `SyncedLine`, `LyricsResponse` (`GET /song/:id/lyrics` shapes) |
+| `src/features/lyrics/api/lyricsApi.ts` | 11 | `lyricsApi.get()` over the shared apiClient (throws on 404/503; states mapped by LyricsView) |
+| `src/features/lyrics/api/lyricsKeys.ts` | 8 | `lyricsKeys` factory (`all` + per-song; correctionCaches imports this leaf, never the barrel) |
+| `src/features/lyrics/hooks/useLyrics.ts` | 53 | React Query fetch (per-song key, 10-min stale, retry 1, enabled only while open AND id is a backend UUID — optimistic `temp_…` never fetches; `isBackendSongId` predicate) |
+| `src/features/lyrics/store/useLyricsViewStore.ts` | 16 | In-memory lyrics-view visibility (`visible`/`setVisible`/`toggle`) |
+| `src/features/lyrics/utils/findActiveLineIndex.ts` | 28 | Pure binary-search active-line picker (last `t <= position + lead`, later wins on ties) |
+| `src/features/lyrics/utils/findActiveLineIndex.test.ts` | 58 | `node:test` (6): normal, before-first, after-last, empty, equal timestamps, lead |
+| `src/features/lyrics/utils/lyricsTheme.ts` | 12 | Active/inactive line opacities (inactive 0.42: AA Large Text 3.0:1 sweep minimum 0.40 on the mid-bright backdrop + margin) |
+| `src/features/lyrics/utils/lyricsTheme.test.ts` | 113 | `node:test` (21): 19-base 3.0:1 (AA Large) sweep via the playerGradient helpers on the mid-bright backdrop + 0.38-fails pin + active pin |
+| `src/features/lyrics/utils/activeLineNotify.ts` | 41 | Pure tracker-notify decision (computed vs held index, seek-settle window) |
+| `src/features/lyrics/utils/activeLineNotify.test.ts` | 110 | `node:test` (5): normal advance, same index, song-change adopt, failed-seek heal, settle window + boundary |
+| `src/features/lyrics/utils/settleDecision.ts` | 28 | Pure snap-vs-glide settle decision (reopen/layout/pause gating) |
+| `src/features/lyrics/utils/settleDecision.test.ts` | 58 | `node:test` (6): glide advance, reopen snaps (both paths), hidden/unlaid/pause gates |
+| `src/features/lyrics/components/ActiveLineTracker.tsx` | 70 | Null-rendering 0.25s progress follower (notifies when computed differs from the container's HELD index outside the settle window; `LEAD_MS` 200) |
+| `src/features/lyrics/components/LyricsStates.tsx` | 87 | Loading skeleton (opacity pulse, static under reduce motion) + empty/instrumental/error+retry states |
+| `src/features/lyrics/components/LyricsToggleButton.tsx` | 32 | Footer MicVocal toggle (accent + 2.25 stroke when on; label + selected state; no PlayerControls import) |
+| `src/features/lyrics/components/LyricsView.tsx` | 149 | Container picking synced/plain/states (holds activeIndex + seek-settle window, resets index on hide, entering-fade list keyed per song, temp-id skeleton unless playback status is 'error' → empty, 404→empty, error→retry, tracker only while visible, PlainLyrics keyed per song) |
+| `src/features/lyrics/components/PlainLyrics.tsx` | 22 | Unsynced scroll text (16/64 content padding) + muted "not synced" caption (no highlight/seek) |
+| `src/features/lyrics/components/SyncedLyrics.tsx` | 578 | Auto-scrolling synced list, UI-thread throughout (rows observe the activeIndex SharedValue directly, 220ms opacity, zero cell re-renders, row a11y label/hint; Animated.FlatList + animated scroll handler, runOnUI snap/glide scrollTo (700ms sheet ease), layout-gated settle via `resolveSettleSnap`, dynamic 0.35H/0.48H edge-clear padding, 40/20/15 tuning, measured-offset fallback scrollToIndex (animated respects reduce motion), retry cancelled on drag + ref-rechecked + snap-preserving, manual-scroll pill + 6s resume, tap-to-seek, edge fades (MaskedView iOS / native fadingEdgeLength Android) + kill switch) |
+
+## `src/features/miniplayer` — 2 files, 693 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
 
-## `src/features/playback` — 66 files, 9,959 lines
+## `src/features/playback` — 74 files, 11,619 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -624,10 +724,14 @@
 | `src/features/playback/utils/correctionResult.test.ts` | 85 | `node:test` (9): unchanged/job/invalid/notFound/conflict + fallbacks + unexpected statuses |
 | `src/features/playback/utils/extractYoutubeId.ts` | 84 | Pure YouTube/YT-Music URL → 11-char video id (strict hosts, never throws) |
 | `src/features/playback/utils/extractYoutubeId.test.ts` | 91 | `node:test` (38): accepted shapes table, rejection table, never-throws |
-| `src/features/playback/utils/correctionCaches.ts` | 28 | `invalidateFixedSongCaches()` narrow query-key invalidation (injected client) |
-| `src/features/playback/utils/correctionCaches.test.ts` | 29 | `node:test` (1): exact invalidated key prefixes |
+| `src/features/playback/utils/correctionCaches.ts` | 35 | `invalidateFixedSongCaches()` narrow query-key invalidation (injected client; incl. lyrics keys — corrections re-match lyrics) |
+| `src/features/playback/utils/correctionCaches.test.ts` | 30 | `node:test` (1): exact invalidated key prefixes |
 | `src/features/playback/utils/skipAvailability.ts` | 47 | Pure `getSkipNextState()` next-button rule (real next, repeat modes, radio refill) |
 | `src/features/playback/utils/skipAvailability.test.ts` | 114 | `node:test` (8): mid-queue, end+repeat variants, radio states, empty, null active |
+| `src/features/playback/utils/playerGradient.ts` | 338 | Palette→wash/gradient/tint derivation (vivid accent `controlTintFor`: s≥0.75, l≈0.6, grey→white, 3:1 guard against the mid-bright `#8c8c8c` worst case) |
+| `src/features/playback/utils/playerGradient.test.ts` | 462 | `node:test`: derived-wash/tint sweeps + vivid-accent cases (exact pins, grey-neutral, guard) |
+| `src/features/playback/utils/seekHold.ts` | 18 | Pure post-release seek-hold release rule (1.5s tolerance / 1500ms timeout) |
+| `src/features/playback/utils/seekHold.test.ts` | 61 | `node:test` (4): within tolerance, pre-seek poll holds, timeout releases, null target |
 | `src/features/playback/api/index.ts` | 2 | Re-exports `playbackApi` resolver module |
 | `src/features/playback/api/playback.api.ts` | 20 | Endpoints: `POST /song/play`, `GET /song/job/:id`, `POST /song/:id/correct` (status + data) |
 | `src/features/playback/api/playbackApi.ts` | 99 | `resolveStream()`: ready-vs-job dispatch + payload validation + pre-request polling-generation capture; `correctSong()` typed correction wrapper |
@@ -635,12 +739,12 @@
 | `src/features/playback/api/recommendParams.test.ts` | 59 | `node:test` (3): limit default/passthrough, seed sent-only-when-set |
 | `src/features/playback/api/recommendationApi.ts` | 76 | `getRecommendations(limit?, seedSongId?)` mapping + silent `[]` on error (query via `recommendParams`) |
 | `src/features/playback/hooks/index.ts` | 2 | Re-exports `usePlayer`, `useSmartQueue` |
-| `src/features/playback/hooks/usePlayer.ts` | 1192 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio; stale loads touch nothing; `stop()` clears the queue snapshot cache |
+| `src/features/playback/hooks/usePlayer.ts` | 1230 | Playback command center: play/queue/seek/shuffle/repeat/sleep (largest file); resolve sites ignore switch-cancellation; pending-aware `playPlaylist` + pipeline-joining `skipToPlaylistIndex`; production pending-track deps; song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio; stale loads touch nothing; `stop()` clears the queue snapshot cache + hides the lyrics view; `seek()` commits immediately and returns boolean landed (no delay; __DEV__ warn on failure) |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
 | `src/features/playback/hooks/useQueueSnapshotPrewarm.ts` | 43 | Idle native read keeping the queue snapshot cache warm (mount + queue/active changes, coalesced) |
 | `src/features/playback/hooks/useSkipNextState.ts` | 50 | Live next availability (queue/repeat/radio subscriptions, tick-free, optimistic default) |
-| `src/features/playback/screens/PlayerScreen.tsx` | 168 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized; prewarms the queue snapshot) |
+| `src/features/playback/screens/PlayerScreen.tsx` | 233 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized; prewarms the queue snapshot; Share/Lyrics/Queue footer + shared-value artwork↔lyrics hero crossfade over a locked flex-1 hero, hardware-textured artwork layer; passes lyricsVisible + artworkUri to controls) |
 | `src/features/playback/services/index.ts` | 40 | Service barrel (named exports, incl. playlist pending-track pipelines + song-tap trim) |
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
 | `src/features/playback/services/jobCancellation.ts` | 21 | Shared `JobPollingCancelledError` + predicate (zero imports; re-exported by the poller) |
@@ -664,15 +768,16 @@
 | `src/features/playback/components/FixSongDrawer.tsx` | 216 | "Wrong song?" correction form: back button to info drawer, keyboard-safe URL input, live ID validation, amber replace action, typed result handling |
 | `src/features/playback/components/PlaybackSync.tsx` | 322 | Foreground native→store sync + generation-guarded error recovery + transition handling + foreground resync + `resetPlaybackRecovery()` |
 | `src/features/playback/components/PlaybackLoadingIndicator.tsx` | 73 | Circular/job progress loading indicators † |
-| `src/features/playback/components/PlayerArtwork.tsx` | 91 | Hero artwork with eased pause-scale timing (inner UI-thread view, loading counts as playing, shadow on static outer, Android HW texture) |
+| `src/features/playback/components/PlayerArtwork.tsx` | 112 | Hero artwork sized min(width−56, 0.42H) with eased pause-scale timing (inner UI-thread view, loading counts as playing, shadow on static outer, Android HW texture) |
 | `src/features/playback/components/PlayerBackground.tsx` | 25 | Dynamic gradient background † |
-| `src/features/playback/components/PlayerControls.tsx` | 278 | Transport controls (marquee meta, seek, play crossfade, availability-aware next, timing buttons, repeat fade) |
-| `src/features/playback/components/PlayerHeader.tsx` | 61 | Player top bar (timing back + more buttons with labels) |
+| `src/features/playback/components/BlurredBackdrop.tsx` | 75 | 32px blurred artwork @0.75 over the wash (hardware-textured layer, kill switch, onError unmount, instant under reduce motion) |
+| `src/features/playback/components/PlayerControls.tsx` | 369 | Transport controls (marquee meta paused in lyrics mode with entering-only song fade, lyrics-mode artwork thumbnail, seek, play crossfade, availability-aware next, timing buttons, edge-aligned outer buttons, always-Repeat glyph; active state = accent + 2.25 stroke + selected) |
+| `src/features/playback/components/PlayerHeader.tsx` | 66 | Player top bar (height = safe-area inset + 56 row; timing back + more buttons with labels) |
 | `src/features/playback/components/PlayerQueueDrawer.tsx` | 411 | Queue drawer: snapshot-seeded first paint, readiness-gated list/skeleton crossfade, one-pass row models, no-op refetch skip, stable tap/remove handlers, live-queue song-identity actions, safe-area footer |
 | `src/features/playback/components/PlayerQueueFooter.tsx` | 16 | Queue drawer footer † |
 | `src/features/playback/components/PlayerQueueHeader.tsx` | 42 | Queue drawer now-playing header row |
 | `src/features/playback/components/PlayerQueueItem.tsx` | 252 | Queue row (`RNTPQueueItem`): model props + section label + render-field memo comparator; list-size artwork + recyclingKey, timing pressable |
-| `src/features/playback/components/PlayerSeek.tsx` | 99 | Seek slider + time labels † |
+| `src/features/playback/components/PlayerSeek.tsx` | 183 | Seek slider (crisp-white track/thumb, −14 edge-compensated, tabular-nums timestamps at column edges, post-release hold vs the 1s poll keyed to the current song, failed seeks install no hold) + time labels |
 | `src/features/playback/components/SleepTimerDrawer.tsx` | 164 | Sleep-timer options drawer † |
 | `src/features/playback/components/SongInfoDrawer.tsx` | 122 | Compact song header + menu-pattern action rows (icon + title + chevron), no scroll |
 ## `src/features/processing` — 9 files, 584 lines

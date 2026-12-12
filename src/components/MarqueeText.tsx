@@ -11,16 +11,14 @@ import {
 import Animated, {
     Easing,
     cancelAnimation,
+    runOnJS,
     useAnimatedStyle,
     useReducedMotion,
     useSharedValue,
-    withDelay,
-    withRepeat,
-    withSequence,
     withTiming,
 } from 'react-native-reanimated';
 import { usePlaybackStore } from '@/features/playback';
-import { shouldMarquee } from './marqueeDecision';
+import { getMarqueeMaskColors, shouldMarquee } from './marqueeDecision';
 
 const GAP = 48;
 // Width of the hidden measurer. Yoga constrains an absolutely positioned,
@@ -68,42 +66,89 @@ export const MarqueeText = React.memo(function MarqueeText({
     const reduceMotion = useReducedMotion();
     const [containerWidth, setContainerWidth] = useState(0);
     const [textSize, setTextSize] = useState({ width: 0, height: 0 });
+    // Mask state only: flips at scroll start/end and pause transitions,
+    // never per frame. False at rest keeps the left edge fully opaque.
+    const [isScrolling, setIsScrolling] = useState(false);
     const offset = useSharedValue(0);
 
     const textWidth = textSize.width;
     const overflow = shouldMarquee(containerWidth, textWidth, reduceMotion);
 
+    // Phase loop: rest at offset 0 (START_HOLD) → scroll one copy + gap to
+    // -distance (the reset is invisible: copy two starts where copy one
+    // did) → rest (END_HOLD) → repeat. `isScrolling` flips only at phase
+    // transitions — holds are JS timers, the scroll itself is one linear
+    // withTiming whose completion callback (via runOnJS) starts the end
+    // hold, so offset and mask state can never drift apart. Cleanup
+    // cancels timers + animation on pause/unmount/song change; the
+    // cancelled flag also neutralizes late animation callbacks.
     useEffect(() => {
+        let cancelled = false;
+        const timers: ReturnType<typeof setTimeout>[] = [];
+        const later = (fn: () => void, ms: number) => {
+            timers.push(
+                setTimeout(() => {
+                    if (!cancelled) fn();
+                }, ms),
+            );
+        };
+        const distance = textWidth + COPY_SLACK + GAP;
+        const scrollDuration = (distance / SPEED_PX_PER_SEC) * 1000;
+
+        function afterScroll() {
+            if (cancelled) return;
+            setIsScrolling(false);
+            later(cycle, END_HOLD_MS);
+        }
+        function afterPauseEase() {
+            if (!cancelled) setIsScrolling(false);
+        }
+        function cycle() {
+            if (cancelled) return;
+            offset.value = 0;
+            setIsScrolling(false);
+            later(() => {
+                setIsScrolling(true);
+                offset.value = withTiming(
+                    -distance,
+                    { duration: scrollDuration, easing: Easing.linear },
+                    (finished) => {
+                        if (finished && !cancelled) runOnJS(afterScroll)();
+                    },
+                );
+            }, START_HOLD_MS);
+        }
+
         if (!overflow) {
             cancelAnimation(offset);
             offset.value = 0;
-            return;
-        }
-        if (!isPlaying || paused) {
+            setIsScrolling(false);
+        } else if (!isPlaying || paused) {
             cancelAnimation(offset);
-            offset.value = withTiming(0, {
-                duration: 300,
-                easing: Easing.out(Easing.ease),
-            });
-            return;
+            if (offset.value !== 0) {
+                // Easing back counts as scrolling (both edges fade) until
+                // the offset settles at 0, then the left edge goes sharp.
+                setIsScrolling(true);
+                offset.value = withTiming(
+                    0,
+                    { duration: 300, easing: Easing.out(Easing.ease) },
+                    (finished) => {
+                        if (finished && !cancelled) {
+                            runOnJS(afterPauseEase)();
+                        }
+                    },
+                );
+            } else {
+                setIsScrolling(false);
+            }
+        } else {
+            cycle();
         }
-        // Seamless loop over two copies with a gap: scrolling one copy + gap
-        // lands exactly where the next copy started, so the reset is invisible.
-        const distance = textWidth + COPY_SLACK + GAP;
-        offset.value = withRepeat(
-            withSequence(
-                withTiming(0, { duration: 0 }),
-                withDelay(START_HOLD_MS, withTiming(0, { duration: 0 })),
-                withTiming(-distance, {
-                    duration: (distance / SPEED_PX_PER_SEC) * 1000,
-                    easing: Easing.linear,
-                }),
-                withDelay(END_HOLD_MS, withTiming(-distance, { duration: 0 })),
-                withTiming(0, { duration: 0 }),
-            ),
-            -1,
-        );
-        return () => cancelAnimation(offset);
+        return () => {
+            cancelled = true;
+            timers.forEach(clearTimeout);
+            cancelAnimation(offset);
+        };
     }, [overflow, isPlaying, paused, textWidth, offset]);
 
     const animatedStyle = useAnimatedStyle(() => ({
@@ -169,12 +214,7 @@ export const MarqueeText = React.memo(function MarqueeText({
                     maskElement={
                         <LinearGradient
                             style={{ flex: 1 }}
-                            colors={[
-                                'transparent',
-                                'black',
-                                'black',
-                                'transparent',
-                            ]}
+                            colors={getMarqueeMaskColors(isScrolling)}
                             locations={[0, fadeStop, 1 - fadeStop, 1]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 0 }}

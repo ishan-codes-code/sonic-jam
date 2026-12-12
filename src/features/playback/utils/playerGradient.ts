@@ -280,13 +280,21 @@ export function guardControlTint(tint: string, backdrop: string): string {
 const TINT_WORST_CASE_LOCATION = 0.7;
 
 /**
- * Worst-case tint backdrop: pure-white artwork at backdrop opacity over the
- * mid stop, then the weakest controls-zone overlay. The tint must read 3:1
- * here — real artwork is dimmer than white, so it only reads better.
+ * Mid-bright artwork worst case for the tint guard. Real artwork rarely
+ * sustains pure white across the whole blurred area; #8c8c8c is a bright
+ * sustained tone, so guarding against it keeps saturated hues vivid
+ * instead of lightening every red, blue and purple into a pastel.
+ */
+export const TINT_ARTWORK_WORST_CASE = "#8c8c8c";
+
+/**
+ * Worst-case tint backdrop: the mid-bright artwork tone at backdrop
+ * opacity over the mid stop, then the weakest controls-zone overlay. The
+ * tint must read 3:1 here.
  */
 export function tintWorstCaseBackdrop(midStop: string): string {
   const overWash = tinycolor
-    .mix(midStop, "#FFFFFF", BACKDROP_OPACITY * 100)
+    .mix(midStop, TINT_ARTWORK_WORST_CASE, BACKDROP_OPACITY * 100)
     .toHexString();
   return dimByOverlay(overWash, overlayAlphaAt(TINT_WORST_CASE_LOCATION));
 }
@@ -297,18 +305,28 @@ const TINT_LIGHTEN_STEP = 4;
 const TINT_LIGHTEN_STEPS = 12;
 
 /**
- * Light accent tint for the seek bar and active toggles: the service
- * secondary lifted 18 points and guarded at 3:1 (the UI-component
+ * Vivid accent tint for active toggles (the seek bar stays white): the
+ * service secondary taken vivid — saturation raised to at least 0.75,
+ * lightness set to about 0.6 — then guarded at 3:1 (the UI-component
  * standard) against the blur-inclusive worst case. A failing tint
  * lightens in steps until it passes (hue preserved); if it never passes,
- * white. The wash itself still derives from base only.
+ * white. Near-grey secondaries (saturation below 0.2) invent no hue:
+ * they stay neutral white. The wash itself still derives from base only.
  */
 export function controlTintFor(palette: PlayerPaletteInput): string {
   const gradient = buildPlayerGradient(palette);
   const backdrop = tintWorstCaseBackdrop(gradient.colors[1]);
-  let current = tinycolor(
+  const secondary = tinycolor(
     sanitize(palette?.secondary, FALLBACK_SECONDARY),
-  ).lighten(18);
+  ).toHsl();
+  if (secondary.s < 0.2) {
+    return "#FFFFFF";
+  }
+  let current = tinycolor({
+    h: secondary.h,
+    s: Math.max(secondary.s, 0.75),
+    l: 0.6,
+  });
   for (let i = 0; i <= TINT_LIGHTEN_STEPS; i++) {
     const hex = current.toHexString();
     if (tinycolor.readability(hex, backdrop) >= MIN_COMPONENT_CONTRAST) {

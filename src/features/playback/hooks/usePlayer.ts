@@ -14,6 +14,9 @@ import {
   trimTailForSongTap,
 } from "../services/smartQueueService";
 import { usePlaybackStore } from "../store/usePlaybackStore";
+// Leaf store import (never the lyrics barrel): the barrel pulls in the
+// lyrics components, which import this hook — that cycle must not form.
+import { useLyricsViewStore } from "../../lyrics/store/useLyricsViewStore";
 import { useJobStore } from "../store/useJobStore";
 import type {
   PlaySongDto,
@@ -953,16 +956,17 @@ export function usePlayer() {
     }
   }, []);
 
-  const seek = useCallback(async (seconds: number) => {
+  const seek = useCallback(async (seconds: number): Promise<boolean> => {
+    // Commits immediately: no debug reads, no artificial settle delay —
+    // tap-to-seek lyrics and the seek bar both need the new position now.
+    // Returns whether the seek landed so callers can react to failure
+    // (PlayerSeek only installs its post-release hold on a real seek).
     try {
-      const position = Math.max(0, seconds);
-      console.log(`[BEFORE SEEK] state:`, await TrackPlayer.getPlaybackState());
-      console.log("[SEEK to]", position);
-      await TrackPlayer.seekTo(position);
-      await new Promise((r) => setTimeout(r, 500));
-      console.log(`[AFTER SEEK] position:`, await TrackPlayer.getProgress());
-    } catch (e) {
-      console.error("[usePlayer] Seek error:", e);
+      await TrackPlayer.seekTo(Math.max(0, seconds));
+      return true;
+    } catch (error) {
+      if (__DEV__) console.warn('[player] seek failed', error);
+      return false;
     }
   }, []);
 
@@ -984,6 +988,9 @@ export function usePlayer() {
     // Session-owned drawer seed dies with the native queue: a new session
     // must never paint the previous session's queue on first open.
     clearCachedQueueSnapshot();
+    // Lyrics-view visibility is session state too: it must never survive
+    // logout or a server switch into the next session's player.
+    useLyricsViewStore.getState().setVisible(false);
     try {
       TrackPlayer.stop();
       TrackPlayer.clear();

@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
-import React, { useCallback, useMemo } from 'react';
-import { Dimensions, View, TouchableOpacity, Text } from 'react-native';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
+import { LyricsToggleButton, LyricsView, useLyricsViewStore } from '@/features/lyrics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Smartphone, Share2, ListMusic } from 'lucide-react-native';
 import { useBottomSheet } from '@/features/drawer';
@@ -22,7 +23,8 @@ import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SongInfoDrawer } from '../components/SongInfoDrawer';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+// Artwork <-> lyrics hero crossfade duration.
+const HERO_CROSSFADE_MS = 250;
 
 /**
  * Pixel-perfect Player Screen redesign utilizing NativeWind and UI UX Pro Max.
@@ -47,6 +49,38 @@ export const PlayerScreen = React.memo(() => {
         }))
     );
     const isPlaying = status === 'playing';
+    const lyricsVisible = useLyricsViewStore((s) => s.visible);
+    const reduceMotion = useReducedMotion();
+
+    // Hero crossfade is shared-value driven — deliberately NOT Reanimated
+    // entering/exiting layout animations: those also run when PlayerScreen
+    // unmounts, fading the hero to a dark patch while the modal slides
+    // away on back. Opacity here reacts only to lyricsVisible toggles
+    // while mounted; first paint is gated (settled instantly), and reduce
+    // motion swaps instantly. Both layers stay mounted after the first
+    // lyrics open (LyricsView itself gates fetch + tracker on visibility).
+    const lyricsOpacity = useSharedValue(lyricsVisible ? 1 : 0);
+    const [hasOpenedLyrics, setHasOpenedLyrics] = useState(lyricsVisible);
+    const [heroMounted, setHeroMounted] = useState(false);
+    useEffect(() => {
+        setHeroMounted(true);
+    }, []);
+    useEffect(() => {
+        if (lyricsVisible) setHasOpenedLyrics(true);
+    }, [lyricsVisible]);
+    useEffect(() => {
+        if (!heroMounted) return;
+        const target = lyricsVisible ? 1 : 0;
+        lyricsOpacity.value = reduceMotion
+            ? target
+            : withTiming(target, { duration: HERO_CROSSFADE_MS });
+    }, [heroMounted, lyricsVisible, reduceMotion, lyricsOpacity]);
+    const artworkHeroStyle = useAnimatedStyle(() => ({
+        opacity: 1 - lyricsOpacity.value,
+    }));
+    const lyricsHeroStyle = useAnimatedStyle(() => ({
+        opacity: lyricsOpacity.value,
+    }));
 
     const artworkUri = useMemo(() => songArtworkUri(currentSong), [currentSong]);
 
@@ -110,15 +144,38 @@ export const PlayerScreen = React.memo(() => {
                     onMorePress={handleMorePress}
                 />
 
-                {/* Dominant Hero Artwork Section */}
-                <View className="flex-1 justify-center" style={{ maxHeight: SCREEN_HEIGHT * 0.5 }}>
-                    <PlayerArtwork
-                        artworkUri={artworkUri}
-                    />
+                {/* Dominant Hero Section: artwork and lyrics layers crossfade
+                    via shared opacity; the hidden layer takes no touches and
+                    stays out of the accessibility tree. */}
+                {/* Locked flex-1 hero height (no artwork-mode 50% cap): the
+                    area never changes size between modes, so artwork and
+                    controls never jump vertically on toggle. */}
+                <View className="flex-1 justify-center">
+                    <Animated.View
+                        style={[StyleSheet.absoluteFill, artworkHeroStyle, { justifyContent: 'center' }]}
+                        renderToHardwareTextureAndroid
+                        pointerEvents={lyricsVisible ? 'none' : 'auto'}
+                        accessibilityElementsHidden={lyricsVisible}
+                        importantForAccessibility={lyricsVisible ? 'no-hide-descendants' : 'auto'}
+                    >
+                        <PlayerArtwork
+                            artworkUri={artworkUri}
+                        />
+                    </Animated.View>
+                    <Animated.View
+                        style={[StyleSheet.absoluteFill, lyricsHeroStyle]}
+                        pointerEvents={lyricsVisible ? 'auto' : 'none'}
+                        accessibilityElementsHidden={!lyricsVisible}
+                        importantForAccessibility={lyricsVisible ? 'auto' : 'no-hide-descendants'}
+                    >
+                        {hasOpenedLyrics && (
+                            <LyricsView songId={currentSong.id} accentColor={accentColor} />
+                        )}
+                    </Animated.View>
                 </View>
 
                 {/* Primary Interaction Area */}
-                <View className="px-7 pb-5">
+                <View className="px-7 pb-4">
                     {status === 'loading' && pendingJobId && (
                         <Animated.View
                             entering={FadeInDown.duration(400)}
@@ -141,12 +198,14 @@ export const PlayerScreen = React.memo(() => {
                         repeatMode={repeatMode}
                         onToggleRepeat={toggleRepeatMode}
                         accentColor={accentColor}
+                        lyricsVisible={lyricsVisible}
+                        artworkUri={artworkUri}
                     />
                 </View>
 
                 {/* Utility Footer Bar */}
-                <View className="h-12 flex-row items-center px-5">
-                    <TouchableOpacity className="h-12 w-12 items-center justify-center" activeOpacity={0.6}>
+                <View className="h-12 flex-row items-center px-7">
+                    <TouchableOpacity className="h-12 w-12 items-center justify-center -ml-[13px]" activeOpacity={0.6}>
                         <Smartphone size={20} color="white" opacity={0.6} />
                     </TouchableOpacity>
 
@@ -158,8 +217,10 @@ export const PlayerScreen = React.memo(() => {
                         </TouchableOpacity>
                     )}
 
+                    <LyricsToggleButton accentColor={accentColor} />
+
                     <TouchableOpacity
-                        className="h-12 w-12 items-center justify-center"
+                        className="h-12 w-12 items-center justify-center -mr-[13px]"
                         activeOpacity={0.6}
                         onPress={handleOpenQueue}
                     >

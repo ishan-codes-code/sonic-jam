@@ -20,6 +20,7 @@ import {
   isAdminUsersRequest,
   isHistoryTokenRequest,
   isLoginRequest,
+  isLyricsRequest,
   isSignupRequest,
   isTasteSignalRequest,
   shouldSkipRefresh,
@@ -61,6 +62,20 @@ describe('request matching', () => {
     assert.equal(isAdminUsersRequest('/admin/songs'), false);
     assert.equal(isAdminUsersRequest('/admin/storage'), false);
     assert.equal(isAdminUsersRequest('/auth/me'), false);
+  });
+
+  test('matches /song/:id/lyrics only, relatively and absolutely', () => {
+    assert.equal(isLyricsRequest('/song/abc-123/lyrics'), true);
+    assert.equal(
+      isLyricsRequest('https://sonic.example.com/song/abc-123/lyrics'),
+      true,
+    );
+    assert.equal(isLyricsRequest(undefined), false);
+    assert.equal(isLyricsRequest('/song/play'), false);
+    assert.equal(isLyricsRequest('/song/job/abc-123'), false);
+    assert.equal(isLyricsRequest('/song/abc-123/correct'), false);
+    assert.equal(isLyricsRequest('/songs/abc-123/lyrics'), false);
+    assert.equal(isLyricsRequest('/playlists'), false);
   });
 });
 
@@ -119,6 +134,7 @@ describe('toast suppression', () => {
     assert.equal(shouldSuppressErrorToast('/admin/songs'), false);
     assert.equal(shouldSuppressErrorToast('/admin/storage'), false);
     assert.equal(shouldSuppressErrorToast('/playlists'), false);
+    assert.equal(shouldSuppressErrorToast('/song/play'), false);
     assert.equal(shouldSuppressErrorToast(undefined), false);
   });
 
@@ -133,6 +149,20 @@ describe('toast suppression', () => {
     assert.equal(shouldSuppressErrorToast('/auth/history-token'), true);
     // Success needs no suppression: the response carries no message.
     assert.equal(shouldSuppressSuccessToast('/auth/history-token'), false);
+  });
+
+  test('lyrics failures skip the error toast (inline states instead)', () => {
+    // A 503 renders "Couldn't load lyrics" + Retry in the lyrics view; a
+    // global toast as well would double-report the same failure.
+    assert.equal(shouldSuppressErrorToast('/song/abc-123/lyrics'), true);
+    assert.equal(
+      shouldSuppressErrorToast(
+        'https://sonic.example.com/song/abc-123/lyrics',
+      ),
+      true,
+    );
+    // Success needs no suppression: GETs never toast on success.
+    assert.equal(shouldSuppressSuccessToast('/song/abc-123/lyrics'), false);
   });
 
   test('taste signals stay silent either way (fire-and-forget)', () => {

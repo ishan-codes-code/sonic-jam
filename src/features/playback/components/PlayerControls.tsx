@@ -1,6 +1,8 @@
-import React, { memo, useCallback } from "react";
+import React, { memo, useCallback, useEffect } from "react";
 import { View } from "react-native";
+import { Image } from "expo-image";
 import {
+  Music,
   Pause,
   Play,
   SkipBack,
@@ -8,11 +10,17 @@ import {
   X,
   PlusCircle,
   Repeat,
-  Repeat1,
   Timer,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { usePlaybackStore, type Song } from "@/features/playback";
 import { PlayerSeek } from "./PlayerSeek";
 import { PlaybackLoadingIndicator } from "./PlaybackLoadingIndicator";
@@ -53,7 +61,7 @@ const SkipNextButton = memo(function SkipNextButton({
         <Icon
           as={SkipForward}
           className="text-foreground fill-foreground"
-          size={30}
+          size={28}
         />
       )}
     </AnimatedPressable>
@@ -80,6 +88,21 @@ const SKIP_BUTTON_STYLE = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
+// Edge-alignment geometry (the column is PlayerScreen's px-7 content box):
+// title text starts at the column's left edge, so the outer transport
+// buttons shift outward by their icon inset ((44 − 22) / 2 = 11) to put
+// the Repeat/SleepTimer glyph edges on the same line — the 44px touch
+// targets keep their size, they just overhang into the screen padding.
+// The + button's 26px glyph insets (44 − 26) / 2 = 9, compensated alike.
+const OUTER_LEFT_BUTTON_STYLE = {
+  ...ICON_BUTTON_STYLE,
+  marginLeft: -11,
+} as const;
+const OUTER_RIGHT_BUTTON_STYLE = {
+  ...ICON_BUTTON_STYLE,
+  marginRight: -11,
+} as const;
+const PLUS_BUTTON_STYLE = { ...ICON_BUTTON_STYLE, marginRight: -9 } as const;
 // Absolute fill: the outgoing and incoming icons stack exactly, so the
 // crossfade never shifts layout inside the fixed 72px circle.
 const PLAY_ICON_CROSSFADE_STYLE = {
@@ -91,17 +114,8 @@ const PLAY_ICON_CROSSFADE_STYLE = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
-// Active-state dot under toggle icons (Spotify-style): absolute inside the
-// 44px button so it never shifts layout; accent-colored so the state reads
-// even when the accent falls back to white.
-const STATE_DOT_STYLE = {
-  position: "absolute",
-  bottom: 6,
-  width: 4,
-  height: 4,
-  borderRadius: 2,
-  alignSelf: "center",
-} as const;
+// Active toggles read through accent color + heavier stroke (2.25 vs 1.75)
+// + accessibilityState.selected — no state dot any more.
 
 interface PlayerControlsProps {
   currentSong: Song;
@@ -115,6 +129,10 @@ interface PlayerControlsProps {
   animatedStyle?: any;
   /** Palette-derived accent (contrast-guarded, falls back to white). */
   accentColor: string;
+  /** Lyrics view open: shows the artwork thumbnail + pauses marquees. */
+  lyricsVisible?: boolean;
+  /** Forced-cache artwork URI for the lyrics-mode thumbnail. */
+  artworkUri?: string | null;
 }
 
 export const PlayerControls = memo(function PlayerControls({
@@ -128,17 +146,33 @@ export const PlayerControls = memo(function PlayerControls({
   onToggleRepeat,
   animatedStyle,
   accentColor,
+  lyricsVisible = false,
+  artworkUri,
 }: PlayerControlsProps) {
   const { open } = useBottomSheet();
   const sleepTimer = usePlaybackStore((state) => state.sleepTimer);
+  const reduceMotion = useReducedMotion();
 
-  // Every repeat mode except off is active. track/once show the Repeat1
-  // glyph; once is unreachable (nothing sets it, the store doesn't persist
-  // it, and toggle folds it to off), so it renders exactly like track — the
-  // least confusing treatment if the state ever surfaces.
+  // Lyrics-mode artwork thumbnail: mounted at fixed width (never animated
+  // per frame — that would re-measure the marquee every frame), opacity
+  // fades in over ~220ms. Hidden state unmounts it entirely.
+  const thumbOpacity = useSharedValue(0);
+  useEffect(() => {
+    thumbOpacity.value = !lyricsVisible
+      ? 0
+      : reduceMotion
+        ? 1
+        : withTiming(1, { duration: 220 });
+  }, [lyricsVisible, reduceMotion, thumbOpacity]);
+  const thumbStyle = useAnimatedStyle(() => ({
+    opacity: thumbOpacity.value,
+  }));
+  const titleEntering = reduceMotion ? undefined : FadeIn.duration(200);
+
+  // Every repeat mode except off is active. The glyph never swaps: the
+  // standard Repeat icon always renders, and the active state reads through
+  // the accent color, a heavier stroke, and selected accessibility state.
   const repeatActive = repeatMode !== "off";
-  const RepeatIcon =
-    repeatMode === "track" || repeatMode === "once" ? Repeat1 : Repeat;
 
   const handleOpenAddToPlaylist = useCallback(() => {
     if (currentSong) {
@@ -161,22 +195,52 @@ export const PlayerControls = memo(function PlayerControls({
   return (
     <Animated.View className="w-full pt-2" style={animatedStyle}>
       {/* 1. Meta Info & Action Row */}
-      <View className="mb-2 flex-row items-center justify-between px-1">
+      <View className="mb-2 flex-row items-center justify-between">
+        {lyricsVisible && (
+          <Animated.View style={[thumbStyle, { marginRight: 12 }]}>
+            {artworkUri ? (
+              <Image
+                source={{ uri: artworkUri }}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                style={{ width: 44, height: 44, borderRadius: 8 }}
+              />
+            ) : (
+              <View className="h-11 w-11 items-center justify-center rounded-lg bg-white/10">
+                <Music size={20} color="#FFFFFF" opacity={0.6} />
+              </View>
+            )}
+          </Animated.View>
+        )}
         <View className="flex-1 pr-2.5">
-          <MarqueeText
-            key={`title-${currentSong.id}`}
-            text={currentSong.trackName}
-            className="font-display text-[22px] text-foreground"
-          />
+          {/* Entering-only fade per song (no exiting — those blank the hero
+              on screen unmount). Marquees pause while lyrics are open. */}
+          <Animated.View
+            key={`title-fade-${currentSong.id}`}
+            entering={titleEntering}
+          >
+            <MarqueeText
+              key={`title-${currentSong.id}`}
+              text={currentSong.trackName}
+              className="font-display text-[23px] leading-[29px] text-foreground"
+              paused={lyricsVisible}
+            />
+          </Animated.View>
           {/* Margin outside MarqueeText: inside the masked copies it would
               shift the line down within the fixed mask height and clip
               descenders. */}
-          <View className="mt-0.5">
-            <MarqueeText
-              key={`artist-${currentSong.id}`}
-              text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
-              className="font-sans-medium text-[15px] text-foreground/70"
-            />
+          <View className="mt-1">
+            <Animated.View
+              key={`artist-fade-${currentSong.id}`}
+              entering={titleEntering}
+            >
+              <MarqueeText
+                key={`artist-${currentSong.id}`}
+                text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
+                className="font-sans-medium text-[15px] text-foreground/70"
+                paused={lyricsVisible}
+              />
+            </Animated.View>
           </View>
         </View>
 
@@ -187,49 +251,46 @@ export const PlayerControls = memo(function PlayerControls({
             scaleTo={0.92}
             feedback="timing"
             accessibilityLabel="Add to playlist"
-            style={ICON_BUTTON_STYLE}
+            style={PLUS_BUTTON_STYLE}
             pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
           >
             <Icon
               as={PlusCircle}
               className="text-foreground opacity-80"
-              size={30}
-              strokeWidth={1.5}
+              size={26}
+              strokeWidth={1.75}
             />
           </AnimatedPressable>
         </View>
       </View>
 
       {/* 2. Seek Bar */}
-      <View className="mt-1">
-        <PlayerSeek accentColor={accentColor} />
+      <View className="mt-3.5">
+        <PlayerSeek />
       </View>
 
       {/* 3. Main Playback Controls */}
-      <View className="mt-2 flex-row items-center justify-between">
+      <View className="mt-3.5 flex-row items-center justify-between">
         <AnimatedPressable
           onPress={onToggleRepeat}
           scaleTo={0.92}
           feedback="timing"
           accessibilityLabel={`Repeat: ${repeatMode}`}
-          style={ICON_BUTTON_STYLE}
+          accessibilityState={{ selected: repeatActive }}
+          style={OUTER_LEFT_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Animated.View key={repeatMode} entering={FadeIn.duration(180)}>
             <Icon
-              as={RepeatIcon}
+              as={Repeat}
               // Dynamic hex via color prop when active (className can't take
               // it); inactive keeps the muted theme class. Never both.
               color={repeatActive ? accentColor : undefined}
               className={repeatActive ? undefined : "text-muted-foreground"}
               size={22}
+              strokeWidth={repeatActive ? 2.25 : 1.75}
             />
           </Animated.View>
-          {repeatActive ? (
-            <View
-              style={[STATE_DOT_STYLE, { backgroundColor: accentColor }]}
-            />
-          ) : null}
         </AnimatedPressable>
 
         <AnimatedPressable
@@ -243,16 +304,16 @@ export const PlayerControls = memo(function PlayerControls({
           <Icon
             as={SkipBack}
             className="text-foreground fill-foreground"
-            size={30}
+            size={28}
           />
         </AnimatedPressable>
 
         <AnimatedPressable
           onPress={onToggle}
           pressableStyle={{
-            width: 72,
-            height: 72,
-            borderRadius: 36,
+            width: 68,
+            height: 68,
+            borderRadius: 34,
             backgroundColor: "white",
             alignItems: "center",
             justifyContent: "center",
@@ -271,12 +332,12 @@ export const PlayerControls = memo(function PlayerControls({
               style={PLAY_ICON_CROSSFADE_STYLE}
             >
               {isPlaying ? (
-                <Icon as={Pause} className="text-black fill-black" size={32} />
+                <Icon as={Pause} className="text-black fill-black" size={28} />
               ) : (
                 <Icon
                   as={Play}
-                  className="text-black fill-black ml-1"
-                  size={32}
+                  className="text-black fill-black ml-0.5"
+                  size={28}
                 />
               )}
             </Animated.View>
@@ -290,7 +351,8 @@ export const PlayerControls = memo(function PlayerControls({
           scaleTo={0.92}
           feedback="timing"
           accessibilityLabel="Open sleep timer"
-          style={ICON_BUTTON_STYLE}
+          accessibilityState={{ selected: !!sleepTimer }}
+          style={OUTER_RIGHT_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Icon
@@ -298,12 +360,8 @@ export const PlayerControls = memo(function PlayerControls({
             color={sleepTimer ? accentColor : undefined}
             className={sleepTimer ? undefined : "text-muted-foreground"}
             size={22}
+            strokeWidth={sleepTimer ? 2.25 : 1.75}
           />
-          {sleepTimer ? (
-            <View
-              style={[STATE_DOT_STYLE, { backgroundColor: accentColor }]}
-            />
-          ) : null}
         </AnimatedPressable>
       </View>
     </Animated.View>

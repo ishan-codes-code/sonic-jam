@@ -24,6 +24,7 @@ describe('invalidateFixedSongCaches', () => {
       ['playlistSongs'],
       ['listening-history'],
       ['genreSongs'],
+      ['lyrics'],
     ]);
   });
 });
