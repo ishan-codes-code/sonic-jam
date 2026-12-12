@@ -495,6 +495,14 @@
 > wrappers gone); Recents focus-refetch in its route wrapper; youtubeId
 > active-row match. Suites 612 green, `tsc` clean, lint 20E/98W.
 > Working tree: **330 files, 44,520 lines**. Re-baseline on commit.
+> Structural delta (feat/home-feed, review-findings round on `5190351`):
+> error-with-empty-data mixes take no slot (retry kept for errors without
+> data); `parseStoredHomeSection` rejects JSON null/non-objects; homeFeed
+> test header documents the in-checkout build; Home/Collections section
+> totals + drifted rows refreshed to the tree (Home 1,912, Collections
+> 1,593). Baseline hash untouched: full re-baseline (hash + whole-tree
+> stats) stays due as its own commit.
+> Working tree: **330 files, 44,531 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -639,7 +647,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 8 files, 1,414 lines
+## `src/features/collections` — 8 files, 1,593 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -672,27 +680,27 @@
 | `src/features/history/components/HistorySongCard.tsx` | 283 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
 | `src/features/history/screens/HistoryScreen.tsx` | 140 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 17 files, 1,756 lines
+## `src/features/home` — 17 files, 1,912 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/home/index.ts` | 20 | Barrel (screens, components, hooks, API, types) |
 | `src/features/home/types/index.ts` | 71 | iTunes RSS V2 feed types + backend home-section types |
-| `src/features/home/api/feed.api.ts` | 91 | `fetchTopSongs()`/`fetchTopAlbums()` (25) from Apple RSS + `fetchHomeSection()` from `GET /home/<section>` |
-| `src/features/home/hooks/useFeedSections.ts` | 111 | Chart + personalised-section queries (`['home', section]`, persisted hydration, focus-stale refetch) |
-| `src/features/home/screens/HomeFeedScreen.tsx` | 209 | Virtualised section `FlatList` composition root (per-section query owners) † |
-| `src/features/home/utils/homeFeed.ts` | 178 | Pure mix identity/payload + row mappers + storage-key builder + stored-section parse/restore |
+| `src/features/home/api/feed.api.ts` | 96 | `fetchTopSongs()`/`fetchTopAlbums()` (25) from Apple RSS + `fetchHomeSection()` from `GET /home/<section>` |
+| `src/features/home/hooks/useFeedSections.ts` | 110 | Chart + personalised-section queries (`['home', section]`, persisted hydration, focus-stale refetch) |
+| `src/features/home/screens/HomeFeedScreen.tsx` | 208 | Virtualised section `FlatList` composition root (per-section query owners) † |
+| `src/features/home/utils/homeFeed.ts` | 180 | Pure mix identity/payload + row mappers + storage-key builder + stored-section parse/restore |
 | `src/features/home/utils/homeSectionStorage.ts` | 56 | AsyncStorage persistence for `/home/*` responses (server+user scoped) |
-| `src/features/home/utils/homeFeed.test.ts` | 229 | `node:test` (15): identities, payloads, covers, ytm/storage keys, identity-drop + stale-restore rules |
+| `src/features/home/utils/homeFeed.test.ts` | 235 | `node:test` (15): identities, payloads, covers, ytm/storage keys, identity-drop + stale-restore rules |
 | `src/features/home/components/ContinueListeningCard.tsx` | 177 | Resume card driven by listening history (no layout spring) † |
 | `src/features/home/components/FeedSection.tsx` | 155 | Chart section list with exported header/error states † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 46 | Greeting header † |
 | `src/features/home/components/HorizontalSongCard.tsx` | 187 | Horizontal song card + share link (queue handlers passed in; stride export) † |
 | `src/features/home/components/TabHeader.tsx` | 53 | Feed/Recents tab switcher (top tabBar) † |
-| `src/features/home/components/MadeForYouSection.tsx` | 73 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
+| `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
-| `src/features/home/components/BecauseYouPlayedSection.tsx` | 87 | YTM-only rows under the response title; hidden empty, shared retry † |
+| `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
 ## `src/features/library` — 15 files, 1,221 lines
 
 | File | Lines | Responsibility |

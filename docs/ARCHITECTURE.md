@@ -540,6 +540,12 @@
   youtubeId when both sides have one. +6 regressions (612 suites green),
   `tsc --noEmit` clean, lint 20E/98W (unchanged). Working tree: **330
   files, 44,520 lines**. Re-baseline on commit.
+- Structural delta (feat/home-feed, review-findings round on `5190351`):
+  empty-retained-data mixes excluded even on refetch error, stored-section
+  parse hardened against JSON null, test header fixed; §7 Home 17/1,912 +
+  Collections 8/1,593 refreshed to the tree. Baseline hash untouched (full
+  re-baseline stays due as its own commit). Working tree: **330
+  files, 44,531 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -844,10 +850,10 @@ exported key factory, and the synced list seeks via `usePlayer`.
 | `src/features/app-validations` | 7 | 1,053 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 22 | 2,080 |
-| `src/features/collections` | 8 | 1,414 |
+| `src/features/collections` | 8 | 1,593 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 502 |
-| `src/features/home` | 11 | 935 |
+| `src/features/home` | 17 | 1,912 |
 | `src/features/library` | 15 | 1,221 |
 | `src/features/lyrics` | 18 | 1,308 |
 | `src/features/miniplayer` | 2 | 693 |

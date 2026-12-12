@@ -127,6 +127,8 @@ export function parseStoredHomeSection(raw: string | null): HomeSectionResponse 
     } catch {
         return null;
     }
+    // JSON null (or any other non-object) must not reach the property reads.
+    if (!parsed || typeof parsed !== 'object') return null;
     if (typeof parsed.title !== 'string' || !Array.isArray(parsed.items)) return null;
     const items: HomeSectionItem[] = [];
     for (const entry of parsed.items) {

@@ -25,12 +25,15 @@ const MadeForYouSection = React.memo(({ onMixPress }: MadeForYouSectionProps) =>
     const artistMix = useArtistMix();
     const rediscover = useRediscover();
 
+    // A mix with empty retained data takes no slot even when its refetch
+    // errored (MixCard would render null for it, leaving a blank stride);
+    // errors without data keep their slot so users can retry.
     const isResolvedEmpty = (
         query: typeof onRepeat,
-    ) => !query.isLoading && !query.isError && (query.data?.items.length ?? 0) === 0;
+    ) => !query.isLoading && query.data !== undefined && query.data.items.length === 0;
 
     // Fixed order, empty mixes filtered out (no blank slot). Loading,
-    // error, and saved-data mixes keep their slot.
+    // error-without-data, and saved-data mixes keep their slot.
     const visibleSections = MIX_SECTION_IDS.filter((section) => {
         if (section === 'on-repeat') return !isResolvedEmpty(onRepeat);
         if (section === 'artist-mix') return !isResolvedEmpty(artistMix);

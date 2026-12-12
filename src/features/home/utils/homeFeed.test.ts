@@ -4,8 +4,11 @@
 // only keep items carrying a youtubeId (as source 'ytm').
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
-//   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
-//   node --test /tmp/sonic-test-build/src/features/home/utils/homeFeed.test.js
+//   npx tsc -p tsconfig.test.json --outDir .test-build
+//   node --test .test-build/src/features/home/utils/homeFeed.test.js
+//
+// The build must live inside the checkout (not /tmp): this suite imports
+// @tanstack/react-query, which node resolves from the checkout's node_modules.
 //
 // These files are never imported by app code, so Metro never bundles them.
 // --------------------------------------------------------------------------
@@ -192,6 +195,9 @@ describe('parseStoredHomeSection', () => {
     test('rejects malformed copies', () => {
         assert.equal(parseStoredHomeSection(null), null);
         assert.equal(parseStoredHomeSection('not json'), null);
+        assert.equal(parseStoredHomeSection('null'), null);
+        assert.equal(parseStoredHomeSection('42'), null);
+        assert.equal(parseStoredHomeSection('[]'), null);
         assert.equal(parseStoredHomeSection(JSON.stringify({ items: [] })), null);
         assert.equal(parseStoredHomeSection(JSON.stringify({ title: 'T', items: 'nope' })), null);
     });
