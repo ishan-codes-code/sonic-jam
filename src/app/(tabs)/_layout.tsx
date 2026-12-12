@@ -223,7 +223,7 @@ export default function TabLayout() {
       <Tabs.Screen name="settings/index" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="settings/account" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="settings/server" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
-      <Tabs.Screen name="collections/[id]" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
+      <Tabs.Screen name="collections/[id]" options={{ href: null, freezeOnBlur: false, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="about/developers" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="song/[id]" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
 
