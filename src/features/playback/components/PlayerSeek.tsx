@@ -96,10 +96,16 @@ export const PlayerSeek = React.memo(function PlayerSeek() {
                 />
             </View>
             <View className="flex-row justify-between -mt-1">
-                <Text className="font-mono text-xs font-medium text-white/50">
+                <Text
+                    className="font-sans-medium text-[11px] text-white/60"
+                    style={{ fontVariant: ['tabular-nums'] }}
+                >
                     {formatTime(displayedPosition)}
                 </Text>
-                <Text className="font-mono text-xs font-medium text-white/50">
+                <Text
+                    className="font-sans-medium text-[11px] text-white/60"
+                    style={{ fontVariant: ['tabular-nums'] }}
+                >
                     {formatTime(duration)}
                 </Text>
             </View>

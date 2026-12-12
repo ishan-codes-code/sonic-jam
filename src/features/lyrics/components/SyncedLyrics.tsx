@@ -20,15 +20,16 @@ import Animated, {
   FadeOut,
   cancelAnimation,
   runOnJS,
+  runOnUI,
   scrollTo,
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
-  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withTiming,
+  type AnimatedRef,
   type SharedValue,
 } from 'react-native-reanimated';
 import { usePlayer } from '@/features/playback';
@@ -55,19 +56,59 @@ const SCROLL_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 // Edge-fade mask stops: ~19% fade at the top, ~20% at the bottom.
 const FADE_TOP_END = 0.19;
 const FADE_BOTTOM_START = 0.8;
-// Content padding: room for line 0 to center at 38% clear of the top fade,
-// and for the last lines to clear the bottom fade and the resume pill.
-const CONTENT_PADDING_TOP = 72;
-const CONTENT_PADDING_BOTTOM = 140;
 // Breathing room for a failed scroll target to mount before the retry.
 const SCROLL_RETRY_MS = 100;
 
-// 26sp semibold-ish display cut at a 1.4 line height (26 × 1.4 ≈ 36).
+// 26sp semibold-ish display cut at a ~1.31 line height (26 × 1.31 ≈ 34);
+// with py-2.5 rows, wrapped lines stay cohesive and separate lines breathe.
 const LYRIC_TEXT_STYLE = {
   fontSize: 26,
-  lineHeight: 36,
+  lineHeight: 34,
   textAlign: 'left',
 } as const;
+
+/**
+ * UI-thread scroll drivers (scrollTo is UI-thread-only in Reanimated 4, so
+ * both branches run via runOnUI — never on the JS thread). Module-level
+ * worklets taking the shared values as args keep them stable: no closure
+ * churn, no stale captures.
+ */
+function snapScrollUI(
+  scrollAnim: SharedValue<number>,
+  isProgrammaticScroll: SharedValue<boolean>,
+  currentScrollY: SharedValue<number>,
+  listRef: AnimatedRef<FlatList<SyncedLine>>,
+  target: number,
+) {
+  'worklet';
+  cancelAnimation(scrollAnim);
+  isProgrammaticScroll.value = false;
+  scrollAnim.value = target;
+  currentScrollY.value = target;
+  scrollTo(listRef, 0, target, false);
+}
+
+function glideScrollUI(
+  scrollAnim: SharedValue<number>,
+  isProgrammaticScroll: SharedValue<boolean>,
+  currentScrollY: SharedValue<number>,
+  target: number,
+) {
+  'worklet';
+  cancelAnimation(scrollAnim);
+  scrollAnim.value = currentScrollY.value;
+  isProgrammaticScroll.value = true;
+  scrollAnim.value = withTiming(
+    target,
+    { duration: SCROLL_ANIM_DURATION_MS, easing: SCROLL_EASING },
+    (finished) => {
+      'worklet';
+      if (finished) {
+        isProgrammaticScroll.value = false;
+      }
+    },
+  );
+}
 
 type LyricLineRowProps = {
   index: number;
@@ -82,8 +123,9 @@ type LyricLineRowProps = {
 
 /**
  * One memoized lyric row. Active styling runs entirely on the UI thread:
- * a derived is-active flag drives a 220ms opacity crossfade (instant under
- * reduce motion) with zero React re-renders when the active line moves.
+ * the reaction observes the shared active index directly (one worklet
+ * subscription per row) and crossfades opacity over 220ms (instant under
+ * reduce motion), with zero React re-renders when the active line moves.
  * No scale transform — glyphs stay razor-sharp and never re-rasterize
  * during scroll.
  */
@@ -101,13 +143,8 @@ const LyricLineRow = memo(function LyricLineRow({
       ? LYRICS_ACTIVE_OPACITY
       : LYRICS_INACTIVE_OPACITY,
   );
-  const isActiveDV = useDerivedValue(
-    () => activeIndexSV.value === index,
-    [activeIndexSV, index],
-  );
-
   useAnimatedReaction(
-    () => isActiveDV.value,
+    () => activeIndexSV.value === index,
     (isActive, wasActive) => {
       if (isActive !== wasActive) {
         const target = isActive
@@ -118,7 +155,7 @@ const LyricLineRow = memo(function LyricLineRow({
           : withTiming(target, { duration: COLOR_TRANSITION_MS });
       }
     },
-    [isActiveDV, instant, opacity],
+    [activeIndexSV, index, instant, opacity],
   );
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -145,7 +182,7 @@ const LyricLineRow = memo(function LyricLineRow({
     >
       <Animated.Text
         style={[LYRIC_TEXT_STYLE, animatedStyle]}
-        className="px-7 py-2 font-sans-bold text-[26px] text-white"
+        className="px-7 py-2.5 font-sans-bold text-[26px] text-white"
       >
         {text}
       </Animated.Text>
@@ -179,6 +216,15 @@ export function SyncedLyrics({
   const reduceMotion = useReducedMotion();
   const listRef = useAnimatedRef<FlatList<SyncedLine>>();
   const [autoScroll, setAutoScroll] = useState(true);
+  // Viewport height as state: the initial settle gates on it (never mark
+  // settled before layout), and edge-clear padding derives from it.
+  const [containerHeight, setContainerHeight] = useState(0);
+  // Dynamic edge-clear padding: line 0 starts right at the 0.38 focal
+  // point, clear of the 19% top fade; the last line reaches 0.38 cleanly.
+  const paddingTop =
+    containerHeight > 0 ? Math.round(containerHeight * 0.35) : 140;
+  const paddingBottom =
+    containerHeight > 0 ? Math.round(containerHeight * 0.48) : 200;
   // Active index mirrored onto the UI thread: row styling and scroll
   // follow it without a single cell re-render.
   const activeIndexSV = useSharedValue(activeIndex);
@@ -195,7 +241,6 @@ export function SyncedLyrics({
   // Measured row heights for exact offset scrolls (variable heights, so
   // there is deliberately no getItemLayout).
   const rowHeightsRef = useRef(new Map<number, number>());
-  const containerHeightRef = useRef(0);
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -215,7 +260,10 @@ export function SyncedLyrics({
 
   const handleContainerLayout = useCallback(
     (event: LayoutChangeEvent) => {
-      containerHeightRef.current = event.nativeEvent.layout.height;
+      const height = event.nativeEvent.layout.height;
+      if (height > 0) {
+        setContainerHeight((prev) => (prev === height ? prev : height));
+      }
     },
     [],
   );
@@ -229,10 +277,9 @@ export function SyncedLyrics({
   const requestScrollToLine = useCallback(
     (index: number, snap: boolean) => {
       if (index < 0) return;
-      const containerHeight = containerHeightRef.current;
       const heights = rowHeightsRef.current;
       if (containerHeight > 0 && heights.has(index)) {
-        let itemTop = CONTENT_PADDING_TOP;
+        let itemTop = paddingTop;
         let measured = true;
         for (let i = 0; i < index; i++) {
           const height = heights.get(i);
@@ -247,19 +294,23 @@ export function SyncedLyrics({
             0,
             itemTop - ACTIVE_LINE_VIEW_POSITION * containerHeight,
           );
+          // Both branches execute on the UI thread via runOnUI: scrollTo
+          // is UI-thread-only in Reanimated 4.
           if (snap || reduceMotion) {
-            isProgrammaticScroll.value = false;
-            cancelAnimation(scrollAnim);
-            scrollAnim.value = targetOffset;
-            currentScrollY.value = targetOffset;
-            scrollTo(listRef, 0, targetOffset, false);
+            runOnUI(snapScrollUI)(
+              scrollAnim,
+              isProgrammaticScroll,
+              currentScrollY,
+              listRef,
+              targetOffset,
+            );
           } else {
-            scrollAnim.value = currentScrollY.value;
-            isProgrammaticScroll.value = true;
-            scrollAnim.value = withTiming(targetOffset, {
-              duration: SCROLL_ANIM_DURATION_MS,
-              easing: SCROLL_EASING,
-            });
+            runOnUI(glideScrollUI)(
+              scrollAnim,
+              isProgrammaticScroll,
+              currentScrollY,
+              targetOffset,
+            );
           }
           return;
         }
@@ -272,7 +323,15 @@ export function SyncedLyrics({
         },
       );
     },
-    [currentScrollY, isProgrammaticScroll, listRef, reduceMotion, scrollAnim],
+    [
+      containerHeight,
+      currentScrollY,
+      isProgrammaticScroll,
+      listRef,
+      paddingTop,
+      reduceMotion,
+      scrollAnim,
+    ],
   );
 
   // Follow the active line while auto-scroll is engaged. The first settle
@@ -282,11 +341,22 @@ export function SyncedLyrics({
   useEffect(() => {
     const becameVisible = visible && !prevVisibleRef.current;
     prevVisibleRef.current = visible;
-    if (!visible || !autoScroll || activeIndex < 0) return;
+    // Gate on layout: until the viewport has measured, there is no safe
+    // settle target — and hasSettled must not flip early (the effect
+    // re-runs when containerHeight lands, still unsettled → snap).
+    if (!visible || !autoScroll || activeIndex < 0 || containerHeight <= 0) {
+      return;
+    }
     const snap = becameVisible || !hasSettledRef.current;
     requestScrollToLine(activeIndex, snap);
     hasSettledRef.current = true;
-  }, [activeIndex, autoScroll, visible, requestScrollToLine]);
+  }, [
+    activeIndex,
+    autoScroll,
+    containerHeight,
+    visible,
+    requestScrollToLine,
+  ]);
 
   const resumeAutoScroll = useCallback(() => {
     clearResumeTimer();
@@ -351,7 +421,7 @@ export function SyncedLyrics({
       // The target is not mounted yet: jump to the measured offset (known
       // row heights, RN-measured average for the rest) so it mounts, then
       // retry the precise scroll once it exists.
-      let offset = CONTENT_PADDING_TOP;
+      let offset = paddingTop;
       for (let i = 0; i < info.index; i++) {
         offset += rowHeightsRef.current.get(i) ?? info.averageItemLength;
       }
@@ -364,7 +434,7 @@ export function SyncedLyrics({
         requestScrollToLine(info.index, false);
       }, SCROLL_RETRY_MS);
     },
-    [listRef, requestScrollToLine],
+    [listRef, paddingTop, requestScrollToLine],
   );
 
   const keyExtractor = useCallback(
@@ -394,12 +464,12 @@ export function SyncedLyrics({
       data={lines}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
-      initialNumToRender={20}
-      maxToRenderPerBatch={12}
-      windowSize={9}
+      initialNumToRender={40}
+      maxToRenderPerBatch={20}
+      windowSize={15}
       contentContainerStyle={{
-        paddingTop: CONTENT_PADDING_TOP,
-        paddingBottom: CONTENT_PADDING_BOTTOM,
+        paddingTop,
+        paddingBottom,
       }}
       showsVerticalScrollIndicator={false}
       onScroll={scrollHandler}

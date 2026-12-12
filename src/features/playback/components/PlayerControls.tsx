@@ -52,7 +52,7 @@ const SkipNextButton = memo(function SkipNextButton({
         <Icon
           as={SkipForward}
           className="text-foreground fill-foreground"
-          size={30}
+          size={28}
         />
       )}
     </AnimatedPressable>
@@ -84,7 +84,7 @@ const SKIP_BUTTON_STYLE = {
 // buttons shift outward by their icon inset ((44 − 22) / 2 = 11) to put
 // the Repeat/SleepTimer glyph edges on the same line — the 44px touch
 // targets keep their size, they just overhang into the screen padding.
-// The + button's 30px glyph insets (44 − 30) / 2 = 7, compensated alike.
+// The + button's 26px glyph insets (44 − 26) / 2 = 9, compensated alike.
 const OUTER_LEFT_BUTTON_STYLE = {
   ...ICON_BUTTON_STYLE,
   marginLeft: -11,
@@ -93,7 +93,7 @@ const OUTER_RIGHT_BUTTON_STYLE = {
   ...ICON_BUTTON_STYLE,
   marginRight: -11,
 } as const;
-const PLUS_BUTTON_STYLE = { ...ICON_BUTTON_STYLE, marginRight: -7 } as const;
+const PLUS_BUTTON_STYLE = { ...ICON_BUTTON_STYLE, marginRight: -9 } as const;
 // Absolute fill: the outgoing and incoming icons stack exactly, so the
 // crossfade never shifts layout inside the fixed 72px circle.
 const PLAY_ICON_CROSSFADE_STYLE = {
@@ -178,12 +178,12 @@ export const PlayerControls = memo(function PlayerControls({
           <MarqueeText
             key={`title-${currentSong.id}`}
             text={currentSong.trackName}
-            className="font-display text-[22px] text-foreground"
+            className="font-display text-[23px] leading-[29px] text-foreground"
           />
           {/* Margin outside MarqueeText: inside the masked copies it would
               shift the line down within the fixed mask height and clip
               descenders. */}
-          <View className="mt-0.5">
+          <View className="mt-1">
             <MarqueeText
               key={`artist-${currentSong.id}`}
               text={currentSong.artists?.map((a: any) => a.name).join(", ") ?? ""}
@@ -205,20 +205,20 @@ export const PlayerControls = memo(function PlayerControls({
             <Icon
               as={PlusCircle}
               className="text-foreground opacity-80"
-              size={30}
-              strokeWidth={1.5}
+              size={26}
+              strokeWidth={1.75}
             />
           </AnimatedPressable>
         </View>
       </View>
 
       {/* 2. Seek Bar */}
-      <View className="mt-1">
+      <View className="mt-2.5">
         <PlayerSeek />
       </View>
 
       {/* 3. Main Playback Controls */}
-      <View className="mt-2 flex-row items-center justify-between">
+      <View className="mt-3 flex-row items-center justify-between">
         <AnimatedPressable
           onPress={onToggleRepeat}
           scaleTo={0.92}
@@ -255,16 +255,16 @@ export const PlayerControls = memo(function PlayerControls({
           <Icon
             as={SkipBack}
             className="text-foreground fill-foreground"
-            size={30}
+            size={28}
           />
         </AnimatedPressable>
 
         <AnimatedPressable
           onPress={onToggle}
           pressableStyle={{
-            width: 72,
-            height: 72,
-            borderRadius: 36,
+            width: 68,
+            height: 68,
+            borderRadius: 34,
             backgroundColor: "white",
             alignItems: "center",
             justifyContent: "center",
@@ -283,12 +283,12 @@ export const PlayerControls = memo(function PlayerControls({
               style={PLAY_ICON_CROSSFADE_STYLE}
             >
               {isPlaying ? (
-                <Icon as={Pause} className="text-black fill-black" size={32} />
+                <Icon as={Pause} className="text-black fill-black" size={28} />
               ) : (
                 <Icon
                   as={Play}
-                  className="text-black fill-black ml-1"
-                  size={32}
+                  className="text-black fill-black ml-0.5"
+                  size={28}
                 />
               )}
             </Animated.View>

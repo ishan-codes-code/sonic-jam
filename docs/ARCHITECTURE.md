@@ -447,6 +447,18 @@
   left-edge-opaque mask via `getMarqueeMaskColors` (+2 tests).
   Lyrics 1,021→1,103 lines. Suites 581 green, `tsc --noEmit` clean,
   lint 20E/100W (unchanged). Working tree: **318 files, 42,632 lines**.
+- Structural delta (feat/lyrics-view, smoothness fixes round): both
+  `SyncedLyrics` scroll branches run via `runOnUI` module worklets
+  (snap + 480ms glide, finish-gated programmatic flag); rows observe
+  the shared active index directly (no derived value); container
+  height is state (settle gated on layout) driving dynamic edge-clear
+  padding (0.35H/0.48H) and 40/20/15 list tuning; line height 34 +
+  py-2.5; `MarqueeText` pause ease-back settles via `afterPauseEase`;
+  player proportions (artwork min(width−56, 0.42H), 23/29 title, 26px
+  plus, 68px play circle, 28px skips, tabular timestamps, px-7 footer
+  grid, header tracking). Lyrics 1,103→1,173 lines. Suites 581 green,
+  `tsc --noEmit` clean, lint 20E/100W (unchanged). Working tree:
+  **318 files, 42,713 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -752,9 +764,9 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/history` | 5 | 502 |
 | `src/features/home` | 11 | 935 |
 | `src/features/library` | 15 | 1,221 |
-| `src/features/lyrics` | 16 | 1,103 |
+| `src/features/lyrics` | 16 | 1,173 |
 | `src/features/miniplayer` | 1 | 216 |
-| `src/features/playback` | 65 | 9,946 |
+| `src/features/playback` | 65 | 9,954 |
 | `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 30 | 2,057 |
@@ -763,7 +775,7 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **310** | **40,614** |
+| **Total** | **310** | **40,692** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/hooks/usePlayer.ts` (1,224), `server/api/adminSongsApi.test.ts` (806),

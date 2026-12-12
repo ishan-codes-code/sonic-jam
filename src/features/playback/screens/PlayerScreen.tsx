@@ -175,7 +175,7 @@ export const PlayerScreen = React.memo(() => {
                 </View>
 
                 {/* Primary Interaction Area */}
-                <View className="px-7 pb-5">
+                <View className="px-7 pb-3">
                     {status === 'loading' && pendingJobId && (
                         <Animated.View
                             entering={FadeInDown.duration(400)}
@@ -202,8 +202,8 @@ export const PlayerScreen = React.memo(() => {
                 </View>
 
                 {/* Utility Footer Bar */}
-                <View className="h-12 flex-row items-center px-5">
-                    <TouchableOpacity className="h-12 w-12 items-center justify-center" activeOpacity={0.6}>
+                <View className="h-12 flex-row items-center px-7">
+                    <TouchableOpacity className="h-12 w-12 items-center justify-center -ml-[13px]" activeOpacity={0.6}>
                         <Smartphone size={20} color="white" opacity={0.6} />
                     </TouchableOpacity>
 
@@ -218,7 +218,7 @@ export const PlayerScreen = React.memo(() => {
                     <LyricsToggleButton accentColor={accentColor} />
 
                     <TouchableOpacity
-                        className="h-12 w-12 items-center justify-center"
+                        className="h-12 w-12 items-center justify-center -mr-[13px]"
                         activeOpacity={0.6}
                         onPress={handleOpenQueue}
                     >

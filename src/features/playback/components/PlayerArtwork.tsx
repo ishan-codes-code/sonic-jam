@@ -11,8 +11,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { usePlaybackStore } from '@/features/playback';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const ARTWORK_SIZE = SCREEN_WIDTH * 0.88;
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+// Edges align with PlayerControls' px-7 (28px) column; the height cap keeps
+// artwork from crowding the controls on shorter screens.
+const ARTWORK_SIZE = Math.min(SCREEN_WIDTH - 56, SCREEN_HEIGHT * 0.42);
 
 // Soft neutral shadow: dark and low-opacity for edge separation without a
 // halo. Explicit geometry (no tailwind shadow class) so both platforms get

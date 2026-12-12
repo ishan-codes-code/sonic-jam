@@ -100,6 +100,9 @@ export const MarqueeText = React.memo(function MarqueeText({
             setIsScrolling(false);
             later(cycle, END_HOLD_MS);
         }
+        function afterPauseEase() {
+            if (!cancelled) setIsScrolling(false);
+        }
         function cycle() {
             if (cancelled) return;
             offset.value = 0;
@@ -131,7 +134,7 @@ export const MarqueeText = React.memo(function MarqueeText({
                     { duration: 300, easing: Easing.out(Easing.ease) },
                     (finished) => {
                         if (finished && !cancelled) {
-                            runOnJS(setIsScrolling)(false);
+                            runOnJS(afterPauseEase)();
                         }
                     },
                 );

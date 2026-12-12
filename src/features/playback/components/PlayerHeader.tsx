@@ -46,7 +46,7 @@ export const PlayerHeader = React.memo(function PlayerHeader({ onBack, insetsTop
             </AnimatedPressable>
 
             <View className="flex-1 items-center">
-                <Text className="text-[11px] font-display tracking-widest text-white/80 uppercase">
+                <Text className="text-[11px] font-display tracking-[2.5px] text-white/75 uppercase">
                     SONIC
                 </Text>
             </View>
