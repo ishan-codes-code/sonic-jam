@@ -1,7 +1,9 @@
 // --------------------------------------------------------------------------
 // Cache keys invalidated after a song-audio correction completes. Narrow
 // prefix invalidations (same discipline as invalidateAdminSongCaches):
-// only keys that can hold this song's backend DTO with its stream fields.
+// only keys that can hold this song's backend DTO with its stream fields —
+// plus the lyrics keys, because the backend re-matches lyrics after a
+// correction changes duration, so the app's cached lines must drop.
 //
 // Not invalidated, deliberately:
 // - search/genre-feed/home-top keys hold iTunes/YTM rows (CleanedSearchResult),
@@ -14,6 +16,10 @@
 //   entry, so no native call is needed.
 // --------------------------------------------------------------------------
 
+// Relative (not @/) import: path aliases do not survive the tsc emit the
+// node:test suite runs from, and this module is covered by that suite.
+import { lyricsKeys } from '../../lyrics/api/lyricsKeys';
+
 export type InvalidationClient = {
   invalidateQueries: (args: { queryKey: string[] }) => void;
 };
@@ -25,4 +31,5 @@ export function invalidateFixedSongCaches(
   queryClient.invalidateQueries({ queryKey: ["playlistSongs"] });
   queryClient.invalidateQueries({ queryKey: ["listening-history"] });
   queryClient.invalidateQueries({ queryKey: ["genreSongs"] });
+  queryClient.invalidateQueries({ queryKey: lyricsKeys.all });
 }

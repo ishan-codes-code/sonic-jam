@@ -31,6 +31,15 @@ export function isTasteSignalRequest(url: string | undefined): boolean {
   return typeof url === 'string' && url.includes('/listening/taste-signal');
 }
 
+/** True for song-lyrics fetches (`/song/:id/lyrics`, relative or absolute URL). */
+export function isLyricsRequest(url: string | undefined): boolean {
+  return (
+    typeof url === 'string' &&
+    url.includes('/song/') &&
+    url.endsWith('/lyrics')
+  );
+}
+
 /**
  * True when a 401 must NOT enter the token refresh flow. Login carries no
  * session yet, so refreshing would replace the server's error (bad password,
@@ -62,7 +71,9 @@ export function shouldSuppressSuccessToast(url: string | undefined): boolean {
  * screen — a toast as well would show the same message twice. History-token
  * fetches are silent background maintenance: a failure (old backend, second
  * 401, network) keeps the old token and retries later, never toast. Taste
- * signals are fire-and-forget for the same reason: never toast.
+ * signals are fire-and-forget for the same reason: never toast. Lyrics
+ * failures render inline in the lyrics view (a 503 gets a Retry button, a
+ * 404 reads as "no lyrics"), so a global toast would double-report them.
  */
 export function shouldSuppressErrorToast(url: string | undefined): boolean {
   return (
@@ -70,6 +81,7 @@ export function shouldSuppressErrorToast(url: string | undefined): boolean {
     isSignupRequest(url) ||
     isAdminUsersRequest(url) ||
     isHistoryTokenRequest(url) ||
-    isTasteSignalRequest(url)
+    isTasteSignalRequest(url) ||
+    isLyricsRequest(url)
   );
 }

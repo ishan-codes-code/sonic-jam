@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dimensions, View, TouchableOpacity, Text } from 'react-native';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown, useReducedMotion } from 'react-native-reanimated';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
+import { LyricsToggleButton, LyricsView, useLyricsViewStore } from '@/features/lyrics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Smartphone, Share2, ListMusic } from 'lucide-react-native';
 import { useBottomSheet } from '@/features/drawer';
@@ -47,6 +48,18 @@ export const PlayerScreen = React.memo(() => {
         }))
     );
     const isPlaying = status === 'playing';
+    const lyricsVisible = useLyricsViewStore((s) => s.visible);
+    const reduceMotion = useReducedMotion();
+
+    // Hero crossfade runs only after first paint (so artwork mode mounts
+    // exactly as before) and never under reduce motion.
+    const [heroMounted, setHeroMounted] = useState(false);
+    useEffect(() => {
+        setHeroMounted(true);
+    }, []);
+    const animateHero = heroMounted && !reduceMotion;
+    const heroEntering = animateHero ? FadeIn.duration(250) : undefined;
+    const heroExiting = animateHero ? FadeOut.duration(250) : undefined;
 
     const artworkUri = useMemo(() => songArtworkUri(currentSong), [currentSong]);
 
@@ -110,11 +123,19 @@ export const PlayerScreen = React.memo(() => {
                     onMorePress={handleMorePress}
                 />
 
-                {/* Dominant Hero Artwork Section */}
-                <View className="flex-1 justify-center" style={{ maxHeight: SCREEN_HEIGHT * 0.5 }}>
-                    <PlayerArtwork
-                        artworkUri={artworkUri}
-                    />
+                {/* Dominant Hero Artwork Section (or lyrics when toggled) */}
+                <View className="flex-1 justify-center" style={lyricsVisible ? undefined : { maxHeight: SCREEN_HEIGHT * 0.5 }}>
+                    {lyricsVisible ? (
+                        <Animated.View key="lyrics" entering={heroEntering} exiting={heroExiting} className="flex-1">
+                            <LyricsView songId={currentSong.id} accentColor={accentColor} />
+                        </Animated.View>
+                    ) : (
+                        <Animated.View key="artwork" entering={heroEntering} exiting={heroExiting}>
+                            <PlayerArtwork
+                                artworkUri={artworkUri}
+                            />
+                        </Animated.View>
+                    )}
                 </View>
 
                 {/* Primary Interaction Area */}
@@ -157,6 +178,8 @@ export const PlayerScreen = React.memo(() => {
                             <Share2 size={20} color="white" opacity={0.6} />
                         </TouchableOpacity>
                     )}
+
+                    <LyricsToggleButton accentColor={accentColor} />
 
                     <TouchableOpacity
                         className="h-12 w-12 items-center justify-center"

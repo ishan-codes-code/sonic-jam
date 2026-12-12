@@ -93,8 +93,9 @@ const PLAY_ICON_CROSSFADE_STYLE = {
 } as const;
 // Active-state dot under toggle icons (Spotify-style): absolute inside the
 // 44px button so it never shifts layout; accent-colored so the state reads
-// even when the accent falls back to white.
-const STATE_DOT_STYLE = {
+// even when the accent falls back to white. Exported for the lyrics footer
+// toggle, which reuses the same dot instead of duplicating it.
+export const STATE_DOT_STYLE = {
   position: "absolute",
   bottom: 6,
   width: 4,

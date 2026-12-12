@@ -407,6 +407,22 @@
   `compositeBuiltStop` removed (superseded by post-overlay composite).
   Suites 550 green (0 cancelled), `tsc --noEmit` clean. Working tree:
   **302 files, 41,318 lines**.
+- Structural delta (feat/lyrics-view, lyrics view in the full player):
+  +`src/features/lyrics/` slice (16 files, 875 lines: types, `lyricsApi`,
+  `lyricsKeys`, `useLyrics`, view store, `findActiveLineIndex` + test (6),
+  contrast-verified opacities + sweep test (21), `LyricsView`,
+  `SyncedLyrics`, `ActiveLineTracker`, `PlainLyrics`, states,
+  `LyricsToggleButton`, barrel); inactive lines raised 0.55→0.85 (0.55
+  reads 2.9:1 on the hero worst case; 0.85 is the minimum passing 4.5:1
+  value, pinned by the sweep). `PlayerScreen` 172→195 (footer
+  Share/Lyrics/Queue, hero artwork↔lyrics 250ms crossfade, first-paint
+  gated + instant under reduce motion); `PlayerControls` 311→312
+  (`STATE_DOT_STYLE` export for the toggle); `requestPolicy` 75→87 +
+  test 152→182 (`isLyricsRequest` error-toast silence, +2 tests);
+  `correctionCaches` 28→35 + test 29→30 (lyrics invalidation via the
+  leaf keys file, relative import for node:test). Contract gains
+  `GET /song/:id/lyrics`. Suites 579 green (0 cancelled),
+  `tsc --noEmit` clean. Working tree: **318 files, 42,267 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -520,7 +536,7 @@ src/
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   └── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
-└── features/                     # vertical feature slices (18 features, 235 files)
+└── features/                     # vertical feature slices (19 features, 251 files)
 ```
 ```text
 src/features/
@@ -578,6 +594,13 @@ src/features/
 │       components/LibraryFavoritesCard.tsx  components/LibraryHeader.tsx
 │       components/LibrarySkeleton.tsx  components/PlaylistArtwork.tsx
 │       components/PlaylistGridItem.tsx  components/PlaylistListItem.tsx
+├── lyrics/                       # synced/plain lyrics in the player (16 files)
+│   ├── index.ts  types/index.ts  api/lyricsApi.ts  api/lyricsKeys.ts
+│   ├── hooks/useLyrics.ts  store/useLyricsViewStore.ts
+│   ├── utils/findActiveLineIndex.ts (+ .test.ts)  utils/lyricsTheme.ts (+ .test.ts)
+│   └── components/LyricsView.tsx  components/SyncedLyrics.tsx
+│       components/ActiveLineTracker.tsx  components/PlainLyrics.tsx
+│       components/LyricsStates.tsx  components/LyricsToggleButton.tsx
 ├── miniplayer/                   # persistent mini player (1 file)
 │   └── screens/MiniplayerScreen.tsx
 ├── playback/                     # audio engine + queue + radio (66 files, largest slice)
@@ -658,6 +681,7 @@ src/features/
 | `history` | Listening-history queries + screen | Progress reporting (owned by `playback`) |
 | `home` | Feed charts + continue-listening surface | Playback engine (calls `usePlayer`) |
 | `library` | Playlist CRUD + playlist screens | Collection detail rendering (owned by `collections`) |
+| `lyrics` | Lyrics fetch + view state + synced follow/seek + plain display | Playback engine (seeks via `usePlayer`), player layout (PlayerScreen composes) |
 | `miniplayer` | Persistent mini-player UI | Playback state (reads `playback` store) |
 | `playback` | Player setup, queue, jobs, smart radio, sync, player screens | Playlist persistence, search |
 | `processing` | Job-center UI over `playback` job store | Job creation/polling (owned by `playback`) |
@@ -669,7 +693,9 @@ src/features/
 
 Known boundary crossings (do not widen without an ADR): `library` invalidates `collections` query keys;
 `processing` reads `playback` job store; `playback/smartQueue` imports `search` utils; `collections` calls
-`libraryApi`; `miniplayer` opens `library` drawers; `apiClient` imports the Toast singleton.
+`libraryApi`; `miniplayer` opens `library` drawers; `apiClient` imports the Toast singleton;
+`playback`↔`lyrics`: PlayerScreen composes the lyrics view, corrections invalidate `lyricsKeys` via the
+exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_DOT_STYLE`.
 
 ## 6. Shared module locations
 
@@ -689,7 +715,7 @@ Known boundary crossings (do not widen without an ADR): `library` invalidates `c
 
 | Area | Files | Lines |
 |------|------:|------:|
-| `src/api` | 3 | 595 |
+| `src/api` | 3 | 637 |
 | `src/app` | 28 | 1,067 |
 | `src/components` | 23 | 2,618 |
 | `src/features/Toast` | 3 | 314 |
@@ -702,8 +728,9 @@ Known boundary crossings (do not widen without an ADR): `library` invalidates `c
 | `src/features/history` | 5 | 502 |
 | `src/features/home` | 11 | 935 |
 | `src/features/library` | 15 | 1,221 |
+| `src/features/lyrics` | 16 | 875 |
 | `src/features/miniplayer` | 1 | 216 |
-| `src/features/playback` | 65 | 9,850 |
+| `src/features/playback` | 65 | 9,882 |
 | `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 30 | 2,057 |
@@ -712,7 +739,7 @@ Known boundary crossings (do not widen without an ADR): `library` invalidates `c
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **294** | **39,370** |
+| **Total** | **310** | **40,319** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/hooks/usePlayer.ts` (1,192), `server/api/adminSongsApi.test.ts` (806),

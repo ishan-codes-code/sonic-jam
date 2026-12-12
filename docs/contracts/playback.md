@@ -67,6 +67,26 @@ All endpoints require Bearer auth unless noted.
 - Client mapping: `utils/correctionResult.ts` (`mapCorrectionResult`); call: `correctSong()` in
   `api/playbackApi.ts`; background worker: `services/songCorrectionService.ts`.
 
+## `GET /song/:id/lyrics` — **[Confirmed]** (backend-sonic PR #29)
+
+- JWT. `:id` is the song UUID (`Song.id`). (The backend also serves
+  `/songs/:id/lyrics`; the app uses `/song/` like its other calls.)
+- `200 { status: 'synced' | 'plain' | 'instrumental' | 'none', synced: { t: number (ms), text: string }[] | null, plain: string | null, source: 'lrclib' | null }`.
+  `status: 'synced'` means `synced` is non-empty and sorted by `t`; `plain`
+  may also be present alongside it.
+- `404` = unknown song → the app shows "No lyrics for this song" (no retry).
+- `503` = transient LRCLIB failure (not cached by the backend) → the app
+  shows "Couldn't load lyrics" with a Retry button.
+- Error toasts for this endpoint are suppressed in `src/api/requestPolicy.ts`
+  (`isLyricsRequest`): every failure renders inline in the lyrics view.
+- A completed song correction invalidates the lyrics keys
+  (`utils/correctionCaches.ts`): the backend re-matches lyrics after a
+  correction changes duration.
+- Implementation: `lyrics/api/lyricsApi.ts` (`lyricsApi.get`), `lyrics/hooks/useLyrics.ts`
+  (React Query on `lyricsKeys.song(id)`, 10-minute staleTime, retry 1, enabled
+  only while the lyrics view is open), `lyrics/components/LyricsView.tsx`
+  (synced / plain / state picker).
+
 ## `POST /listening/event` — **[Partial]**
 
 - Body: `{ id?, songId?, durationListenedSeconds?, completed?, isManualAdd? }` (all optional client-side).
