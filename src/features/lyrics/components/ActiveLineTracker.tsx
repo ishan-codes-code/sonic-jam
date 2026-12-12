@@ -12,6 +12,14 @@ export const LEAD_MS = 200;
 type ActiveLineTrackerProps = {
   lines: SyncedLine[];
   onChange: (index: number) => void;
+  /**
+   * Seek-settle window (ms timestamp, owned by LyricsView): while active,
+   * computed indices from stale pre-seek polls are dropped without
+   * advancing the last-reported index, so a tap-to-seek can never snap
+   * back to the previous line. The effect re-runs on every poll tick, so
+   * the first tick after the window reports the settled index.
+   */
+  seekSettleUntilRef?: { current: number };
 };
 
 /**
@@ -21,7 +29,11 @@ type ActiveLineTrackerProps = {
  * `onChange` only when the computed index changes, so the list never
  * re-renders per tick — only when the active line actually moves.
  */
-export function ActiveLineTracker({ lines, onChange }: ActiveLineTrackerProps) {
+export function ActiveLineTracker({
+  lines,
+  onChange,
+  seekSettleUntilRef,
+}: ActiveLineTrackerProps) {
   const { position } = useProgress(0.25);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -29,12 +41,19 @@ export function ActiveLineTracker({ lines, onChange }: ActiveLineTrackerProps) {
 
   const index = findActiveLineIndex(lines, position * 1000, LEAD_MS);
 
+  // `position` in the deps re-runs this on every poll tick (250ms — cheap):
+  // during a seek-settle window the stale index is dropped WITHOUT
+  // advancing prevIndexRef, and the first tick after the window reports
+  // the settled index even if it equals the last suppressed one.
   useEffect(() => {
+    if (seekSettleUntilRef && Date.now() < seekSettleUntilRef.current) {
+      return;
+    }
     if (index !== prevIndexRef.current) {
       prevIndexRef.current = index;
       onChangeRef.current(index);
     }
-  }, [index]);
+  }, [index, position, seekSettleUntilRef]);
 
   return null;
 }

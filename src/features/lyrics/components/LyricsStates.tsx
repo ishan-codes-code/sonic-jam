@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Music } from 'lucide-react-native';
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -22,6 +23,7 @@ export function LyricsLoadingState() {
     pulse.value = reduceMotion
       ? 0.6
       : withRepeat(withTiming(1, { duration: PULSE_MS }), -1, true);
+    return () => cancelAnimation(pulse);
   }, [pulse, reduceMotion]);
 
   const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
@@ -46,7 +48,7 @@ export function LyricsLoadingState() {
 export function LyricsEmptyState() {
   return (
     <View className="flex-1 items-center justify-center px-8">
-      <Text className="text-center font-sans-medium text-[17px] text-white/70">
+      <Text className="text-center font-sans-medium text-[17px] text-white/80">
         No lyrics for this song
       </Text>
     </View>
@@ -58,7 +60,7 @@ export function LyricsInstrumentalState() {
   return (
     <View className="flex-1 items-center justify-center gap-3 px-8">
       <Music size={40} color="white" opacity={0.4} />
-      <Text className="text-center font-sans-medium text-[17px] text-white/70">
+      <Text className="text-center font-sans-medium text-[17px] text-white/80">
         Instrumental
       </Text>
     </View>
@@ -69,7 +71,7 @@ export function LyricsInstrumentalState() {
 export function LyricsErrorState({ onRetry }: { onRetry: () => void }) {
   return (
     <View className="flex-1 items-center justify-center gap-4 px-8">
-      <Text className="text-center font-sans-medium text-[17px] text-white/70">
+      <Text className="text-center font-sans-medium text-[17px] text-white/80">
         {"Couldn't load lyrics"}
       </Text>
       <Pressable

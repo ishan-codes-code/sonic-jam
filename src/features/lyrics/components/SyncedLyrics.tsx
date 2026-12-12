@@ -40,11 +40,18 @@ export const AUTO_RESUME_MS = 6000;
 // Active-line anchor: just above center, Apple-style.
 const ACTIVE_LINE_VIEW_POSITION = 0.38;
 const COLOR_TRANSITION_MS = 200;
-// Edge-fade mask stops: ~12% fade at the top, ~16% at the bottom.
-const FADE_TOP_END = 0.12;
-const FADE_BOTTOM_START = 0.84;
+// Edge-fade mask stops: ~19% fade at the top, ~20% at the bottom.
+const FADE_TOP_END = 0.19;
+const FADE_BOTTOM_START = 0.8;
+// Content padding: room for line 0 to center at 38% clear of the top fade,
+// and for the last lines to clear the bottom fade and the resume pill.
+const CONTENT_PADDING_TOP = 72;
+const CONTENT_PADDING_BOTTOM = 140;
 // Breathing room for a failed scroll target to mount before the retry.
 const SCROLL_RETRY_MS = 100;
+// Active/inactive row scale (transform only — row heights never reflow).
+const ACTIVE_SCALE = 1;
+const INACTIVE_SCALE = 0.96;
 
 // 26sp semibold-ish display cut at a 1.4 line height (26 × 1.4 ≈ 36).
 const LYRIC_TEXT_STYLE = {
@@ -65,7 +72,9 @@ type LyricLineRowProps = {
 
 /**
  * One memoized lyric row. Re-renders only when its own `active` flips (all
- * callbacks are stable), and crossfades its opacity over 200ms on the flip.
+ * callbacks are stable), and crossfades opacity + a subtle scale over 200ms
+ * on the flip (instant under reduce motion). The scale anchors on the left
+ * edge, so left-aligned text never shifts horizontally.
  */
 const LyricLineRow = memo(function LyricLineRow({
   index,
@@ -75,19 +84,35 @@ const LyricLineRow = memo(function LyricLineRow({
   onLinePress,
   onRowLayout,
 }: LyricLineRowProps) {
-  // Mount at the settled opacity: no flash on first paint.
+  // Mount at the settled opacity/scale: no flash on first paint.
   const opacity = useSharedValue(
     active ? LYRICS_ACTIVE_OPACITY : LYRICS_INACTIVE_OPACITY,
   );
+  const scale = useSharedValue(active ? ACTIVE_SCALE : INACTIVE_SCALE);
 
   useEffect(() => {
-    const target = active ? LYRICS_ACTIVE_OPACITY : LYRICS_INACTIVE_OPACITY;
-    opacity.value = instant
-      ? target
-      : withTiming(target, { duration: COLOR_TRANSITION_MS });
-  }, [active, instant, opacity]);
+    const targetOpacity = active
+      ? LYRICS_ACTIVE_OPACITY
+      : LYRICS_INACTIVE_OPACITY;
+    const targetScale = active ? ACTIVE_SCALE : INACTIVE_SCALE;
+    if (instant) {
+      opacity.value = targetOpacity;
+      scale.value = targetScale;
+    } else {
+      opacity.value = withTiming(targetOpacity, {
+        duration: COLOR_TRANSITION_MS,
+      });
+      scale.value = withTiming(targetScale, {
+        duration: COLOR_TRANSITION_MS,
+      });
+    }
+  }, [active, instant, opacity, scale]);
 
-  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+    transformOrigin: 'left center',
+  }));
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -140,9 +165,10 @@ export function SyncedLyrics({
   const reduceMotion = useReducedMotion();
   const listRef = useRef<FlatList<SyncedLine>>(null);
   const [autoScroll, setAutoScroll] = useState(true);
-  // Measured row heights for the scroll-failure fallback (variable heights,
-  // so there is deliberately no getItemLayout).
+  // Measured row heights for exact offset scrolls (variable heights, so
+  // there is deliberately no getItemLayout).
   const rowHeightsRef = useRef(new Map<number, number>());
+  const containerHeightRef = useRef(0);
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -160,8 +186,43 @@ export function SyncedLyrics({
     };
   }, []);
 
+  const handleContainerLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      containerHeightRef.current = event.nativeEvent.layout.height;
+    },
+    [],
+  );
+
   const scrollToLine = useCallback((index: number, animated: boolean) => {
     if (index < 0) return;
+    // Exact path: with every row up to and including the target measured
+    // and the viewport height known, scrollToOffset lands the target's top
+    // exactly at ACTIVE_LINE_VIEW_POSITION — no estimation jitter. Anything
+    // unmeasured falls back to scrollToIndex.
+    const containerHeight = containerHeightRef.current;
+    const heights = rowHeightsRef.current;
+    if (containerHeight > 0 && heights.has(index)) {
+      let itemTop = CONTENT_PADDING_TOP;
+      let measured = true;
+      for (let i = 0; i < index; i++) {
+        const height = heights.get(i);
+        if (height == null) {
+          measured = false;
+          break;
+        }
+        itemTop += height;
+      }
+      if (measured) {
+        listRef.current?.scrollToOffset({
+          offset: Math.max(
+            0,
+            itemTop - ACTIVE_LINE_VIEW_POSITION * containerHeight,
+          ),
+          animated,
+        });
+        return;
+      }
+    }
     listRef.current?.scrollToIndex({
       index,
       viewPosition: ACTIVE_LINE_VIEW_POSITION,
@@ -213,7 +274,7 @@ export function SyncedLyrics({
       // The target is not mounted yet: jump to the measured offset (known
       // row heights, RN-measured average for the rest) so it mounts, then
       // retry the precise scroll once it exists.
-      let offset = 0;
+      let offset = CONTENT_PADDING_TOP;
       for (let i = 0; i < info.index; i++) {
         offset += rowHeightsRef.current.get(i) ?? info.averageItemLength;
       }
@@ -253,6 +314,13 @@ export function SyncedLyrics({
       keyExtractor={keyExtractor}
       renderItem={renderItem}
       extraData={activeIndex}
+      initialNumToRender={20}
+      maxToRenderPerBatch={12}
+      windowSize={9}
+      contentContainerStyle={{
+        paddingTop: CONTENT_PADDING_TOP,
+        paddingBottom: CONTENT_PADDING_BOTTOM,
+      }}
       showsVerticalScrollIndicator={false}
       onScrollBeginDrag={handleScrollBeginDrag}
       onScrollEndDrag={scheduleAutoResume}
@@ -262,7 +330,7 @@ export function SyncedLyrics({
   );
 
   return (
-    <View className="flex-1">
+    <View className="flex-1" onLayout={handleContainerLayout}>
       {LYRICS_EDGE_FADE_ENABLED ? (
         <MaskedView
           style={{ flex: 1 }}

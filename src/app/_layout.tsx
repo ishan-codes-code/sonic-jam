@@ -431,7 +431,10 @@ export default function RootLayout() {
                             animation: 'slide_from_bottom',
                             gestureEnabled: false,
                             headerShown: false,
-                            contentStyle: { backgroundColor: 'transparent' }
+                            // Matches PlayerScreen's root bg-black: a transparent
+                            // contentStyle let the nav background patch through
+                            // during the slide dismiss on Android.
+                            contentStyle: { backgroundColor: 'black' }
                           }}
                         />
 

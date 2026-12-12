@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { useLyrics } from '../hooks/useLyrics';
+import { isBackendSongId, useLyrics } from '../hooks/useLyrics';
 import { useLyricsViewStore } from '../store/useLyricsViewStore';
 import type { SyncedLine } from '../types';
 import { ActiveLineTracker } from './ActiveLineTracker';
@@ -17,6 +17,10 @@ import { SyncedLyrics } from './SyncedLyrics';
 // Stable empty-list identity for the no-synced-branches (the tracker only
 // mounts when real lines exist, so this never drives a lookup).
 const NO_LINES: SyncedLine[] = [];
+
+// After a tap-to-seek, stale progress polls (up to one 250ms tick old) must
+// not snap the active line back before the seek lands.
+const SEEK_SETTLE_MS = 400;
 
 type LyricsViewProps = {
   songId: string;
@@ -38,16 +42,29 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
     visible,
   );
   const [activeIndex, setActiveIndex] = useState(-1);
+  const seekSettleUntilRef = useRef(0);
 
   // New song: restart before the first line. The keyed list below remounts
   // at the top, which is the animation-free scroll-to-top.
   useEffect(() => {
     setActiveIndex(-1);
+    seekSettleUntilRef.current = 0;
   }, [songId]);
 
   const handleRetry = useCallback(() => {
     void refetch();
   }, [refetch]);
+
+  // Tap-to-seek: move the highlight immediately and hold the tracker off
+  // for one settle window so a stale poll cannot snap it back.
+  const handleSelectLine = useCallback((index: number) => {
+    seekSettleUntilRef.current = Date.now() + SEEK_SETTLE_MS;
+    setActiveIndex(index);
+  }, []);
+
+  // Optimistic `temp_…` track still resolving: no fetch fired (useLyrics
+  // gates on the backend id), show the loading skeleton until it resolves.
+  if (!isBackendSongId(songId)) return <LyricsLoadingState />;
 
   if (isLoading) return <LyricsLoadingState />;
 
@@ -66,12 +83,21 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
   if (lines.length > 0) {
     return (
       <View className="flex-1">
-        <ActiveLineTracker lines={lines} onChange={setActiveIndex} />
+        {/* Tracker mounts only while visible: the crossfaded hero keeps
+            this view mounted underneath artwork, and a hidden view must
+            not poll progress or move the active index. */}
+        {visible && (
+          <ActiveLineTracker
+            lines={lines}
+            onChange={setActiveIndex}
+            seekSettleUntilRef={seekSettleUntilRef}
+          />
+        )}
         <SyncedLyrics
           key={songId}
           lines={lines}
           activeIndex={activeIndex}
-          onSelectLine={setActiveIndex}
+          onSelectLine={handleSelectLine}
           accentColor={accentColor}
         />
       </View>

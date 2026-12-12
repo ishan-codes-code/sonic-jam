@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Dimensions, View, TouchableOpacity, Text } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown, useReducedMotion } from 'react-native-reanimated';
+import { Dimensions, View, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
 import { LyricsToggleButton, LyricsView, useLyricsViewStore } from '@/features/lyrics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,8 @@ import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SongInfoDrawer } from '../components/SongInfoDrawer';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+// Artwork <-> lyrics hero crossfade duration.
+const HERO_CROSSFADE_MS = 250;
 
 /**
  * Pixel-perfect Player Screen redesign utilizing NativeWind and UI UX Pro Max.
@@ -51,15 +53,35 @@ export const PlayerScreen = React.memo(() => {
     const lyricsVisible = useLyricsViewStore((s) => s.visible);
     const reduceMotion = useReducedMotion();
 
-    // Hero crossfade runs only after first paint (so artwork mode mounts
-    // exactly as before) and never under reduce motion.
+    // Hero crossfade is shared-value driven — deliberately NOT Reanimated
+    // entering/exiting layout animations: those also run when PlayerScreen
+    // unmounts, fading the hero to a dark patch while the modal slides
+    // away on back. Opacity here reacts only to lyricsVisible toggles
+    // while mounted; first paint is gated (settled instantly), and reduce
+    // motion swaps instantly. Both layers stay mounted after the first
+    // lyrics open (LyricsView itself gates fetch + tracker on visibility).
+    const lyricsOpacity = useSharedValue(lyricsVisible ? 1 : 0);
+    const [hasOpenedLyrics, setHasOpenedLyrics] = useState(lyricsVisible);
     const [heroMounted, setHeroMounted] = useState(false);
     useEffect(() => {
         setHeroMounted(true);
     }, []);
-    const animateHero = heroMounted && !reduceMotion;
-    const heroEntering = animateHero ? FadeIn.duration(250) : undefined;
-    const heroExiting = animateHero ? FadeOut.duration(250) : undefined;
+    useEffect(() => {
+        if (lyricsVisible) setHasOpenedLyrics(true);
+    }, [lyricsVisible]);
+    useEffect(() => {
+        if (!heroMounted) return;
+        const target = lyricsVisible ? 1 : 0;
+        lyricsOpacity.value = reduceMotion
+            ? target
+            : withTiming(target, { duration: HERO_CROSSFADE_MS });
+    }, [heroMounted, lyricsVisible, reduceMotion, lyricsOpacity]);
+    const artworkHeroStyle = useAnimatedStyle(() => ({
+        opacity: 1 - lyricsOpacity.value,
+    }));
+    const lyricsHeroStyle = useAnimatedStyle(() => ({
+        opacity: lyricsOpacity.value,
+    }));
 
     const artworkUri = useMemo(() => songArtworkUri(currentSong), [currentSong]);
 
@@ -123,19 +145,30 @@ export const PlayerScreen = React.memo(() => {
                     onMorePress={handleMorePress}
                 />
 
-                {/* Dominant Hero Artwork Section (or lyrics when toggled) */}
+                {/* Dominant Hero Section: artwork and lyrics layers crossfade
+                    via shared opacity; the hidden layer takes no touches and
+                    stays out of the accessibility tree. */}
                 <View className="flex-1 justify-center" style={lyricsVisible ? undefined : { maxHeight: SCREEN_HEIGHT * 0.5 }}>
-                    {lyricsVisible ? (
-                        <Animated.View key="lyrics" entering={heroEntering} exiting={heroExiting} className="flex-1">
+                    <Animated.View
+                        style={[StyleSheet.absoluteFill, artworkHeroStyle, { justifyContent: 'center' }]}
+                        pointerEvents={lyricsVisible ? 'none' : 'auto'}
+                        accessibilityElementsHidden={lyricsVisible}
+                        importantForAccessibility={lyricsVisible ? 'no-hide-descendants' : 'auto'}
+                    >
+                        <PlayerArtwork
+                            artworkUri={artworkUri}
+                        />
+                    </Animated.View>
+                    <Animated.View
+                        style={[StyleSheet.absoluteFill, lyricsHeroStyle]}
+                        pointerEvents={lyricsVisible ? 'auto' : 'none'}
+                        accessibilityElementsHidden={!lyricsVisible}
+                        importantForAccessibility={lyricsVisible ? 'auto' : 'no-hide-descendants'}
+                    >
+                        {hasOpenedLyrics && (
                             <LyricsView songId={currentSong.id} accentColor={accentColor} />
-                        </Animated.View>
-                    ) : (
-                        <Animated.View key="artwork" entering={heroEntering} exiting={heroExiting}>
-                            <PlayerArtwork
-                                artworkUri={artworkUri}
-                            />
-                        </Animated.View>
-                    )}
+                        )}
+                    </Animated.View>
                 </View>
 
                 {/* Primary Interaction Area */}

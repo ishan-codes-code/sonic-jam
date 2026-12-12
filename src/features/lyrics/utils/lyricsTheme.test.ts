@@ -1,9 +1,11 @@
 // --------------------------------------------------------------------------
-// Tests for the lyrics line opacities: every swept base keeps inactive
-// lines at 4.5:1 or better on the hero worst-case backdrop (white artwork
-// at backdrop opacity over the wash TOP stop, dimmed by the hero overlay —
-// the same construction as tintWorstCaseBackdrop, moved to the lyrics
-// region). Also pins that 0.55 fails, which is why the constant is raised.
+// Tests for the lyrics line opacities: at 26sp bold the lines are WCAG AA
+// Large Text, so every swept base must keep inactive lines at 3.0:1 or
+// better on the hero worst-case backdrop (white artwork at backdrop
+// opacity over the wash TOP stop, dimmed by the hero overlay — the same
+// construction as tintWorstCaseBackdrop, moved to the lyrics region). Also
+// pins that 0.57 fails on the worst base, i.e. the shipped 0.59 sits just
+// above the 0.574 pure minimum.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner).
 // NODE_PATH is needed because this suite imports tinycolor2 and the /tmp
@@ -30,7 +32,8 @@ import {
   LYRICS_INACTIVE_OPACITY,
 } from './lyricsTheme';
 
-const MIN_CONTRAST = 4.5;
+// WCAG AA Large Text threshold (26sp bold qualifies as large text).
+const MIN_CONTRAST = 3.0;
 
 const hsl = (h: number, s: number, l: number): string =>
   tinycolor({ h, s, l }).toHexString();
@@ -77,24 +80,28 @@ function compositeText(opacity: number, backdrop: string): string {
 
 describe('lyrics inactive-line contrast', () => {
   for (const { name, palette } of SWEEP) {
-    test(`${name}: inactive line holds 4.5:1 on the hero worst case`, () => {
+    test(`${name}: inactive line holds 3.0:1 on the hero worst case`, () => {
       const backdrop = heroWorstCase(buildPlayerGradient(palette));
       const fg = compositeText(LYRICS_INACTIVE_OPACITY, backdrop);
       assert.ok(
         tinycolor.readability(fg, backdrop) >= MIN_CONTRAST,
-        `${fg} on ${backdrop} must read 4.5:1`,
+        `${fg} on ${backdrop} must read 3.0:1`,
       );
     });
   }
 
-  test('0.55 fails on the worst base (why the constant is raised)', () => {
+  test('0.57 fails on the worst base (the shipped value sits above the pure minimum)', () => {
     const backdrop = heroWorstCase(
       buildPlayerGradient(sweepPalette('#ffff00')),
     );
-    const fg = compositeText(0.55, backdrop);
+    const fg = compositeText(0.57, backdrop);
     assert.ok(
       tinycolor.readability(fg, backdrop) < MIN_CONTRAST,
-      `${fg} on ${backdrop} must read below 4.5:1`,
+      `${fg} on ${backdrop} must read below 3.0:1`,
+    );
+    assert.ok(
+      LYRICS_INACTIVE_OPACITY > 0.58 && LYRICS_INACTIVE_OPACITY <= 0.6,
+      'inactive opacity stays in the sweep-pinned 0.58–0.60 band',
     );
   });
 

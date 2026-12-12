@@ -423,6 +423,20 @@
   leaf keys file, relative import for node:test). Contract gains
   `GET /song/:id/lyrics`. Suites 579 green (0 cancelled),
   `tsc --noEmit` clean. Working tree: **318 files, 42,267 lines**.
+- Structural delta (feat/lyrics-view, player/lyrics polish round):
+  inactive opacity 0.85→0.59 (26sp bold = AA Large Text 3.0:1; pure sweep
+  minimum 0.574, shipped 0.59) + row scale 1.0/0.96 anchored left; edge
+  fades 19%/20%, content padding 72/140 (Plain 16/64), FlatList tuning +
+  measured-offset scrolls, 400ms seek-settle guard; `PlayerSeek` crisp
+  white (accent prop removed) + edge-aligned geometry (slider −14, outer
+  buttons −11, plus −7); Repeat glyph never swaps (`Repeat1` removed);
+  `seek()` debug/delay stripped; hero shared-value crossfade replaces
+  entering/exiting (no dismiss dark patch; player contentStyle black);
+  header height = inset + 56; temp_-id lyrics gate (UUID predicate,
+  skeleton until resolved); `stop()` hides lyrics view; state text /80 +
+  pulse cancel. Lyrics 875→1,021 lines; playback rows refreshed.
+  Suites 579 green, `tsc --noEmit` clean, lint 20E/100W (−1E).
+  Working tree: **318 files, 42,474 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -716,7 +730,7 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | Area | Files | Lines |
 |------|------:|------:|
 | `src/api` | 3 | 637 |
-| `src/app` | 28 | 1,067 |
+| `src/app` | 28 | 1,070 |
 | `src/components` | 23 | 2,618 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 143 |
@@ -728,9 +742,9 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/history` | 5 | 502 |
 | `src/features/home` | 11 | 935 |
 | `src/features/library` | 15 | 1,221 |
-| `src/features/lyrics` | 16 | 875 |
+| `src/features/lyrics` | 16 | 1,021 |
 | `src/features/miniplayer` | 1 | 216 |
-| `src/features/playback` | 65 | 9,882 |
+| `src/features/playback` | 65 | 9,940 |
 | `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 30 | 2,057 |
@@ -739,10 +753,10 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **310** | **40,319** |
+| **Total** | **310** | **40,526** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
-`playback/hooks/usePlayer.ts` (1,192), `server/api/adminSongsApi.test.ts` (806),
+`playback/hooks/usePlayer.ts` (1,224), `server/api/adminSongsApi.test.ts` (806),
 `playback/services/smartQueueService.ts` (787), `server/api/adminStorageApi.test.ts` (773),
 `server/api/setupApi.test.ts` (771), `server/api/setupApi.ts` (703),
 `server/api/adminSongsApi.ts` (643).

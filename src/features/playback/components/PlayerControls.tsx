@@ -8,7 +8,6 @@ import {
   X,
   PlusCircle,
   Repeat,
-  Repeat1,
   Timer,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
@@ -80,6 +79,21 @@ const SKIP_BUTTON_STYLE = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
+// Edge-alignment geometry (the column is PlayerScreen's px-7 content box):
+// title text starts at the column's left edge, so the outer transport
+// buttons shift outward by their icon inset ((44 − 22) / 2 = 11) to put
+// the Repeat/SleepTimer glyph edges on the same line — the 44px touch
+// targets keep their size, they just overhang into the screen padding.
+// The + button's 30px glyph insets (44 − 30) / 2 = 7, compensated alike.
+const OUTER_LEFT_BUTTON_STYLE = {
+  ...ICON_BUTTON_STYLE,
+  marginLeft: -11,
+} as const;
+const OUTER_RIGHT_BUTTON_STYLE = {
+  ...ICON_BUTTON_STYLE,
+  marginRight: -11,
+} as const;
+const PLUS_BUTTON_STYLE = { ...ICON_BUTTON_STYLE, marginRight: -7 } as const;
 // Absolute fill: the outgoing and incoming icons stack exactly, so the
 // crossfade never shifts layout inside the fixed 72px circle.
 const PLAY_ICON_CROSSFADE_STYLE = {
@@ -133,13 +147,10 @@ export const PlayerControls = memo(function PlayerControls({
   const { open } = useBottomSheet();
   const sleepTimer = usePlaybackStore((state) => state.sleepTimer);
 
-  // Every repeat mode except off is active. track/once show the Repeat1
-  // glyph; once is unreachable (nothing sets it, the store doesn't persist
-  // it, and toggle folds it to off), so it renders exactly like track — the
-  // least confusing treatment if the state ever surfaces.
+  // Every repeat mode except off is active. The glyph never swaps: the
+  // standard Repeat icon always renders, and the active state reads purely
+  // through the accent color + the state dot below.
   const repeatActive = repeatMode !== "off";
-  const RepeatIcon =
-    repeatMode === "track" || repeatMode === "once" ? Repeat1 : Repeat;
 
   const handleOpenAddToPlaylist = useCallback(() => {
     if (currentSong) {
@@ -162,7 +173,7 @@ export const PlayerControls = memo(function PlayerControls({
   return (
     <Animated.View className="w-full pt-2" style={animatedStyle}>
       {/* 1. Meta Info & Action Row */}
-      <View className="mb-2 flex-row items-center justify-between px-1">
+      <View className="mb-2 flex-row items-center justify-between">
         <View className="flex-1 pr-2.5">
           <MarqueeText
             key={`title-${currentSong.id}`}
@@ -188,7 +199,7 @@ export const PlayerControls = memo(function PlayerControls({
             scaleTo={0.92}
             feedback="timing"
             accessibilityLabel="Add to playlist"
-            style={ICON_BUTTON_STYLE}
+            style={PLUS_BUTTON_STYLE}
             pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
           >
             <Icon
@@ -203,7 +214,7 @@ export const PlayerControls = memo(function PlayerControls({
 
       {/* 2. Seek Bar */}
       <View className="mt-1">
-        <PlayerSeek accentColor={accentColor} />
+        <PlayerSeek />
       </View>
 
       {/* 3. Main Playback Controls */}
@@ -213,12 +224,12 @@ export const PlayerControls = memo(function PlayerControls({
           scaleTo={0.92}
           feedback="timing"
           accessibilityLabel={`Repeat: ${repeatMode}`}
-          style={ICON_BUTTON_STYLE}
+          style={OUTER_LEFT_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Animated.View key={repeatMode} entering={FadeIn.duration(180)}>
             <Icon
-              as={RepeatIcon}
+              as={Repeat}
               // Dynamic hex via color prop when active (className can't take
               // it); inactive keeps the muted theme class. Never both.
               color={repeatActive ? accentColor : undefined}
@@ -291,7 +302,7 @@ export const PlayerControls = memo(function PlayerControls({
           scaleTo={0.92}
           feedback="timing"
           accessibilityLabel="Open sleep timer"
-          style={ICON_BUTTON_STYLE}
+          style={OUTER_RIGHT_BUTTON_STYLE}
           pressableStyle={ICON_BUTTON_PRESSABLE_STYLE}
         >
           <Icon

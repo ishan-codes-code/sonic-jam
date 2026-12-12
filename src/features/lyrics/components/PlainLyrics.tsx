@@ -7,11 +7,14 @@ import { ScrollView, Text } from 'react-native';
  */
 export function PlainLyrics({ text }: { text: string }) {
   return (
-    <ScrollView className="flex-1 px-7">
+    <ScrollView
+      className="flex-1 px-7"
+      contentContainerStyle={{ paddingTop: 16, paddingBottom: 64 }}
+    >
       <Text className="font-sans-medium text-[13px] text-white/50">
         {"Lyrics aren't synced"}
       </Text>
-      <Text className="mb-6 mt-3 font-sans text-[20px] leading-[30px] text-white/85">
+      <Text className="mt-3 font-sans text-[20px] leading-[30px] text-white/85">
         {text}
       </Text>
     </ScrollView>

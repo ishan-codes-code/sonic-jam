@@ -13,16 +13,22 @@ function formatTime(seconds: number): string {
     return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+// The native slider insets its track by roughly the thumb radius
+// (~12–16px) inside its layout box. Pulling the slider wider by this much
+// on both sides lands the visible track edges exactly on the column edges
+// the title/timestamps use (see PlayerControls geometry notes).
+const SLIDER_EDGE_COMPENSATION = 14;
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 /**
  * Seek bar that polls at 1s (down from 0.2s) — a 5× reduction in re-render
  * frequency. At 1s cadence the text/slider updates are imperceptible to users
  * during normal playback; only active sliding needs sub-second precision, which
- * is handled locally by isSliding state.
+ * is handled locally by isSliding state. The track/thumb render crisp white:
+ * the palette accent falls back to dull grey/pastel on dark covers.
  */
-export const PlayerSeek = React.memo(
-    ({ accentColor }: { accentColor: string }) => {
+export const PlayerSeek = React.memo(function PlayerSeek() {
     // 1s interval: slider thumb smoothness comes from the native Slider component,
     // not from React re-renders. Labels at 1s are perfectly adequate.
     const { position, duration: nativeDuration } = useProgress(1);
@@ -74,20 +80,22 @@ export const PlayerSeek = React.memo(
 
     return (
         <View className="w-full">
-            <Slider
-                className="h-8 w-full"
-                minimumValue={0}
-                maximumValue={duration > 0 ? duration : 1}
-                value={displayedPosition}
-                disabled={!canSeek}
-                onSlidingStart={handleSlidingStart}
-                onValueChange={handleValueChange}
-                onSlidingComplete={handleSlidingComplete}
-                minimumTrackTintColor={accentColor}
-                maximumTrackTintColor="rgba(255,255,255,0.2)"
-                thumbTintColor={accentColor}
-            />
-            <View className="flex-row justify-between px-3 -mt-1">
+            <View style={{ marginHorizontal: -SLIDER_EDGE_COMPENSATION }}>
+                <Slider
+                    className="h-8 w-full"
+                    minimumValue={0}
+                    maximumValue={duration > 0 ? duration : 1}
+                    value={displayedPosition}
+                    disabled={!canSeek}
+                    onSlidingStart={handleSlidingStart}
+                    onValueChange={handleValueChange}
+                    onSlidingComplete={handleSlidingComplete}
+                    minimumTrackTintColor="#FFFFFF"
+                    maximumTrackTintColor="rgba(255,255,255,0.2)"
+                    thumbTintColor="#FFFFFF"
+                />
+            </View>
+            <View className="flex-row justify-between -mt-1">
                 <Text className="font-mono text-xs font-medium text-white/50">
                     {formatTime(displayedPosition)}
                 </Text>

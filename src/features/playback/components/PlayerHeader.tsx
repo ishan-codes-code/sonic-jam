@@ -9,6 +9,11 @@ interface PlayerHeaderProps {
     onMorePress?: () => void;
 }
 
+// Inner row height: the safe-area inset is ADDED on top of this, never
+// subtracted from it (a fixed h-16 + paddingTop shrank the row by the
+// inset and clipped the buttons on tall status bars).
+const HEADER_ROW_HEIGHT = 56;
+
 // 48px targets (AnimatedPressable drops className, so layout rides on style).
 const HEADER_BUTTON_STYLE = {
     width: 48,
@@ -26,8 +31,8 @@ const HEADER_BUTTON_PRESSABLE_STYLE = {
 export const PlayerHeader = React.memo(function PlayerHeader({ onBack, insetsTop, onMorePress }: PlayerHeaderProps) {
     return (
         <View
-            className="flex-row items-center justify-between px-5 h-16 w-full"
-            style={{ paddingTop: insetsTop }}
+            className="flex-row items-center justify-between px-5 w-full"
+            style={{ paddingTop: insetsTop, height: insetsTop + HEADER_ROW_HEIGHT }}
         >
             <AnimatedPressable
                 onPress={onBack}
