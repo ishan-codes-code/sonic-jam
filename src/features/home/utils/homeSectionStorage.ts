@@ -1,5 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { HOME_SECTION_STORAGE_PREFIX, homeSectionStorageKey } from './homeFeed';
+import {
+    HOME_SECTION_STORAGE_PREFIX,
+    homeSectionStorageKey,
+    parseStoredHomeSection,
+} from './homeFeed';
 import type { HomeSectionId, HomeSectionResponse } from '../types';
 
 // ─── Persisted /home/* responses ──────────────────────────────────────────────
@@ -8,23 +12,6 @@ import type { HomeSectionId, HomeSectionResponse } from '../types';
 // response removes the saved copy (nothing stale to resurrect). Cleared
 // wholesale on logout and server switch.
 
-function parseStoredSection(raw: string | null): HomeSectionResponse | null {
-    if (!raw) return null;
-    try {
-        const parsed = JSON.parse(raw) as { title?: unknown; items?: unknown };
-        if (typeof parsed.title !== 'string' || !Array.isArray(parsed.items)) return null;
-        const items = parsed.items.filter(
-            (item): item is HomeSectionResponse['items'][number] =>
-                !!item &&
-                typeof item === 'object' &&
-                typeof (item as { trackName?: unknown }).trackName === 'string',
-        );
-        return { title: parsed.title, items };
-    } catch {
-        return null;
-    }
-}
-
 export async function loadHomeSection(
     serverUrl: string,
     userId: string,
@@ -32,7 +19,7 @@ export async function loadHomeSection(
 ): Promise<HomeSectionResponse | null> {
     try {
         const raw = await AsyncStorage.getItem(homeSectionStorageKey(serverUrl, userId, section));
-        return parseStoredSection(raw);
+        return parseStoredHomeSection(raw);
     } catch {
         return null;
     }

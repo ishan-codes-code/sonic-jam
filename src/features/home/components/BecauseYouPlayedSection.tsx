@@ -55,7 +55,8 @@ const BecauseYouPlayedSection = React.memo(
             );
         }
 
-        if (isError) {
+        // Error state only when there is no data to show (saved/stale data wins).
+        if (isError && !data) {
             return <SectionErrorState onRetry={handleRetry} />;
         }
 

@@ -23,9 +23,8 @@ export default function FeedTab() {
         void addToQueue(payload);
     }, [addToQueue]);
 
-    // pt-12 clears the top-pinned TabHeader tab bar (see home/_layout.tsx).
     return (
-        <View className="flex-1 pt-12">
+        <View className="flex-1">
             <HomeFeedScreen onSongPress={handleSongPress} onPlayNext={handlePlayNext} onAddToQueue={handleAddToQueue} />
         </View>
     );

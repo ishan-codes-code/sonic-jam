@@ -10,10 +10,11 @@ import { mixCoverImages } from '../utils/homeFeed';
 import type { HomeSectionId } from '../types';
 
 // ─── Mix card ─────────────────────────────────────────────────────────────────
-// One fixed-size slot per personalised mix (On Repeat / artist mix /
-// Rediscover). Skeleton, retry, content, and the empty placeholder all use
-// the identical outer box (160px cover + fixed-height title area), so the
-// row never shifts as requests finish. Each card owns its query.
+// One slot per personalised mix (On Repeat / artist mix / Rediscover),
+// fixed order. Skeleton, retry, and content all use the identical outer
+// box (160px cover + fixed-height title area), so the row never shifts as
+// requests finish; a mix that resolved empty takes no slot. Each card owns
+// its query.
 
 interface MixCardProps {
     section: HomeSectionId;
@@ -39,7 +40,7 @@ const MixCard = React.memo(({ section, onPress }: MixCardProps) => {
     if (isLoading && !data) {
         return (
             <View className="w-40 mr-4">
-                <Skeleton className="w-40 h-40 rounded-xl mb-3" />
+                <Skeleton className="w-40 h-40 rounded-xl" />
                 <View className="mt-3 px-1 h-9">
                     <Skeleton className="h-4 w-4/5 rounded-full mb-2" />
                     <Skeleton className="h-3 w-3/5 rounded-full" />
@@ -68,13 +69,9 @@ const MixCard = React.memo(({ section, onPress }: MixCardProps) => {
     }
 
     if (!data || data.items.length === 0) {
-        // Resolved empty: fixed-size blank slot keeps sibling positions stable.
-        return (
-            <View className="w-40 mr-4">
-                <View className="w-40 h-40 rounded-xl bg-secondary/30" />
-                <View className="mt-3 px-1 h-9" />
-            </View>
-        );
+        // Resolved empty: no slot at all (the section filters these out);
+        // this only guards a card rendered without section filtering.
+        return null;
     }
 
     return (

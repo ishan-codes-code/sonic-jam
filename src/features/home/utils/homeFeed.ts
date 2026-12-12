@@ -1,6 +1,6 @@
 import type { CleanedSearchResult } from '@/features/search/types';
 import type { PlaySongDto } from '@/features/playback/types';
-import type { HomeSectionId, HomeSectionItem } from '../types';
+import type { HomeSectionId, HomeSectionItem, HomeSectionResponse } from '../types';
 
 // ─── Persisted section cache keys ─────────────────────────────────────────────
 
@@ -26,6 +26,13 @@ export function mixTrackId(
     item: Pick<HomeSectionItem, 'songId' | 'youtubeId' | 'trackKey'>,
 ): string | null {
     return item.songId ?? item.youtubeId ?? item.trackKey ?? null;
+}
+
+/** True when the item carries any playable identity (songId, youtubeId, or trackKey). */
+export function hasHomeItemIdentity(
+    item: Pick<HomeSectionItem, 'songId' | 'youtubeId' | 'trackKey'>,
+): boolean {
+    return mixTrackId(item) !== null;
 }
 
 /** Up to 4 cover images for a mix card (PlaylistArtwork collage), in order. */
@@ -96,4 +103,76 @@ export function toYtmSearchResults(items: HomeSectionItem[]): CleanedSearchResul
     return items
         .map(toYtmSearchResult)
         .filter((row): row is CleanedSearchResult => row !== null);
+}
+
+// ─── Restored (persisted) sections ────────────────────────────────────────────
+
+const asStoredStringOrNull = (value: unknown): string | null =>
+    typeof value === 'string' && value.length > 0 ? value : null;
+
+const asStoredDurationOrNull = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+
+/**
+ * Validate a persisted section copy before it is restored into the query
+ * cache. Items with no songId/youtubeId/trackKey are dropped (same rule as
+ * the live normalize step), so a stale or hand-edited copy can never surface
+ * unplayable rows.
+ */
+export function parseStoredHomeSection(raw: string | null): HomeSectionResponse | null {
+    if (!raw) return null;
+    let parsed: { title?: unknown; items?: unknown };
+    try {
+        parsed = JSON.parse(raw) as { title?: unknown; items?: unknown };
+    } catch {
+        return null;
+    }
+    if (typeof parsed.title !== 'string' || !Array.isArray(parsed.items)) return null;
+    const items: HomeSectionItem[] = [];
+    for (const entry of parsed.items) {
+        if (!entry || typeof entry !== 'object') continue;
+        const item = entry as Record<string, unknown>;
+        if (typeof item.trackName !== 'string' || item.trackName.length === 0) continue;
+        const normalized: HomeSectionItem = {
+            songId: asStoredStringOrNull(item.songId),
+            youtubeId: asStoredStringOrNull(item.youtubeId),
+            trackKey: asStoredStringOrNull(item.trackKey),
+            trackName: item.trackName,
+            artistName: typeof item.artistName === 'string' ? item.artistName : '',
+            image: asStoredStringOrNull(item.image),
+            duration: asStoredDurationOrNull(item.duration),
+        };
+        if (!hasHomeItemIdentity(normalized)) continue;
+        items.push(normalized);
+    }
+    return { title: parsed.title, items };
+}
+
+/** Minimal query-client surface needed to restore a persisted section. */
+export interface HomeSectionRestoreClient {
+    getQueryState: (queryKey: unknown[]) => { data?: unknown; dataUpdatedAt?: number } | undefined;
+    setQueryData: (
+        queryKey: unknown[],
+        data: HomeSectionResponse,
+        options?: { updatedAt?: number },
+    ) => void;
+}
+
+/**
+ * Restore a persisted section into the `['home', section]` cache with
+ * `updatedAt: 0`, so it stays stale until a live fetch succeeds. Never
+ * replaces fresher network data (an entry with data and a real timestamp).
+ * Returns true when the stored copy was applied.
+ */
+export function restoreStoredHomeSection(
+    client: HomeSectionRestoreClient,
+    section: HomeSectionId,
+    stored: HomeSectionResponse,
+): boolean {
+    const existing = client.getQueryState(['home', section]);
+    if (existing?.data !== undefined && (existing.dataUpdatedAt ?? 0) > 0) {
+        return false;
+    }
+    client.setQueryData(['home', section], stored, { updatedAt: 0 });
+    return true;
 }

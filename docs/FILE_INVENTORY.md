@@ -487,6 +487,14 @@
 > `initialNumToRender={8}`; Home tabs `freezeOnBlur: false`.
 > +`homeSectionStorage` (69). Suites 606 green, `tsc` clean, lint 20E/98W.
 > Working tree: **330 files, 44,365 lines**. Re-baseline on commit.
+> Structural delta (feat/home-feed, verification round on `93f4447`):
+> id-less home items dropped at normalize + restore; restored sections
+> stamped `updatedAt: 0` (never over fresher network data); error states
+> only with no data (Because-you-played, mix collection); empty mixes take
+> no slot; Home header in flow via `tabBarPosition: 'top'` (`pt-12`
+> wrappers gone); Recents focus-refetch in its route wrapper; youtubeId
+> active-row match. Suites 612 green, `tsc` clean, lint 20E/98W.
+> Working tree: **330 files, 44,520 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -642,7 +650,7 @@
 | `src/features/collections/components/SongListCard.tsx` | 239 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers) † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 163 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) + pure `mapHomeSectionToCollection` |
-| `src/features/collections/screens/CollectionScreen.tsx` | 619 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; row queue handlers; resolution-aware skip) † |
+| `src/features/collections/screens/CollectionScreen.tsx` | 621 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; row queue handlers; youtubeId active match; resolution-aware skip) † |
 
 ## `src/features/drawer` — 5 files, 272 lines
 
@@ -673,17 +681,17 @@
 | `src/features/home/api/feed.api.ts` | 91 | `fetchTopSongs()`/`fetchTopAlbums()` (25) from Apple RSS + `fetchHomeSection()` from `GET /home/<section>` |
 | `src/features/home/hooks/useFeedSections.ts` | 111 | Chart + personalised-section queries (`['home', section]`, persisted hydration, focus-stale refetch) |
 | `src/features/home/screens/HomeFeedScreen.tsx` | 209 | Virtualised section `FlatList` composition root (per-section query owners) † |
-| `src/features/home/utils/homeFeed.ts` | 99 | Pure mix identity/payload + row mappers + storage-key builder |
-| `src/features/home/utils/homeSectionStorage.ts` | 69 | AsyncStorage persistence for `/home/*` responses (server+user scoped) |
-| `src/features/home/utils/homeFeed.test.ts` | 158 | `node:test` (9): identities, never-externalId payloads, covers, ytm mapping, storage keys |
+| `src/features/home/utils/homeFeed.ts` | 178 | Pure mix identity/payload + row mappers + storage-key builder + stored-section parse/restore |
+| `src/features/home/utils/homeSectionStorage.ts` | 56 | AsyncStorage persistence for `/home/*` responses (server+user scoped) |
+| `src/features/home/utils/homeFeed.test.ts` | 229 | `node:test` (15): identities, payloads, covers, ytm/storage keys, identity-drop + stale-restore rules |
 | `src/features/home/components/ContinueListeningCard.tsx` | 177 | Resume card driven by listening history (no layout spring) † |
 | `src/features/home/components/FeedSection.tsx` | 155 | Chart section list with exported header/error states † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 46 | Greeting header † |
 | `src/features/home/components/HorizontalSongCard.tsx` | 187 | Horizontal song card + share link (queue handlers passed in; stride export) † |
 | `src/features/home/components/TabHeader.tsx` | 53 | Feed/Recents tab switcher (top tabBar) † |
-| `src/features/home/components/MadeForYouSection.tsx` | 67 | Fixed-slot mix row; heading hides when all mixes resolved empty † |
-| `src/features/home/components/MixCard.tsx` | 96 | Per-mix fixed-size slot: skeleton / retry / content / empty placeholder † |
+| `src/features/home/components/MadeForYouSection.tsx` | 73 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
+| `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 87 | YTM-only rows under the response title; hidden empty, shared retry † |
 ## `src/features/library` — 15 files, 1,221 lines
 

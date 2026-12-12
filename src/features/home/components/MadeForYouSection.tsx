@@ -8,10 +8,11 @@ import MixCard from './MixCard';
 import { horizontalCardGetItemLayout } from './HorizontalSongCard';
 
 // ─── Made for you ─────────────────────────────────────────────────────────────
-// Fixed slots in a fixed order (On Repeat, artist mix, Rediscover), each the
-// same size in every state (skeleton / retry / content / empty placeholder),
-// so nothing shifts as requests finish. The heading hides only when all
-// three mixes have resolved empty with nothing saved to show.
+// Slots in a fixed order (On Repeat, artist mix, Rediscover), each the same
+// size in every state (skeleton / retry / content), so nothing shifts as
+// requests finish. A mix that resolved empty takes no slot; the heading
+// hides only when all three mixes have resolved empty with nothing saved
+// to show.
 
 interface MadeForYouSectionProps {
     onMixPress: (section: HomeSectionId) => void;
@@ -28,15 +29,20 @@ const MadeForYouSection = React.memo(({ onMixPress }: MadeForYouSectionProps) =>
         query: typeof onRepeat,
     ) => !query.isLoading && !query.isError && (query.data?.items.length ?? 0) === 0;
 
-    const allEmpty =
-        isResolvedEmpty(onRepeat) && isResolvedEmpty(artistMix) && isResolvedEmpty(rediscover);
+    // Fixed order, empty mixes filtered out (no blank slot). Loading,
+    // error, and saved-data mixes keep their slot.
+    const visibleSections = MIX_SECTION_IDS.filter((section) => {
+        if (section === 'on-repeat') return !isResolvedEmpty(onRepeat);
+        if (section === 'artist-mix') return !isResolvedEmpty(artistMix);
+        return !isResolvedEmpty(rediscover);
+    });
 
     const renderItem = useCallback(
         ({ item }: { item: HomeSectionId }) => <MixCard section={item} onPress={onMixPress} />,
         [onMixPress],
     );
 
-    if (allEmpty) return null;
+    if (visibleSections.length === 0) return null;
 
     return (
         <View>
@@ -46,7 +52,7 @@ const MadeForYouSection = React.memo(({ onMixPress }: MadeForYouSectionProps) =>
                 </Text>
             </View>
             <FlatList
-                data={MIX_SECTION_IDS}
+                data={visibleSections}
                 keyExtractor={keyExtractor}
                 renderItem={renderItem}
                 getItemLayout={horizontalCardGetItemLayout}

@@ -107,7 +107,8 @@ export const CollectionScreen = () => {
         [isMix, mixSection, mixQuery.data, regularCollection],
     );
     const isLoading = isMix ? mixQuery.isLoading : isRegularLoading;
-    const isError = isMix ? mixQuery.isError : isRegularError;
+    // Mix error state only when there is no data (saved/stale data wins).
+    const isError = isMix ? mixQuery.isError && !mixQuery.data : isRegularError;
     const refetch = isMix ? mixQuery.refetch : refetchRegular;
 
     const currentSong = usePlaybackStore((s) => s.currentSong);
@@ -442,6 +443,7 @@ export const CollectionScreen = () => {
         ({ item }: { item: CollectionTrack }) => {
             const isActive = !!currentSong && (
                 (!!item.songId && item.songId === currentSong.id) ||
+                (!!item.youtubeId && !!currentSong.youtubeId && item.youtubeId === currentSong.youtubeId) ||
                 item.id === currentSong.externalId ||
                 item.id === currentSong.trackKey ||
                 item.id === currentSong.id

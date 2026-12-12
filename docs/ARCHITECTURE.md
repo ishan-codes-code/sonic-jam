@@ -525,6 +525,21 @@
   lines) +1 storage-key regression. Suites 606 green, `tsc --noEmit` clean,
   lint 20E/98W (baseline-red, no new problems). Working tree: **330 files,
   44,365 lines**. Re-baseline on commit.
+- Structural delta (feat/home-feed, verification round on `93f4447`): mix
+  items without songId/youtubeId/trackKey are dropped at normalize and at
+  restore (`hasHomeItemIdentity`/`parseStoredHomeSection`); restored
+  sections enter the cache with `updatedAt: 0` (stale until a live fetch
+  succeeds, never replacing fresher network data); Because-you-played and
+  the mix CollectionScreen show their error states only with no data;
+  resolved-empty mixes take no slot (fixed order kept, skeleton cover
+  margin aligned); Home `TabHeader` renders in layout flow via the
+  installed navigator's `tabBarPosition: 'top'` (absolute bar + `pt-12`
+  wrappers removed, no overlap at large font sizes); Recents refetches
+  `['listening-history']` on focus in its route wrapper (HistoryScreen
+  untouched, no remount); collection active-row match also compares
+  youtubeId when both sides have one. +6 regressions (612 suites green),
+  `tsc --noEmit` clean, lint 20E/98W (unchanged). Working tree: **330
+  files, 44,520 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 

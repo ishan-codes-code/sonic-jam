@@ -58,10 +58,15 @@ const normalizeHomeItem = (raw: unknown): HomeSectionItem | null => {
     const item = raw as Record<string, unknown>;
     const trackName = typeof item.trackName === 'string' ? item.trackName : '';
     if (!trackName) return null;
+    const songId = asStringOrNull(item.songId);
+    const youtubeId = asStringOrNull(item.youtubeId);
+    const trackKey = asStringOrNull(item.trackKey);
+    // Items with no playable identity can never render or play — drop them.
+    if (!songId && !youtubeId && !trackKey) return null;
     return {
-        songId: asStringOrNull(item.songId),
-        youtubeId: asStringOrNull(item.youtubeId),
-        trackKey: asStringOrNull(item.trackKey),
+        songId,
+        youtubeId,
+        trackKey,
         trackName,
         artistName: typeof item.artistName === 'string' ? item.artistName : '',
         image: asStringOrNull(item.image),

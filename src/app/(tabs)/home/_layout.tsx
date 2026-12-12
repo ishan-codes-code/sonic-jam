@@ -6,9 +6,11 @@ import TabHeader from '@/features/home/components/TabHeader';
 
 // Feed/Recents live in a bottom-tabs navigator so both screens stay mounted
 // (scroll + state survive a switch) instead of the old Stack + replace,
-// which remounted the feed on every tab change. TabHeader is the tab bar,
-// pinned to the top; scenes pad below it (see home/index.tsx, recents.tsx).
-// `backBehavior: 'firstRoute'` sends Android back on Recents to Feed.
+// which remounted the feed on every tab change. TabHeader is the tab bar in
+// layout flow at the top (`tabBarPosition: 'top'`, supported by the
+// installed @react-navigation/bottom-tabs), so scenes sit below its real
+// height at any font size. `backBehavior: 'firstRoute'` sends Android back
+// on Recents to Feed.
 
 type BottomTabSceneStyleInterpolator = NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']>;
 
@@ -49,13 +51,8 @@ function HomeTopTabBar({ state, navigation }: BottomTabBarProps) {
     };
 
     return (
-        <View
-            className="absolute top-0 left-0 right-0 z-10"
-            pointerEvents="box-none"
-        >
-            <View className="px-4 pt-2">
-                <TabHeader value={value} setValue={handleTabChange} />
-            </View>
+        <View className="px-4 pt-2">
+            <TabHeader value={value} setValue={handleTabChange} />
         </View>
     );
 }
@@ -72,6 +69,7 @@ export default function HomeLayout() {
                     backBehavior="firstRoute"
                     screenOptions={{
                         headerShown: false,
+                        tabBarPosition: 'top',
                         lazy: true,
                         freezeOnBlur: false,
                         transitionSpec: TAB_FADE_SPEC,

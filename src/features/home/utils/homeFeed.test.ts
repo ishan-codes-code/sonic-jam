@@ -12,11 +12,15 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { QueryClient } from '@tanstack/react-query';
 import {
     buildHomePlayPayload,
+    hasHomeItemIdentity,
     mixCoverImages,
     homeSectionStorageKey,
     mixTrackId,
+    parseStoredHomeSection,
+    restoreStoredHomeSection,
     toYtmSearchResult,
     toYtmSearchResults,
 } from './homeFeed';
@@ -154,5 +158,72 @@ describe('homeSectionStorageKey', () => {
             homeSectionStorageKey('https://a.example.com', 'u1', 'on-repeat'),
             homeSectionStorageKey('https://a.example.com', 'u1', 'rediscover'),
         );
+    });
+});
+
+describe('hasHomeItemIdentity', () => {
+    test('requires at least one of songId, youtubeId, trackKey', () => {
+        assert.equal(hasHomeItemIdentity(makeItem({ songId: 's1' })), true);
+        assert.equal(hasHomeItemIdentity(makeItem({ youtubeId: 'y1' })), true);
+        assert.equal(hasHomeItemIdentity(makeItem({ trackKey: 'k1' })), true);
+        assert.equal(hasHomeItemIdentity(makeItem()), false);
+    });
+});
+
+describe('parseStoredHomeSection', () => {
+    test('drops restored items with no identity', () => {
+        const raw = JSON.stringify({
+            title: 'On Repeat',
+            items: [
+                { songId: 's1', youtubeId: null, trackKey: null, trackName: 'A', artistName: 'AA', image: null, duration: 10 },
+                { songId: null, youtubeId: null, trackKey: null, trackName: 'B', artistName: 'BB', image: null, duration: 20 },
+                { songId: null, youtubeId: 'y3', trackKey: null, trackName: 'C', artistName: 'CC', image: 'img', duration: null },
+                { songId: null, youtubeId: null, trackKey: 'k4', trackName: 'D', artistName: 'DD', image: null, duration: 40 },
+            ],
+        });
+        const parsed = parseStoredHomeSection(raw);
+        assert.equal(parsed?.title, 'On Repeat');
+        assert.deepEqual(
+            parsed?.items.map((item) => item.trackName),
+            ['A', 'C', 'D'],
+        );
+    });
+
+    test('rejects malformed copies', () => {
+        assert.equal(parseStoredHomeSection(null), null);
+        assert.equal(parseStoredHomeSection('not json'), null);
+        assert.equal(parseStoredHomeSection(JSON.stringify({ items: [] })), null);
+        assert.equal(parseStoredHomeSection(JSON.stringify({ title: 'T', items: 'nope' })), null);
+    });
+});
+
+describe('restoreStoredHomeSection', () => {
+    const stored = { title: 'Stored', items: [makeItem({ songId: 's1' })] };
+    const fresh = { title: 'Fresh', items: [makeItem({ songId: 's2' })] };
+
+    test('restores into an empty cache stamped updatedAt 0 (stale)', () => {
+        const client = new QueryClient();
+        assert.equal(restoreStoredHomeSection(client, 'on-repeat', stored), true);
+        const state = client.getQueryState(['home', 'on-repeat']);
+        assert.deepEqual(state?.data, stored);
+        assert.equal(state?.dataUpdatedAt, 0);
+    });
+
+    test('never replaces fresher network data', () => {
+        const client = new QueryClient();
+        client.setQueryData(['home', 'on-repeat'], fresh);
+        const before = client.getQueryState(['home', 'on-repeat'])?.dataUpdatedAt;
+        assert.ok(before !== undefined && before > 0);
+        assert.equal(restoreStoredHomeSection(client, 'on-repeat', stored), false);
+        assert.deepEqual(client.getQueryData(['home', 'on-repeat']), fresh);
+        assert.equal(client.getQueryState(['home', 'on-repeat'])?.dataUpdatedAt, before);
+    });
+
+    test('replaces a previous stale restore (updatedAt 0)', () => {
+        const client = new QueryClient();
+        assert.equal(restoreStoredHomeSection(client, 'rediscover', stored), true);
+        assert.equal(restoreStoredHomeSection(client, 'rediscover', fresh), true);
+        assert.deepEqual(client.getQueryData(['home', 'rediscover']), fresh);
+        assert.equal(client.getQueryState(['home', 'rediscover'])?.dataUpdatedAt, 0);
     });
 });

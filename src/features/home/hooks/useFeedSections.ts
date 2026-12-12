@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useServerStore } from '@/features/server/store/serverStore';
 import { fetchTopSongs, fetchTopAlbums, fetchHomeSection } from '../api/feed.api';
+import { restoreStoredHomeSection } from '../utils/homeFeed';
 import { loadHomeSection, persistHomeSection } from '../utils/homeSectionStorage';
 import type { HomeSectionId } from '../types';
 
@@ -50,17 +51,15 @@ export const useHomeSection = (section: HomeSectionId, enabled = true) => {
     const serverUrl = useServerStore((s) => s.serverUrl);
     const userId = useAuthStore((s) => s.user?.id);
 
-    // Hydrate the saved copy (if any) while the live fetch is in flight.
+    // Hydrate the saved copy (if any) while the live fetch is in flight,
+    // stamped updatedAt: 0 so it stays stale until a live fetch succeeds.
     // Never overwrites fresher network data that landed first.
     useEffect(() => {
         if (!enabled || !serverUrl || !userId) return;
         let cancelled = false;
         void loadHomeSection(serverUrl, userId, section).then((stored) => {
             if (cancelled || !stored) return;
-            const existing = queryClient.getQueryState(['home', section])?.data;
-            if (!existing) {
-                queryClient.setQueryData(['home', section], stored);
-            }
+            restoreStoredHomeSection(queryClient, section, stored);
         });
         return () => {
             cancelled = true;
