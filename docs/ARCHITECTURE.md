@@ -437,6 +437,16 @@
   pulse cancel. Lyrics 875→1,021 lines; playback rows refreshed.
   Suites 579 green, `tsc --noEmit` clean, lint 20E/100W (−1E).
   Working tree: **318 files, 42,474 lines**.
+- Structural delta (feat/lyrics-view, smoothness round): `SyncedLyrics`
+  rows/scroll fully UI-thread (activeIndex SharedValue + derived 220ms
+  opacity, scale removed; Animated.FlatList + animated scroll handler,
+  480ms glide, initial-settle snap on mount/reopen, frame-0 drag
+  interrupt); hero height locked flex-1 (50% cap removed) + hardware
+  textures on the artwork layer and `BlurredBackdrop`; `MarqueeText`
+  phase loop (hold/scroll timers + withTiming callback) with rest-state
+  left-edge-opaque mask via `getMarqueeMaskColors` (+2 tests).
+  Lyrics 1,021→1,103 lines. Suites 581 green, `tsc --noEmit` clean,
+  lint 20E/100W (unchanged). Working tree: **318 files, 42,632 lines**.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -742,9 +752,9 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/history` | 5 | 502 |
 | `src/features/home` | 11 | 935 |
 | `src/features/library` | 15 | 1,221 |
-| `src/features/lyrics` | 16 | 1,021 |
+| `src/features/lyrics` | 16 | 1,103 |
 | `src/features/miniplayer` | 1 | 216 |
-| `src/features/playback` | 65 | 9,940 |
+| `src/features/playback` | 65 | 9,946 |
 | `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 30 | 2,057 |
@@ -753,7 +763,7 @@ exported key factory, and the synced list seeks via `usePlayer` + reuses `STATE_
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **310** | **40,526** |
+| **Total** | **310** | **40,614** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/hooks/usePlayer.ts` (1,224), `server/api/adminSongsApi.test.ts` (806),

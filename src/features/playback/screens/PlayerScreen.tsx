@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Dimensions, View, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
 import { LyricsToggleButton, LyricsView, useLyricsViewStore } from '@/features/lyrics';
@@ -23,7 +23,6 @@ import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SongInfoDrawer } from '../components/SongInfoDrawer';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 // Artwork <-> lyrics hero crossfade duration.
 const HERO_CROSSFADE_MS = 250;
 
@@ -148,9 +147,13 @@ export const PlayerScreen = React.memo(() => {
                 {/* Dominant Hero Section: artwork and lyrics layers crossfade
                     via shared opacity; the hidden layer takes no touches and
                     stays out of the accessibility tree. */}
-                <View className="flex-1 justify-center" style={lyricsVisible ? undefined : { maxHeight: SCREEN_HEIGHT * 0.5 }}>
+                {/* Locked flex-1 hero height (no artwork-mode 50% cap): the
+                    area never changes size between modes, so artwork and
+                    controls never jump vertically on toggle. */}
+                <View className="flex-1 justify-center">
                     <Animated.View
                         style={[StyleSheet.absoluteFill, artworkHeroStyle, { justifyContent: 'center' }]}
+                        renderToHardwareTextureAndroid
                         pointerEvents={lyricsVisible ? 'none' : 'auto'}
                         accessibilityElementsHidden={lyricsVisible}
                         importantForAccessibility={lyricsVisible ? 'no-hide-descendants' : 'auto'}

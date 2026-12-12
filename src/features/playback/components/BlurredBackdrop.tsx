@@ -49,6 +49,9 @@ export const BlurredBackdrop = React.memo(function BlurredBackdrop({
             className="absolute inset-0 items-center justify-center overflow-hidden"
             style={{ opacity: BACKDROP_OPACITY }}
             pointerEvents="none"
+            // Rasterize once: without this Android re-blends the 29x-upscaled
+            // blur on every lyrics scroll frame underneath.
+            renderToHardwareTextureAndroid
         >
             <Image
                 source={{ uri: artworkUri }}

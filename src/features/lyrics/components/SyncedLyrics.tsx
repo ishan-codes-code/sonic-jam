@@ -15,12 +15,21 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
+  Easing,
   FadeIn,
   FadeOut,
+  cancelAnimation,
+  runOnJS,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { usePlayer } from '@/features/playback';
 import type { SyncedLine } from '../types';
@@ -39,7 +48,10 @@ export const AUTO_RESUME_MS = 6000;
 
 // Active-line anchor: just above center, Apple-style.
 const ACTIVE_LINE_VIEW_POSITION = 0.38;
-const COLOR_TRANSITION_MS = 200;
+// Row opacity crossfade + programmatic-scroll glide (both UI thread).
+const COLOR_TRANSITION_MS = 220;
+const SCROLL_ANIM_DURATION_MS = 480;
+const SCROLL_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 // Edge-fade mask stops: ~19% fade at the top, ~20% at the bottom.
 const FADE_TOP_END = 0.19;
 const FADE_BOTTOM_START = 0.8;
@@ -49,9 +61,6 @@ const CONTENT_PADDING_TOP = 72;
 const CONTENT_PADDING_BOTTOM = 140;
 // Breathing room for a failed scroll target to mount before the retry.
 const SCROLL_RETRY_MS = 100;
-// Active/inactive row scale (transform only — row heights never reflow).
-const ACTIVE_SCALE = 1;
-const INACTIVE_SCALE = 0.96;
 
 // 26sp semibold-ish display cut at a 1.4 line height (26 × 1.4 ≈ 36).
 const LYRIC_TEXT_STYLE = {
@@ -63,7 +72,8 @@ const LYRIC_TEXT_STYLE = {
 type LyricLineRowProps = {
   index: number;
   text: string;
-  active: boolean;
+  /** Active line index on the UI thread — updates never re-render rows. */
+  activeIndexSV: SharedValue<number>;
   /** Reduce motion: opacity flips instantly instead of crossfading. */
   instant: boolean;
   onLinePress: (index: number) => void;
@@ -71,47 +81,48 @@ type LyricLineRowProps = {
 };
 
 /**
- * One memoized lyric row. Re-renders only when its own `active` flips (all
- * callbacks are stable), and crossfades opacity + a subtle scale over 200ms
- * on the flip (instant under reduce motion). The scale anchors on the left
- * edge, so left-aligned text never shifts horizontally.
+ * One memoized lyric row. Active styling runs entirely on the UI thread:
+ * a derived is-active flag drives a 220ms opacity crossfade (instant under
+ * reduce motion) with zero React re-renders when the active line moves.
+ * No scale transform — glyphs stay razor-sharp and never re-rasterize
+ * during scroll.
  */
 const LyricLineRow = memo(function LyricLineRow({
   index,
   text,
-  active,
+  activeIndexSV,
   instant,
   onLinePress,
   onRowLayout,
 }: LyricLineRowProps) {
-  // Mount at the settled opacity/scale: no flash on first paint.
+  // Mount at the settled opacity: no flash on first paint.
   const opacity = useSharedValue(
-    active ? LYRICS_ACTIVE_OPACITY : LYRICS_INACTIVE_OPACITY,
-  );
-  const scale = useSharedValue(active ? ACTIVE_SCALE : INACTIVE_SCALE);
-
-  useEffect(() => {
-    const targetOpacity = active
+    index === activeIndexSV.value
       ? LYRICS_ACTIVE_OPACITY
-      : LYRICS_INACTIVE_OPACITY;
-    const targetScale = active ? ACTIVE_SCALE : INACTIVE_SCALE;
-    if (instant) {
-      opacity.value = targetOpacity;
-      scale.value = targetScale;
-    } else {
-      opacity.value = withTiming(targetOpacity, {
-        duration: COLOR_TRANSITION_MS,
-      });
-      scale.value = withTiming(targetScale, {
-        duration: COLOR_TRANSITION_MS,
-      });
-    }
-  }, [active, instant, opacity, scale]);
+      : LYRICS_INACTIVE_OPACITY,
+  );
+  const isActiveDV = useDerivedValue(
+    () => activeIndexSV.value === index,
+    [activeIndexSV, index],
+  );
+
+  useAnimatedReaction(
+    () => isActiveDV.value,
+    (isActive, wasActive) => {
+      if (isActive !== wasActive) {
+        const target = isActive
+          ? LYRICS_ACTIVE_OPACITY
+          : LYRICS_INACTIVE_OPACITY;
+        opacity.value = instant
+          ? target
+          : withTiming(target, { duration: COLOR_TRANSITION_MS });
+      }
+    },
+    [isActiveDV, instant, opacity],
+  );
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ scale: scale.value }],
-    transformOrigin: 'left center',
   }));
 
   const handleLayout = useCallback(
@@ -145,6 +156,8 @@ const LyricLineRow = memo(function LyricLineRow({
 type SyncedLyricsProps = {
   lines: SyncedLine[];
   activeIndex: number;
+  /** Lyrics view visibility: reopening snaps to the current line. */
+  visible: boolean;
   /** Tap-to-seek: the container moves the active index immediately. */
   onSelectLine: (index: number) => void;
   accentColor: string;
@@ -158,13 +171,27 @@ type SyncedLyricsProps = {
 export function SyncedLyrics({
   lines,
   activeIndex,
+  visible,
   onSelectLine,
   accentColor,
 }: SyncedLyricsProps) {
   const { seek } = usePlayer();
   const reduceMotion = useReducedMotion();
-  const listRef = useRef<FlatList<SyncedLine>>(null);
+  const listRef = useAnimatedRef<FlatList<SyncedLine>>();
   const [autoScroll, setAutoScroll] = useState(true);
+  // Active index mirrored onto the UI thread: row styling and scroll
+  // follow it without a single cell re-render.
+  const activeIndexSV = useSharedValue(activeIndex);
+  useEffect(() => {
+    activeIndexSV.value = activeIndex;
+  }, [activeIndex, activeIndexSV]);
+  // Programmatic-scroll driver: scrollAnim is applied frame-by-frame via
+  // scrollTo while isProgrammaticScroll holds; a finger drag cancels it.
+  const currentScrollY = useSharedValue(0);
+  const scrollAnim = useSharedValue(0);
+  const isProgrammaticScroll = useSharedValue(false);
+  const hasSettledRef = useRef(false);
+  const prevVisibleRef = useRef(visible);
   // Measured row heights for exact offset scrolls (variable heights, so
   // there is deliberately no getItemLayout).
   const rowHeightsRef = useRef(new Map<number, number>());
@@ -193,48 +220,73 @@ export function SyncedLyrics({
     [],
   );
 
-  const scrollToLine = useCallback((index: number, animated: boolean) => {
-    if (index < 0) return;
-    // Exact path: with every row up to and including the target measured
-    // and the viewport height known, scrollToOffset lands the target's top
-    // exactly at ACTIVE_LINE_VIEW_POSITION — no estimation jitter. Anything
-    // unmeasured falls back to scrollToIndex.
-    const containerHeight = containerHeightRef.current;
-    const heights = rowHeightsRef.current;
-    if (containerHeight > 0 && heights.has(index)) {
-      let itemTop = CONTENT_PADDING_TOP;
-      let measured = true;
-      for (let i = 0; i < index; i++) {
-        const height = heights.get(i);
-        if (height == null) {
-          measured = false;
-          break;
+  /**
+   * Move the list so `index` sits at ACTIVE_LINE_VIEW_POSITION. Measured
+   * path drives scrollTo on the UI thread (snap when `snap`, else a 480ms
+   * eased glide from the current offset); anything unmeasured falls back
+   * to scrollToIndex.
+   */
+  const requestScrollToLine = useCallback(
+    (index: number, snap: boolean) => {
+      if (index < 0) return;
+      const containerHeight = containerHeightRef.current;
+      const heights = rowHeightsRef.current;
+      if (containerHeight > 0 && heights.has(index)) {
+        let itemTop = CONTENT_PADDING_TOP;
+        let measured = true;
+        for (let i = 0; i < index; i++) {
+          const height = heights.get(i);
+          if (height == null) {
+            measured = false;
+            break;
+          }
+          itemTop += height;
         }
-        itemTop += height;
-      }
-      if (measured) {
-        listRef.current?.scrollToOffset({
-          offset: Math.max(
+        if (measured) {
+          const targetOffset = Math.max(
             0,
             itemTop - ACTIVE_LINE_VIEW_POSITION * containerHeight,
-          ),
-          animated,
-        });
-        return;
+          );
+          if (snap || reduceMotion) {
+            isProgrammaticScroll.value = false;
+            cancelAnimation(scrollAnim);
+            scrollAnim.value = targetOffset;
+            currentScrollY.value = targetOffset;
+            scrollTo(listRef, 0, targetOffset, false);
+          } else {
+            scrollAnim.value = currentScrollY.value;
+            isProgrammaticScroll.value = true;
+            scrollAnim.value = withTiming(targetOffset, {
+              duration: SCROLL_ANIM_DURATION_MS,
+              easing: SCROLL_EASING,
+            });
+          }
+          return;
+        }
       }
-    }
-    listRef.current?.scrollToIndex({
-      index,
-      viewPosition: ACTIVE_LINE_VIEW_POSITION,
-      animated,
-    });
-  }, []);
+      (listRef.current as unknown as FlatList<SyncedLine> | null)?.scrollToIndex(
+        {
+          index,
+          viewPosition: ACTIVE_LINE_VIEW_POSITION,
+          animated: !snap,
+        },
+      );
+    },
+    [currentScrollY, isProgrammaticScroll, listRef, reduceMotion, scrollAnim],
+  );
 
-  // Follow the active line while auto-scroll is engaged — including the
-  // moment a resume re-engages it, so the pill tap jumps back immediately.
+  // Follow the active line while auto-scroll is engaged. The first settle
+  // (mount, or reopening after visible flips false → true) snaps without
+  // animation so opening mid-song never whips down from line 0 during the
+  // crossfade; later advances glide.
   useEffect(() => {
-    if (autoScroll) scrollToLine(activeIndex, true);
-  }, [activeIndex, autoScroll, scrollToLine]);
+    const becameVisible = visible && !prevVisibleRef.current;
+    prevVisibleRef.current = visible;
+    if (!visible || !autoScroll || activeIndex < 0) return;
+    const snap = becameVisible || !hasSettledRef.current;
+    requestScrollToLine(activeIndex, snap);
+    hasSettledRef.current = true;
+  }, [activeIndex, autoScroll, visible, requestScrollToLine]);
 
   const resumeAutoScroll = useCallback(() => {
     clearResumeTimer();
@@ -253,6 +305,31 @@ export function SyncedLyrics({
     clearResumeTimer();
     setAutoScroll(false);
   }, [clearResumeTimer]);
+
+  // UI-thread scroll tracking + drag interrupt: a finger drag cancels any
+  // programmatic glide on frame 0 (no fighting), then hands off to JS state.
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      currentScrollY.value = event.contentOffset.y;
+    },
+    // Reanimated v4 names the UI-thread drag event `onBeginDrag`.
+    onBeginDrag: () => {
+      isProgrammaticScroll.value = false;
+      cancelAnimation(scrollAnim);
+      runOnJS(handleScrollBeginDrag)();
+    },
+  });
+
+  // Apply the animated offset to the list while a programmatic glide runs.
+  useAnimatedReaction(
+    () => scrollAnim.value,
+    (current) => {
+      if (isProgrammaticScroll.value) {
+        scrollTo(listRef, 0, current, false);
+      }
+    },
+    [isProgrammaticScroll, listRef, scrollAnim],
+  );
 
   const handleLinePress = useCallback(
     (index: number) => {
@@ -278,14 +355,16 @@ export function SyncedLyrics({
       for (let i = 0; i < info.index; i++) {
         offset += rowHeightsRef.current.get(i) ?? info.averageItemLength;
       }
-      listRef.current?.scrollToOffset({ offset, animated: false });
+      (listRef.current as unknown as FlatList<SyncedLine> | null)?.scrollToOffset(
+        { offset, animated: false },
+      );
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       retryTimerRef.current = setTimeout(() => {
         retryTimerRef.current = null;
-        scrollToLine(info.index, true);
+        requestScrollToLine(info.index, false);
       }, SCROLL_RETRY_MS);
     },
-    [scrollToLine],
+    [listRef, requestScrollToLine],
   );
 
   const keyExtractor = useCallback(
@@ -293,27 +372,28 @@ export function SyncedLyrics({
     [],
   );
 
+  // No activeIndex dep and no extraData: cells never re-render when the
+  // active line moves — styling follows the shared value on the UI thread.
   const renderItem = useCallback(
     ({ item, index }: { item: SyncedLine; index: number }) => (
       <LyricLineRow
         index={index}
         text={item.text}
-        active={index === activeIndex}
+        activeIndexSV={activeIndexSV}
         instant={!!reduceMotion}
         onLinePress={handleLinePress}
         onRowLayout={handleRowLayout}
       />
     ),
-    [activeIndex, handleLinePress, handleRowLayout, reduceMotion],
+    [activeIndexSV, handleLinePress, handleRowLayout, reduceMotion],
   );
 
   const list = (
-    <FlatList
+    <Animated.FlatList
       ref={listRef}
       data={lines}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
-      extraData={activeIndex}
       initialNumToRender={20}
       maxToRenderPerBatch={12}
       windowSize={9}
@@ -322,7 +402,8 @@ export function SyncedLyrics({
         paddingBottom: CONTENT_PADDING_BOTTOM,
       }}
       showsVerticalScrollIndicator={false}
-      onScrollBeginDrag={handleScrollBeginDrag}
+      onScroll={scrollHandler}
+      scrollEventThrottle={16}
       onScrollEndDrag={scheduleAutoResume}
       onMomentumScrollEnd={scheduleAutoResume}
       onScrollToIndexFailed={handleScrollToIndexFailed}

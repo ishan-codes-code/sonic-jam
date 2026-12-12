@@ -97,6 +97,7 @@ export function LyricsView({ songId, accentColor }: LyricsViewProps) {
           key={songId}
           lines={lines}
           activeIndex={activeIndex}
+          visible={visible}
           onSelectLine={handleSelectLine}
           accentColor={accentColor}
         />
