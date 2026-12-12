@@ -4,6 +4,8 @@ import { libraryApi } from '@/features/library/api/library.api';
 import { Collection, CollectionTrack } from '../types';
 import { PlaylistWithSongs } from '@/features/library/types';
 import type { PlaylistTrack } from '@/features/playback';
+import { mixCoverImages, mixTrackId } from '@/features/home/utils/homeFeed';
+import type { HomeSectionId, HomeSectionResponse } from '@/features/home/types';
 
 // ─── Result shape ─────────────────────────────────────────────────────────────
 
@@ -90,6 +92,46 @@ function mapPlaylistToCollection(playlist: PlaylistWithSongs): CollectionResult 
         },
         rawSongs: playlist.tracks,
         playbackToken: playlist.playbackToken,
+    };
+}
+
+/**
+ * Map a cached home section (`['home', section]`) onto the unified
+ * Collection shape. Pure: the mix screen reads the home query itself (same
+ * key + same fetcher as the home card, so it opens from cache) and maps
+ * here — the cache entry stays a HomeSectionResponse for both readers.
+ */
+export function mapHomeSectionToCollection(
+    section: HomeSectionId,
+    raw: HomeSectionResponse,
+): Collection {
+    const tracks: CollectionTrack[] = [];
+    for (const item of raw.items) {
+        const trackId = mixTrackId(item);
+        if (!trackId) continue;
+        tracks.push({
+            id: trackId,
+            title: item.trackName,
+            artist: item.artistName,
+            artwork: item.image ?? undefined,
+            duration: item.duration != null ? String(item.duration) : '',
+            songId: item.songId ?? undefined,
+            youtubeId: item.youtubeId ?? undefined,
+            trackKey: item.trackKey ?? undefined,
+        });
+    }
+
+    return {
+        id: section,
+        title: raw.title,
+        artist: 'Made for you',
+        artwork: mixCoverImages(raw.items),
+        // 'playlist' type so the header shows its Play controls; isMix
+        // suppresses share/edit/delete/remove for these read-only mixes.
+        type: 'playlist',
+        isRemote: true,
+        isMix: true,
+        tracks,
     };
 }
 

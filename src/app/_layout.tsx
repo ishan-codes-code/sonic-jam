@@ -1,7 +1,7 @@
 import { BottomSheetProvider } from '@/features/drawer';
 import { ToastProvider } from '@/features/Toast/components/ToastProvider';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -9,6 +9,7 @@ import { colorScheme as nativewindColorScheme } from 'nativewind';
 import { ThemeProvider } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useAuth } from '@/features/auth';
+import { clearAllHomeSections } from '@/features/home/utils/homeSectionStorage';
 import TrackPlayer from '@rntp/player';
 import { PlaybackService, setupPlayer, PlaybackSync, usePlayer } from '@/features/playback';
 import {
@@ -195,6 +196,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const segments = useSegments();
   const { stop } = usePlayer();
+  const queryClient = useQueryClient();
 
   // Initialize auth once the server is known AND no backend setup is
   // pending: the refresh below must target the active backend, and this
@@ -224,6 +226,10 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     if (status === 'unauthenticated') {
       // Stop playback on logout
       stop();
+      // Personalised home sections are per-session: never carry them across
+      // a logout (server switches already clear the whole cache).
+      queryClient.removeQueries({ queryKey: ['home'] });
+      void clearAllHomeSections();
     }
     dispatchNav(
       router,
@@ -234,7 +240,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
         segments,
       }),
     );
-  }, [status, serverStatus, setupPending, segments, router, stop]);
+  }, [status, serverStatus, setupPending, segments, router, stop, queryClient]);
 
   // The loader covers only genuine auth initialization on a ready
   // backend. ServerGuard owns the server-loading and setup screens

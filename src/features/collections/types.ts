@@ -29,6 +29,11 @@ export interface CollectionTrack {
      */
     youtubeId?: string;
     externalId?: string;
+    /**
+     * Personalised-mix rows (GET /home/<section>) carry no externalId: tracks
+     * without a songId/youtubeId play by trackKey. Never sent as externalId.
+     */
+    trackKey?: string;
 }
 
 // ─── Unified Collection ───────────────────────────────────────────────────────
@@ -52,6 +57,11 @@ export interface Collection {
     };
     isPublic?: boolean;
     isSystem?: boolean;
+    /**
+     * Personalised home mixes (opened via ?mix=<section>): read-only — no
+     * share/edit/delete/remove-song, playback resolves by song/youtube/trackKey.
+     */
+    isMix?: boolean;
 }
 
 // ─── Raw iTunes API shape (api layer only) ────────────────────────────────────

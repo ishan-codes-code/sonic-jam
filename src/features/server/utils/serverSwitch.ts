@@ -11,6 +11,7 @@ import {
 } from '@/features/playback/services/smartQueueService';
 import { useJobStore } from '@/features/playback/store/useJobStore';
 import type { QueryClient } from '@tanstack/react-query';
+import { clearAllHomeSections } from '@/features/home/utils/homeSectionStorage';
 import { useServerStore } from '../store/serverStore';
 import { invalidateSession } from './sessionGeneration';
 
@@ -60,8 +61,10 @@ export async function performServerSwitch(
   // 3. Clear the native progress-sync auth header.
   await setProgressSyncToken(null);
 
-  // 4. Drop every server-derived React Query cache entry.
+  // 4. Drop every server-derived React Query cache entry (including the
+  // persisted /home/* section copies, which are server+user scoped).
   deps.queryClient.clear();
+  await clearAllHomeSections();
 
   // 5. End the old-server session (same sequence as the 401 interceptor).
   await tokenStorage.clearTokens();

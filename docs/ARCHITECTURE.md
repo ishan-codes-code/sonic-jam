@@ -484,6 +484,68 @@
   `PlayerSeek` hold keyed to the current song + late completions dropped;
   `seek()` returns boolean. Suites 597 green, `tsc --noEmit` clean.
   Working tree: **324 files, 43,285 lines**.
+- Structural delta (feat/home-feed, from `release/4.0` `7ed8058`): Feed/Recents
+  Stack+replace replaced by expo-router `Tabs` in `home/_layout` (`TabHeader`
+  as top tabBar, `lazy`, `freezeOnBlur`, 180ms fade-only interpolator,
+  `backBehavior: 'firstRoute'` so Android back on Recents returns to Feed;
+  scenes pad `pt-12` under the pinned bar, `HistoryScreen` untouched);
+  personalised sections `GET /home/on-repeat|rediscover|artist-mix|
+  because-you-played` (`['home', section]`, 10-min staleTime, stale-only
+  focus refetch, cleared on logout via `AuthGuard` + server-switch
+  `queryClient.clear()`); home order greeting → Continue listening → Made
+  for you (mix cards, `PlaylistArtwork` covers) → Because you played (ytm
+  rows only) → Trending Songs → Top Albums (You Might Also Like + Trending
+  Now removed); mixes open `CollectionScreen?mix=<section>` through the same
+  home query (read-only: no share/edit/delete/remove, songId/youtubeId/
+  trackKey playback, back to Home); `HomeFeedScreen` is a virtualised
+  section `FlatList` (per-section queries, stable handlers,
+  `getItemLayout`/`initialNumToRender={3}` on horizontal lists, no
+  per-card `usePlayer`, `ContinueListeningCard` springify removed); charts
+  request 25 (live-verified). +5 files in `features/home` (16 files,
+  1,610 lines) +8 `homeFeed.test` regressions. Suites 605 green,
+  `tsc --noEmit` clean, lint 20E/100W (baseline-red, no new errors).
+  Working tree: **329 files, 44,150 lines**. Re-baseline on commit.
+- Structural delta (feat/home-feed, collection/back + persistence round on
+  `c908b92`, plus the `820fbc0` follow-ups): collection back is one `goBack`
+  in `CollectionScreen` (`router.navigate` to the `from=home|library|search`
+  tab, never `push`; no `from` → albums/mixes Home, playlists Library;
+  deep-link fallback from mix/isRemote params), shared by the sticky header
+  arrow (`backRoute`/`push` deleted) and a focus-only `BackHandler`; callers
+  (Home albums+mixes, Library playlists) pass `from`, excluded from the
+  screen `key` (id|mix|isRemote remount from `c908b92` kept, collections
+  `freezeOnBlur: false` kept, Home Feed/Recents now also `freezeOnBlur:
+  false`); `PlaylistArtwork` renders via expo-image (`memory-disk`,
+  `recyclingKey`); Made-for-you is three fixed same-size slots (skeleton/
+  retry/content/empty identical box) and every `/home/*` response persists
+  in AsyncStorage keyed by server+user (`homeSectionStorage`, shown next
+  launch while refetching, empty response removes the copy, cleared on
+  logout + server switch); `SongListCard` rows take stable screen-owned
+  queue handlers (no per-row `usePlayer`), collection list
+  `initialNumToRender={8}`. +1 file in `features/home` (17 files, 1,756
+  lines) +1 storage-key regression. Suites 606 green, `tsc --noEmit` clean,
+  lint 20E/98W (baseline-red, no new problems). Working tree: **330 files,
+  44,365 lines**. Re-baseline on commit.
+- Structural delta (feat/home-feed, verification round on `93f4447`): mix
+  items without songId/youtubeId/trackKey are dropped at normalize and at
+  restore (`hasHomeItemIdentity`/`parseStoredHomeSection`); restored
+  sections enter the cache with `updatedAt: 0` (stale until a live fetch
+  succeeds, never replacing fresher network data); Because-you-played and
+  the mix CollectionScreen show their error states only with no data;
+  resolved-empty mixes take no slot (fixed order kept, skeleton cover
+  margin aligned); Home `TabHeader` renders in layout flow via the
+  installed navigator's `tabBarPosition: 'top'` (absolute bar + `pt-12`
+  wrappers removed, no overlap at large font sizes); Recents refetches
+  `['listening-history']` on focus in its route wrapper (HistoryScreen
+  untouched, no remount); collection active-row match also compares
+  youtubeId when both sides have one. +6 regressions (612 suites green),
+  `tsc --noEmit` clean, lint 20E/98W (unchanged). Working tree: **330
+  files, 44,520 lines**. Re-baseline on commit.
+- Structural delta (feat/home-feed, review-findings round on `5190351`):
+  empty-retained-data mixes excluded even on refetch error, stored-section
+  parse hardened against JSON null, test header fixed; §7 Home 17/1,912 +
+  Collections 8/1,593 refreshed to the tree. Baseline hash untouched (full
+  re-baseline stays due as its own commit). Working tree: **330
+  files, 44,531 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -520,7 +582,7 @@ Directories that intentionally DO NOT exist: `android/`, `ios/` (managed prebuil
 | Default route | `src/app/index.tsx` | Renders null; `ServerGuard`/`AuthGuard` own boot routing (single owner per redirect) |
 | Auth group | `src/app/(auth)/_layout.tsx` + `login.tsx` + `signup.tsx` + `server-setup.tsx` + `setup-wizard.tsx` | Unauthenticated stack (setup screens live here so setup stays routable) |
 | Tabs group | `src/app/(tabs)/_layout.tsx` | Custom tab bar (Home, Search, Library, Processing) + hidden routes |
-| Home nested | `src/app/(tabs)/home/_layout.tsx` | Feed/Recents header + nested stack (`index`, `recents`) |
+| Home nested | `src/app/(tabs)/home/_layout.tsx` | Feed/Recents `Tabs` (`TabHeader` top tabBar, lazy, freezeOnBlur off; `index`, `recents`) |
 | Search nested | `src/app/(tabs)/search/_layout.tsx` | Nested stack (`index`, `[genre]`) |
 | Player modal | `src/app/player.tsx` | Full-screen modal player |
 | Notification tap | `src/app/notification.click.tsx` | Bounces `sonic://notification.click` to `/player` |
@@ -562,7 +624,7 @@ src/
 │       ├── library.tsx           # → LibraryScreen
 │       ├── processing.tsx        # → ProcessingScreen
 │       ├── home/
-│       │   ├── _layout.tsx       # feed/recents TabHeader + nested stack
+│       │   ├── _layout.tsx       # feed/recents Tabs (TabHeader top tabBar)
 │       │   ├── index.tsx         # → HomeFeedScreen (+ play wiring)
 │       │   └── recents.tsx       # → HistoryScreen
 │       ├── search/
@@ -641,12 +703,15 @@ src/features/
 ├── history/                      # listening history (5 files)
 │   ├── types.ts  api/historyApi.ts  hooks/useHistory.ts
 │   ├── components/HistorySongCard.tsx  screens/HistoryScreen.tsx
-├── home/                         # home feed tab (11 files)
+├── home/                         # home feed tab (17 files)
 │   ├── index.ts  types/index.ts  api/feed.api.ts  hooks/useFeedSections.ts
+│   ├── utils/homeFeed.ts (+ .test.ts)  utils/homeSectionStorage.ts
 │   ├── screens/HomeFeedScreen.tsx
 │   └── components/ContinueListeningCard.tsx  components/FeedSection.tsx
 │       components/FeedSkeleton.tsx  components/HomeFeedHeader.tsx
 │       components/HorizontalSongCard.tsx  components/TabHeader.tsx
+│       components/MadeForYouSection.tsx  components/MixCard.tsx
+│       components/BecauseYouPlayedSection.tsx
 ├── library/                      # playlists (15 files)
 │   ├── index.ts  types/index.ts  api/library.api.ts  hooks/useLibrary.ts
 │   ├── screens/LibraryScreen.tsx
@@ -740,7 +805,7 @@ src/features/
 | `collections` | Unified collection detail (remote album OR local playlist) | Playlist mutation (owned by `library`) |
 | `drawer` | Global bottom-sheet host + store | Drawer content (owned by callers) |
 | `history` | Listening-history queries + screen | Progress reporting (owned by `playback`) |
-| `home` | Feed charts + continue-listening surface | Playback engine (calls `usePlayer`) |
+| `home` | Feed charts + continue-listening + personalised sections/mix cards | Playback engine (calls `usePlayer`); mix detail rendering (owned by `collections`) |
 | `library` | Playlist CRUD + playlist screens | Collection detail rendering (owned by `collections`) |
 | `lyrics` | Lyrics fetch + view state + synced follow/seek + plain display | Playback engine (seeks via `usePlayer`), player layout (PlayerScreen composes) |
 | `miniplayer` | Persistent mini-player UI | Playback state (reads `playback` store) |
@@ -753,6 +818,7 @@ src/features/
 | `song` | Deep-link resolution + share-link building | Player UI |
 
 Known boundary crossings (do not widen without an ADR): `library` invalidates `collections` query keys;
+`collections` reads/mixes the `home` `['home', section]` queries for personalised mixes;
 `processing` reads `playback` job store; `playback/smartQueue` imports `search` utils; `collections` calls
 `libraryApi`; `miniplayer` opens `library` drawers; `apiClient` imports the Toast singleton;
 `playback`↔`lyrics`: PlayerScreen composes the lyrics view, corrections invalidate `lyricsKeys` via the
@@ -784,10 +850,10 @@ exported key factory, and the synced list seeks via `usePlayer`.
 | `src/features/app-validations` | 7 | 1,053 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 22 | 2,080 |
-| `src/features/collections` | 8 | 1,414 |
+| `src/features/collections` | 8 | 1,593 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 502 |
-| `src/features/home` | 11 | 935 |
+| `src/features/home` | 17 | 1,912 |
 | `src/features/library` | 15 | 1,221 |
 | `src/features/lyrics` | 18 | 1,308 |
 | `src/features/miniplayer` | 2 | 693 |

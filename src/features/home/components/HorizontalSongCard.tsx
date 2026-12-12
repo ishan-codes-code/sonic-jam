@@ -9,22 +9,33 @@ import { Play, SkipForward, ListMusic, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
-import { usePlayer } from '@/features/playback/hooks/usePlayer';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { MEDIA_URL } from '@/api/apiClient';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import * as Haptics from 'expo-haptics';
 
+/** Card width (w-40 = 160) + right margin (mr-4 = 16): the horizontal stride. */
+export const HORIZONTAL_CARD_STRIDE = 176;
+
+export const horizontalCardGetItemLayout = (_: unknown, index: number) => ({
+    length: HORIZONTAL_CARD_STRIDE,
+    offset: HORIZONTAL_CARD_STRIDE * index,
+    index,
+});
+
 interface HorizontalSongCardProps {
     song: CleanedSearchResult;
     onPress?: (song: CleanedSearchResult) => void;
+    /** Stable queue handlers owned by the screen — cards never call usePlayer(). */
+    onPlayNext?: (payload: PlaySongMetadata) => void;
+    onAddToQueue?: (payload: PlaySongMetadata) => void;
     style?: ViewStyle;
 }
 
-const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongCardProps) => {
+const HorizontalSongCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, style }: HorizontalSongCardProps) => {
     const { open, close } = useBottomSheet();
-    const { playNext, addToQueue } = usePlayer();
 
     const onPressRef = useRef(onPress);
     useEffect(() => {
@@ -35,15 +46,15 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
         onPressRef.current?.(song);
     }, [song]);
 
-    const handlePlayNext = useCallback(async () => {
+    const handlePlayNext = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await playNext(buildPlayPayload(song));
-    }, [playNext, song]);
+        onPlayNext?.(buildPlayPayload(song));
+    }, [onPlayNext, song]);
 
-    const handleAddToQueue = useCallback(async () => {
+    const handleAddToQueue = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await addToQueue(buildPlayPayload(song));
-    }, [addToQueue, song]);
+        onAddToQueue?.(buildPlayPayload(song));
+    }, [onAddToQueue, song]);
 
     const actions = useMemo(() => {
         if (!onPressRef.current) return [];
@@ -86,22 +97,22 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
                 icon: <Icon as={Play} size={18} className="mr-2" />,
                 onPress: handlePress,
             },
-            {
+            ...(onPlayNext ? [{
                 label: 'Play Next',
                 icon: <Icon as={SkipForward} size={18} className="mr-2" />,
                 onPress: () => {
                     handlePlayNext();
                     close();
                 },
-            },
-            {
+            }] : []),
+            ...(onAddToQueue ? [{
                 label: 'Add to Queue',
                 icon: <Icon as={ListMusic} size={18} className="mr-2" />,
                 onPress: () => {
                     handleAddToQueue();
                     close();
                 },
-            },
+            }] : []),
             ...(shareTarget ? [
                 {
                     label: 'Share',
@@ -113,7 +124,7 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
                 },
             ] : []),
         ];
-    }, [handlePress, handlePlayNext, handleAddToQueue, close, song.id, song.title, song.type, song.source, song.youtubeId]);
+    }, [handlePress, handlePlayNext, handleAddToQueue, onPlayNext, onAddToQueue, close, song.id, song.title, song.type, song.source, song.youtubeId]);
 
     const handleLongPress = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });

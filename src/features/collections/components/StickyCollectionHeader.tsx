@@ -11,7 +11,6 @@ import Animated, {
 import { BlurView } from 'expo-blur';
 import { ChevronLeft } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import { useRouter } from 'expo-router';
 import AnimatedPressable from '@/components/AnimatedPressable';
 
 // ─── PERFORMANCE NOTE ─────────────────────────────────────────────────────────
@@ -31,7 +30,8 @@ interface StickyCollectionHeaderProps {
     insets: { top: number };
     threshold: number;
     tracksLength: number;
-    backRoute?: '/home' | '/library';
+    /** Shared back handler (header arrow + Android hardware back in the screen). */
+    onBack: () => void;
 }
 
 export const StickyCollectionHeader = React.memo(({
@@ -40,9 +40,8 @@ export const StickyCollectionHeader = React.memo(({
     insets,
     threshold,
     tracksLength,
-    backRoute
+    onBack
 }: StickyCollectionHeaderProps) => {
-    const router = useRouter();
 
     // ── Blur container — opacity only, blur kernel is static ─────────────────
     const blurOpacityStyle = useAnimatedStyle(() => ({
@@ -125,16 +124,7 @@ export const StickyCollectionHeader = React.memo(({
                         scaleTo={0.85}
                         feedback="snappy"
                         hitSlopSize={10}
-                        onPress={() => {
-                            if (backRoute) {
-                                router.push(backRoute)
-                            } else if (router.canGoBack()) {
-                                router.back();
-                            } else {
-                                router.replace('/home'); // fallback route
-                            }
-
-                        }}
+                        onPress={onBack}
                         accessibilityLabel="Go back"
                         className="w-10 h-10 items-center justify-center rounded-full bg-white/10"
                     >

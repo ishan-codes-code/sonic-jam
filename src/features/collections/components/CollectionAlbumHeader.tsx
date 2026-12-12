@@ -205,20 +205,23 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
                         </AnimatedPressable>
                     )}
 
-                    {/* Icon row */}
-                    <AnimatedPressable
-                        disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => { }}>
-                        <Icon as={Shuffle} size={20} className="text-foreground" />
-                    </AnimatedPressable>
+                    {/* Icon row — mixes are read-only: no shuffle/share/more */}
+                    {!collection.isMix && (
+                        <>
+                            <AnimatedPressable
+                                disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => { }}>
+                                <Icon as={Shuffle} size={20} className="text-foreground" />
+                            </AnimatedPressable>
 
-                    {/* Icon row */}
-                    <AnimatedPressable disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => shareCollection()}>
-                        <Icon as={Share2} size={20} className="text-foreground" />
-                    </AnimatedPressable>
+                            <AnimatedPressable disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => shareCollection()}>
+                                <Icon as={Share2} size={20} className="text-foreground" />
+                            </AnimatedPressable>
 
-                    <AnimatedPressable hitSlopSize={14} scaleTo={1} feedback="snappy" pressedOpacity={0.5} onPress={onMorePress}>
-                        <Icon as={EllipsisVertical} size={20} className="text-foreground" />
-                    </AnimatedPressable>
+                            <AnimatedPressable hitSlopSize={14} scaleTo={1} feedback="snappy" pressedOpacity={0.5} onPress={onMorePress}>
+                                <Icon as={EllipsisVertical} size={20} className="text-foreground" />
+                            </AnimatedPressable>
+                        </>
+                    )}
 
 
                 </Animated.View>
