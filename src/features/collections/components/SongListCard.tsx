@@ -11,7 +11,7 @@ import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { cn } from '@/lib/utils';
 import AudioWave from '@/components/AudioWave';
 import { usePlaybackStore } from '@/features/playback';
-import { usePlayer } from '@/features/playback/hooks/usePlayer';
+import type { PlaySongDto } from '@/features/playback/types';
 import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import { shareSong } from '@/features/song/utils/shareSong';
@@ -25,20 +25,24 @@ const areEqual = (prev: SongListCardProps, next: SongListCardProps) =>
     prev.isActive === next.isActive &&
     prev.hideShare === next.hideShare &&
     prev.onPress === next.onPress &&
+    prev.onPlayNext === next.onPlayNext &&
+    prev.onAddToQueue === next.onAddToQueue &&
     prev.onRemove === next.onRemove;
 
 interface SongListCardProps {
     track: CollectionTrack;
     onPress?: (track: CollectionTrack) => void;
+    /** Stable queue handlers owned by the screen — rows never call usePlayer(). */
+    onPlayNext?: (payload: PlaySongDto) => void;
+    onAddToQueue?: (payload: PlaySongDto) => void;
     isActive?: boolean;
     /** Personalised mixes: rows expose no Share action. */
     hideShare?: boolean;
     onRemove?: (track: CollectionTrack) => void;
 }
 
-const SongListCard = React.memo(({ track, onPress, isActive = false, hideShare = false, onRemove }: SongListCardProps) => {
+const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isActive = false, hideShare = false, onRemove }: SongListCardProps) => {
     const { open, close } = useBottomSheet();
-    const { playNext, addToQueue } = usePlayer();
     const isPlaying = usePlaybackStore((s) => s.status === "playing");
 
     // Latest Ref Pattern to avoid unnecessary re-renders
@@ -71,15 +75,15 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, hideShare =
         return { ...base, externalId: track.externalId ?? track.id };
     }, [track]);
 
-    const handlePlayNext = useCallback(async () => {
+    const handlePlayNext = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await playNext(queuePayload);
-    }, [playNext, queuePayload]);
+        onPlayNext?.(queuePayload);
+    }, [onPlayNext, queuePayload]);
 
-    const handleAddToQueue = useCallback(async () => {
+    const handleAddToQueue = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await addToQueue(queuePayload);
-    }, [addToQueue, queuePayload]);
+        onAddToQueue?.(queuePayload);
+    }, [onAddToQueue, queuePayload]);
 
     // Shareable external identity: youtubeId wins (backend rows), else the
     // iTunes id (remote rows carry it; backend rows fall back to it). The
@@ -107,16 +111,16 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, hideShare =
                 icon: <Icon as={Play} size={18} className="mr-2" />,
                 onPress: handlePress,
             },
-            {
+            ...(onPlayNext ? [{
                 label: 'Play Next',
                 icon: <Icon as={SkipForward} size={18} className="mr-2" />,
                 onPress: handlePlayNext,
-            },
-            {
+            }] : []),
+            ...(onAddToQueue ? [{
                 label: 'Add to Queue',
                 icon: <Icon as={ListMusic} size={18} className="mr-2" />,
                 onPress: handleAddToQueue,
-            },
+            }] : []),
             ...(shareTarget && !hideShare ? [
                 {
                     label: 'Share',
@@ -138,7 +142,7 @@ const SongListCard = React.memo(({ track, onPress, isActive = false, hideShare =
         }
 
         return items;
-    }, [handlePress, handlePlayNext, handleAddToQueue, handleRemove, onRemove, track.title, track.songId, shareTarget, hideShare]);
+    }, [handlePress, handlePlayNext, handleAddToQueue, onPlayNext, onAddToQueue, handleRemove, onRemove, track.title, track.songId, shareTarget, hideShare]);
 
     const handleOpenOptions = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });

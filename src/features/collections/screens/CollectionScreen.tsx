@@ -1,12 +1,12 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, ActivityIndicator, Platform } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { BackHandler, View, ActivityIndicator, Platform } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { mapHomeSectionToCollection, useCollection } from '../hooks/useCollection';
 import { useHomeSection } from '@/features/home/hooks/useFeedSections';
 import { MIX_SECTION_IDS } from '@/features/home/types';
 import type { HomeSectionId } from '@/features/home/types';
-import type { PlaySongMetadata } from '@/features/playback/types';
+import type { PlaySongDto, PlaySongMetadata } from '@/features/playback/types';
 import { CollectionAlbumHeader } from '../components/CollectionAlbumHeader';
 import { StickyCollectionHeader } from '../components/StickyCollectionHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,8 +66,16 @@ function buildMixTrackPayload(track: CollectionTrack): PlaySongMetadata | { song
     return null;
 }
 
+type CollectionFromTab = 'home' | 'library' | 'search';
+
+const FROM_TAB_HREF: Record<CollectionFromTab, '/home' | '/library' | '/search'> = {
+    home: '/home',
+    library: '/library',
+    search: '/search',
+};
+
 export const CollectionScreen = () => {
-    const { id, isRemote, mix } = useLocalSearchParams<{ id: string; isRemote: string; mix: string }>();
+    const { id, isRemote, mix, from } = useLocalSearchParams<{ id: string; isRemote: string; mix: string; from: string }>();
 
     const insets = useSafeAreaInsets();
     const scrollY = useSharedValue(0);
@@ -107,6 +115,42 @@ export const CollectionScreen = () => {
     const isThisQueueActive = playlistMeta?.playlistId === collection?.id;
 
     const router = useRouter();
+
+    // ── Back (single handler for header arrow + Android hardware back) ───────
+    // Callers pass from=home|library|search; goBack navigates to that tab
+    // (never push). Without `from` (deep link): albums and mixes go Home,
+    // playlists go Library — decided from the loaded collection when known,
+    // else from the mix/isRemote params while it loads.
+    const fromTab: CollectionFromTab | undefined =
+        from === 'home' || from === 'library' || from === 'search' ? from : undefined;
+
+    const goBack = useCallback(() => {
+        const tab: CollectionFromTab =
+            fromTab ??
+            (collection
+                ? collection.isMix || collection.type === 'album'
+                    ? 'home'
+                    : 'library'
+                : isMix || isRemoteVal
+                    ? 'home'
+                    : 'library');
+        router.navigate(FROM_TAB_HREF[tab]);
+    }, [fromTab, collection, isMix, isRemoteVal, router]);
+
+    const goBackRef = useRef(goBack);
+    goBackRef.current = goBack;
+
+    // Hardware back only while this screen is focused (blur removes it).
+    useFocusEffect(
+        useCallback(() => {
+            const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+                goBackRef.current();
+                return true;
+            });
+            return () => subscription.remove();
+        }, []),
+    );
+
     const { user } = useAuth();
     const toast = useToast();
     const { open, close } = useBottomSheet();
@@ -247,7 +291,16 @@ export const CollectionScreen = () => {
         },
     });
 
-    const { play, playPlaylist, skipToIndex, skipToPlaylistIndex, removeFromQueueBySongId } = usePlayer();
+    const { play, playPlaylist, playNext, addToQueue, skipToIndex, skipToPlaylistIndex, removeFromQueueBySongId } = usePlayer();
+
+    // Stable queue handlers for the rows (rows must not call usePlayer()).
+    const handlePlayNext = useCallback((payload: PlaySongDto) => {
+        void playNext(payload);
+    }, [playNext]);
+
+    const handleAddToQueue = useCallback((payload: PlaySongDto) => {
+        void addToQueue(payload);
+    }, [addToQueue]);
 
     // Local backends serve missing-file tracks as streamUrl '' + jobId: those
     // playlists need resolution-aware skipping (playlist positions diverge
@@ -397,13 +450,15 @@ export const CollectionScreen = () => {
                 <SongListCard
                     track={item}
                     onPress={handleSongPress}
+                    onPlayNext={handlePlayNext}
+                    onAddToQueue={handleAddToQueue}
                     isActive={isActive}
                     hideShare={!!collection?.isMix}
                     onRemove={canRemoveSongs && !isRemoving ? handleRemoveSong : undefined}
                 />
             );
         },
-        [handleSongPress, handleRemoveSong, canRemoveSongs, isRemoving, currentSong, collection?.isMix]
+        [handleSongPress, handlePlayNext, handleAddToQueue, handleRemoveSong, canRemoveSongs, isRemoving, currentSong, collection?.isMix]
     );
 
     const keyExtractor = useCallback((item: CollectionTrack) => item.id, []);
@@ -522,7 +577,7 @@ export const CollectionScreen = () => {
                 insets={insets}
                 threshold={HEADER_THRESHOLD}
                 tracksLength={collection.tracks.length}
-                backRoute={collection.isMix || collection.type === 'album' ? '/home' : '/library'}
+                onBack={goBack}
             />
 
             <Animated.FlatList
@@ -537,7 +592,7 @@ export const CollectionScreen = () => {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={contentStyle}
-                initialNumToRender={12}
+                initialNumToRender={8}
                 maxToRenderPerBatch={10}
                 updateCellsBatchingPeriod={50}
                 windowSize={11}

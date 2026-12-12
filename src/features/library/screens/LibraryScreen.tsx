@@ -146,7 +146,7 @@ export const LibraryScreen = () => {
   const navigateToPlaylist = (id: string) => {
     router.push({
       pathname: '/(tabs)/collections/[id]',
-      params: { id, isRemote: 'false' },
+      params: { id, isRemote: 'false', from: 'library' },
 
     });
   };

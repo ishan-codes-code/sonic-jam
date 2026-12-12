@@ -1,6 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
+import { useAuthStore } from '@/features/auth/store/authStore';
+import { useServerStore } from '@/features/server/store/serverStore';
 import { fetchTopSongs, fetchTopAlbums, fetchHomeSection } from '../api/feed.api';
+import { loadHomeSection, persistHomeSection } from '../utils/homeSectionStorage';
 import type { HomeSectionId } from '../types';
 
 // ─── Stale time: 10 min — charts and personalised sections don't change fast ──
@@ -28,14 +32,55 @@ export const useTopAlbums = () =>
 // One hook per section so each card/row owns its loading + error state and a
 // single section updating never re-renders its siblings. Query keys are the
 // shared contract with the mix CollectionScreen, which reads the same entry.
+//
+// Each response is also persisted in AsyncStorage under a server+user key:
+// on the next launch the saved copy hydrates the query cache while the live
+// refetch runs. An empty response removes the saved copy. Saved copies are
+// cleared on logout and server switch (see clearAllHomeSections call sites).
 
-export const useHomeSection = (section: HomeSectionId, enabled = true) =>
-    useQuery({
+function currentSectionIdentity(): { serverUrl: string; userId: string } | null {
+    const serverUrl = useServerStore.getState().serverUrl;
+    const userId = useAuthStore.getState().user?.id;
+    if (!serverUrl || !userId) return null;
+    return { serverUrl, userId };
+}
+
+export const useHomeSection = (section: HomeSectionId, enabled = true) => {
+    const queryClient = useQueryClient();
+    const serverUrl = useServerStore((s) => s.serverUrl);
+    const userId = useAuthStore((s) => s.user?.id);
+
+    // Hydrate the saved copy (if any) while the live fetch is in flight.
+    // Never overwrites fresher network data that landed first.
+    useEffect(() => {
+        if (!enabled || !serverUrl || !userId) return;
+        let cancelled = false;
+        void loadHomeSection(serverUrl, userId, section).then((stored) => {
+            if (cancelled || !stored) return;
+            const existing = queryClient.getQueryState(['home', section])?.data;
+            if (!existing) {
+                queryClient.setQueryData(['home', section], stored);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [enabled, serverUrl, userId, section, queryClient]);
+
+    return useQuery({
         queryKey: ['home', section],
-        queryFn: ({ signal }) => fetchHomeSection(section, signal),
+        queryFn: async ({ signal }) => {
+            const data = await fetchHomeSection(section, signal);
+            const identity = currentSectionIdentity();
+            if (identity) {
+                void persistHomeSection(identity.serverUrl, identity.userId, section, data);
+            }
+            return data;
+        },
         staleTime: HOME_STALE_TIME,
         enabled,
     });
+};
 
 export const useOnRepeat = () => useHomeSection('on-repeat');
 export const useRediscover = () => useHomeSection('rediscover');

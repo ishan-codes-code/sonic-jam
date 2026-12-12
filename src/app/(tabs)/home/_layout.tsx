@@ -73,7 +73,7 @@ export default function HomeLayout() {
                     screenOptions={{
                         headerShown: false,
                         lazy: true,
-                        freezeOnBlur: true,
+                        freezeOnBlur: false,
                         transitionSpec: TAB_FADE_SPEC,
                         sceneStyleInterpolator: fadeSceneStyleInterpolator,
                     }}

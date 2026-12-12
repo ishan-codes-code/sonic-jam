@@ -505,6 +505,26 @@
   1,610 lines) +8 `homeFeed.test` regressions. Suites 605 green,
   `tsc --noEmit` clean, lint 20E/100W (baseline-red, no new errors).
   Working tree: **329 files, 44,150 lines**. Re-baseline on commit.
+- Structural delta (feat/home-feed, collection/back + persistence round on
+  `c908b92`, plus the `820fbc0` follow-ups): collection back is one `goBack`
+  in `CollectionScreen` (`router.navigate` to the `from=home|library|search`
+  tab, never `push`; no `from` → albums/mixes Home, playlists Library;
+  deep-link fallback from mix/isRemote params), shared by the sticky header
+  arrow (`backRoute`/`push` deleted) and a focus-only `BackHandler`; callers
+  (Home albums+mixes, Library playlists) pass `from`, excluded from the
+  screen `key` (id|mix|isRemote remount from `c908b92` kept, collections
+  `freezeOnBlur: false` kept, Home Feed/Recents now also `freezeOnBlur:
+  false`); `PlaylistArtwork` renders via expo-image (`memory-disk`,
+  `recyclingKey`); Made-for-you is three fixed same-size slots (skeleton/
+  retry/content/empty identical box) and every `/home/*` response persists
+  in AsyncStorage keyed by server+user (`homeSectionStorage`, shown next
+  launch while refetching, empty response removes the copy, cleared on
+  logout + server switch); `SongListCard` rows take stable screen-owned
+  queue handlers (no per-row `usePlayer`), collection list
+  `initialNumToRender={8}`. +1 file in `features/home` (17 files, 1,756
+  lines) +1 storage-key regression. Suites 606 green, `tsc --noEmit` clean,
+  lint 20E/98W (baseline-red, no new problems). Working tree: **330 files,
+  44,365 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -541,7 +561,7 @@ Directories that intentionally DO NOT exist: `android/`, `ios/` (managed prebuil
 | Default route | `src/app/index.tsx` | Renders null; `ServerGuard`/`AuthGuard` own boot routing (single owner per redirect) |
 | Auth group | `src/app/(auth)/_layout.tsx` + `login.tsx` + `signup.tsx` + `server-setup.tsx` + `setup-wizard.tsx` | Unauthenticated stack (setup screens live here so setup stays routable) |
 | Tabs group | `src/app/(tabs)/_layout.tsx` | Custom tab bar (Home, Search, Library, Processing) + hidden routes |
-| Home nested | `src/app/(tabs)/home/_layout.tsx` | Feed/Recents `Tabs` (`TabHeader` top tabBar, lazy + freezeOnBlur; `index`, `recents`) |
+| Home nested | `src/app/(tabs)/home/_layout.tsx` | Feed/Recents `Tabs` (`TabHeader` top tabBar, lazy, freezeOnBlur off; `index`, `recents`) |
 | Search nested | `src/app/(tabs)/search/_layout.tsx` | Nested stack (`index`, `[genre]`) |
 | Player modal | `src/app/player.tsx` | Full-screen modal player |
 | Notification tap | `src/app/notification.click.tsx` | Bounces `sonic://notification.click` to `/player` |
@@ -662,9 +682,9 @@ src/features/
 ├── history/                      # listening history (5 files)
 │   ├── types.ts  api/historyApi.ts  hooks/useHistory.ts
 │   ├── components/HistorySongCard.tsx  screens/HistoryScreen.tsx
-├── home/                         # home feed tab (16 files)
+├── home/                         # home feed tab (17 files)
 │   ├── index.ts  types/index.ts  api/feed.api.ts  hooks/useFeedSections.ts
-│   ├── utils/homeFeed.ts (+ .test.ts)
+│   ├── utils/homeFeed.ts (+ .test.ts)  utils/homeSectionStorage.ts
 │   ├── screens/HomeFeedScreen.tsx
 │   └── components/ContinueListeningCard.tsx  components/FeedSection.tsx
 │       components/FeedSkeleton.tsx  components/HomeFeedHeader.tsx

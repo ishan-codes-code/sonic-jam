@@ -9,6 +9,7 @@ import { colorScheme as nativewindColorScheme } from 'nativewind';
 import { ThemeProvider } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useAuth } from '@/features/auth';
+import { clearAllHomeSections } from '@/features/home/utils/homeSectionStorage';
 import TrackPlayer from '@rntp/player';
 import { PlaybackService, setupPlayer, PlaybackSync, usePlayer } from '@/features/playback';
 import {
@@ -228,6 +229,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       // Personalised home sections are per-session: never carry them across
       // a logout (server switches already clear the whole cache).
       queryClient.removeQueries({ queryKey: ['home'] });
+      void clearAllHomeSections();
     }
     dispatchNav(
       router,

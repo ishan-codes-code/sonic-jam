@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import {
     buildHomePlayPayload,
     mixCoverImages,
+    homeSectionStorageKey,
     mixTrackId,
     toYtmSearchResult,
     toYtmSearchResults,
@@ -131,6 +132,27 @@ describe('toYtmSearchResult', () => {
                 makeItem({ youtubeId: 'y2' }),
             ]).map((row) => row.id),
             ['y1', 'y2'],
+        );
+    });
+});
+
+describe('homeSectionStorageKey', () => {
+    test('scopes the key by server, user, and section', () => {
+        assert.equal(
+            homeSectionStorageKey('https://a.example.com', 'u1', 'on-repeat'),
+            'home-sections:v1:https%3A%2F%2Fa.example.com:u1:on-repeat',
+        );
+        assert.notEqual(
+            homeSectionStorageKey('https://a.example.com', 'u1', 'on-repeat'),
+            homeSectionStorageKey('https://a.example.com', 'u2', 'on-repeat'),
+        );
+        assert.notEqual(
+            homeSectionStorageKey('https://a.example.com', 'u1', 'on-repeat'),
+            homeSectionStorageKey('https://b.example.com', 'u1', 'on-repeat'),
+        );
+        assert.notEqual(
+            homeSectionStorageKey('https://a.example.com', 'u1', 'on-repeat'),
+            homeSectionStorageKey('https://a.example.com', 'u1', 'rediscover'),
         );
     });
 });

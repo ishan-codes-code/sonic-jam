@@ -1,6 +1,23 @@
 import type { CleanedSearchResult } from '@/features/search/types';
 import type { PlaySongDto } from '@/features/playback/types';
-import type { HomeSectionItem } from '../types';
+import type { HomeSectionId, HomeSectionItem } from '../types';
+
+// ─── Persisted section cache keys ─────────────────────────────────────────────
+
+/** AsyncStorage key prefix for persisted /home/* responses. */
+export const HOME_SECTION_STORAGE_PREFIX = 'home-sections:v1:';
+
+/**
+ * Storage key for one section response, scoped to server + user so a saved
+ * copy can never surface under a different backend or account.
+ */
+export function homeSectionStorageKey(
+    serverUrl: string,
+    userId: string,
+    section: HomeSectionId,
+): string {
+    return `${HOME_SECTION_STORAGE_PREFIX}${encodeURIComponent(serverUrl)}:${encodeURIComponent(userId)}:${section}`;
+}
 
 // ─── Identity ─────────────────────────────────────────────────────────────────
 

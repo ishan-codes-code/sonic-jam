@@ -124,7 +124,7 @@ const HomeFeedScreen = React.memo(({ onSongPress, onPlayNext, onAddToQueue }: Ho
             if (item.type === 'album') {
                 router.push({
                     pathname: '/collections/[id]',
-                    params: { id: item.id, isRemote: 'true' },
+                    params: { id: item.id, isRemote: 'true', from: 'home' },
                 });
                 return;
             }
@@ -137,7 +137,7 @@ const HomeFeedScreen = React.memo(({ onSongPress, onPlayNext, onAddToQueue }: Ho
         (section: HomeSectionId) => {
             router.push({
                 pathname: '/collections/[id]',
-                params: { id: section, mix: section },
+                params: { id: section, mix: section, from: 'home' },
             });
         },
         [router],

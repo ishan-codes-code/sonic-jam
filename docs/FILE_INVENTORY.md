@@ -477,6 +477,16 @@
 > +`homeFeed` (82) +`homeFeed.test` (136); `HistoryScreen` unchanged.
 > Suites 605 green, `tsc --noEmit` clean, lint 20E/100W (baseline-red).
 > Working tree: **329 files, 44,150 lines**. Re-baseline on commit.
+> Structural delta (feat/home-feed, collection/back + persistence round on
+> `c908b92`): one `goBack` (`navigate` to `from` tab; deep-link albums/mixes
+> Home, playlists Library) shared by header arrow + focus-only `BackHandler`;
+> `PlaylistArtwork` on expo-image (memory-disk, recyclingKey); Made-for-you
+> fixed same-size slots; `/home/*` responses persisted in AsyncStorage
+> (server+user keys, empty removes, logout/server-switch clear);
+> `SongListCard` rows take screen queue handlers; collection list
+> `initialNumToRender={8}`; Home tabs `freezeOnBlur: false`.
+> +`homeSectionStorage` (69). Suites 606 green, `tsc` clean, lint 20E/98W.
+> Working tree: **330 files, 44,365 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -511,7 +521,7 @@
 | `src/app/(tabs)/processing.tsx` | 5 | Route wrapper rendering `ProcessingScreen` |
 | `src/app/(tabs)/about/developers.tsx` | 4 | Route wrapper rendering `DeveloperScreen` |
 | `src/app/(tabs)/collections/[id].tsx` | 5 | Route wrapper rendering `CollectionScreen` |
-| `src/app/(tabs)/home/_layout.tsx` | 87 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur, fade, back-to-Feed) |
+| `src/app/(tabs)/home/_layout.tsx` | 87 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur off, fade, back-to-Feed) |
 | `src/app/(tabs)/home/index.tsx` | 32 | Feed tab: renders `HomeFeedScreen` with `play()` wiring (pads under top tabBar) |
 | `src/app/(tabs)/home/recents.tsx` | 13 | Recents tab: renders `HistoryScreen` (pads under top tabBar) |
 | `src/app/(tabs)/settings/index.tsx` | 5 | Route wrapper rendering `SettingsScreen` (hub) |
@@ -629,10 +639,10 @@
 | `src/features/collections/types.ts` | 100 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId` + mix `trackKey`; `Collection.isMix`) |
 | `src/features/collections/api/collections.api.ts` | 46 | `fetchRemoteAlbum()` via iTunes lookup |
 | `src/features/collections/components/CollectionAlbumHeader.tsx` | 234 | Album/playlist hero header + share (mixes: Play pill only) † |
-| `src/features/collections/components/SongListCard.tsx` | 235 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey queue payloads) † |
-| `src/features/collections/components/StickyCollectionHeader.tsx` | 196 | Collapsing blur header on scroll † |
+| `src/features/collections/components/SongListCard.tsx` | 239 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers) † |
+| `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 163 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) + pure `mapHomeSectionToCollection` |
-| `src/features/collections/screens/CollectionScreen.tsx` | 564 | Collection detail screen (mix read-only branch via `?mix=`; resolution-aware skip for pending playlists) † |
+| `src/features/collections/screens/CollectionScreen.tsx` | 619 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; row queue handlers; resolution-aware skip) † |
 
 ## `src/features/drawer` — 5 files, 272 lines
 
@@ -654,25 +664,26 @@
 | `src/features/history/components/HistorySongCard.tsx` | 283 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
 | `src/features/history/screens/HistoryScreen.tsx` | 140 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 16 files, 1,610 lines
+## `src/features/home` — 17 files, 1,756 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/home/index.ts` | 20 | Barrel (screens, components, hooks, API, types) |
 | `src/features/home/types/index.ts` | 71 | iTunes RSS V2 feed types + backend home-section types |
 | `src/features/home/api/feed.api.ts` | 91 | `fetchTopSongs()`/`fetchTopAlbums()` (25) from Apple RSS + `fetchHomeSection()` from `GET /home/<section>` |
-| `src/features/home/hooks/useFeedSections.ts` | 66 | Chart + personalised-section queries (`['home', section]`, 10-min stale, focus-stale refetch) |
+| `src/features/home/hooks/useFeedSections.ts` | 111 | Chart + personalised-section queries (`['home', section]`, persisted hydration, focus-stale refetch) |
 | `src/features/home/screens/HomeFeedScreen.tsx` | 209 | Virtualised section `FlatList` composition root (per-section query owners) † |
-| `src/features/home/utils/homeFeed.ts` | 82 | Pure mix identity/payload + because-you-played row mappers |
-| `src/features/home/utils/homeFeed.test.ts` | 136 | `node:test` (8): identities, never-externalId payloads, covers, ytm mapping |
+| `src/features/home/utils/homeFeed.ts` | 99 | Pure mix identity/payload + row mappers + storage-key builder |
+| `src/features/home/utils/homeSectionStorage.ts` | 69 | AsyncStorage persistence for `/home/*` responses (server+user scoped) |
+| `src/features/home/utils/homeFeed.test.ts` | 158 | `node:test` (9): identities, never-externalId payloads, covers, ytm mapping, storage keys |
 | `src/features/home/components/ContinueListeningCard.tsx` | 177 | Resume card driven by listening history (no layout spring) † |
 | `src/features/home/components/FeedSection.tsx` | 155 | Chart section list with exported header/error states † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 46 | Greeting header † |
 | `src/features/home/components/HorizontalSongCard.tsx` | 187 | Horizontal song card + share link (queue handlers passed in; stride export) † |
 | `src/features/home/components/TabHeader.tsx` | 53 | Feed/Recents tab switcher (top tabBar) † |
-| `src/features/home/components/MadeForYouSection.tsx` | 86 | Mix-card row; heading hides when all mixes empty † |
-| `src/features/home/components/MixCard.tsx` | 83 | Per-mix card: skeleton / hidden-empty / retry tile / collage cover † |
+| `src/features/home/components/MadeForYouSection.tsx` | 67 | Fixed-slot mix row; heading hides when all mixes resolved empty † |
+| `src/features/home/components/MixCard.tsx` | 96 | Per-mix fixed-size slot: skeleton / retry / content / empty placeholder † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 87 | YTM-only rows under the response title; hidden empty, shared retry † |
 ## `src/features/library` — 15 files, 1,221 lines
 
@@ -690,7 +701,7 @@
 | `src/features/library/components/LibraryFavoritesCard.tsx` | 54 | Favorites/system-playlist card † |
 | `src/features/library/components/LibraryHeader.tsx` | 34 | Library header with add action † |
 | `src/features/library/components/LibrarySkeleton.tsx` | 33 | Library loading skeleton † |
-| `src/features/library/components/PlaylistArtwork.tsx` | 48 | Playlist cover art (single/multi-thumb) † |
+| `src/features/library/components/PlaylistArtwork.tsx` | 56 | Playlist cover art (single/multi-thumb), expo-image memory-disk + recyclingKey † |
 | `src/features/library/components/PlaylistGridItem.tsx` | 46 | Grid tile for a playlist † |
 | `src/features/library/components/PlaylistListItem.tsx` | 40 | List row for a playlist † |
 
