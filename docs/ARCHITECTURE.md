@@ -610,6 +610,16 @@
   `tsc --noEmit` clean, lint untouched per task. Playback 77/13,757 (new
   `playbackHelpers.test.ts` row); collections 8/1,594. Working tree: **327
   files, 46,042 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, media-id round on `77a1674`):
+  manual media-id format moved to `streamHelpers` (mint + parse + queued
+  membership, defined once; 190→234 + test 308→368 (20→25)); radio fill
+  dedups by song id so it never commits a manually queued song
+  (`smartQueueService` 787→795); tapping a playing manual copy resumes
+  instead of inserting + restarting (`usePlayer` 1508→1509 mints via the
+  shared format); remaining mediaId↔songId comparisons audited (removals +
+  taps stay mediaId-strict by design). Suites 682 green, `tsc --noEmit`
+  clean, lint untouched per task. Playback 77/13,870. Working tree: **327
+  files, 46,155 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -926,7 +936,7 @@ layout constants (import-free leaf).
 | `src/features/library` | 15 | 1,231 |
 | `src/features/lyrics` | 18 | 1,308 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 77 | 13,757 |
+| `src/features/playback` | 77 | 13,870 |
 | `src/features/processing` | 9 | 585 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 25 | 1,554 |
@@ -937,9 +947,9 @@ layout constants (import-free leaf).
 | `src/global.css` | 1 | 59 |
 | **Total** | **322** | **43,049** |
 
-Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,508),
+Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,509),
 `server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (833),
-`server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (787),
+`server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
 `server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
 `server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643).
 

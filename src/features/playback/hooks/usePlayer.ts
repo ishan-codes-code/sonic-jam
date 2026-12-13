@@ -27,6 +27,7 @@ import type {
 } from "../types";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
 import {
+  formatManualMediaId,
   freshTapTarget,
   hasUsableStreamUrl,
   nearestReadyIndex,
@@ -106,8 +107,8 @@ const queueOpLock = { current: Promise.resolve() };
 const manualTicketTail = { current: Promise.resolve() };
 
 // ── Manual media ids ────────────────────────────────────────────
-// Play Next / Add to Queue copies carry unique media ids
-// (`<songId>::manual-<seq>`), so a manual copy never shares its trackMap
+// Play Next / Add to Queue copies carry unique media ids (format owned by
+// streamHelpers, defined once), so a manual copy never shares its trackMap
 // entry with a playlist copy of the same song: only the added copy reads
 // manual, and the playlist copy keeps its play-order slot. The queue is
 // in-memory per app start, so a module counter is unique enough.
@@ -115,7 +116,7 @@ let manualMediaIdSeq = 0;
 
 function nextManualMediaId(songId: string): string {
   manualMediaIdSeq += 1;
-  return `${songId}::manual-${manualMediaIdSeq}`;
+  return formatManualMediaId(songId, manualMediaIdSeq);
 }
 
 // ── Play order: live-queue snapshot for the shuffle planners ────────
