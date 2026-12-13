@@ -29,7 +29,16 @@ const ROW_PRESSABLE_STYLE = {
     paddingVertical: 4,
 } as const;
 
-function isTrackActive(currentSong: Song | null, item: PlaybackTrack) {
+function isTrackActive(
+    currentSong: Song | null,
+    currentTrack: PlaybackTrack | null,
+    item: PlaybackTrack,
+) {
+    // Exact live identity first: manual picks carry unique media ids, so only
+    // the playing copy highlights when the same song is queued twice.
+    if (currentTrack?.mediaId && currentTrack.mediaId === item.mediaId) {
+        return true;
+    }
     if (!currentSong) return false;
 
     const song = item.song;
@@ -145,7 +154,9 @@ export const RNTPQueueItem = React.memo(function RNTPQueueItem({
         return undefined;
     }, [artwork]);
 
-    const active = usePlaybackStore((s) => isTrackActive(s.currentSong, item));
+    const active = usePlaybackStore((s) =>
+        isTrackActive(s.currentSong, s.currentTrack, item),
+    );
     const isPlaying = usePlaybackStore((s) => s.status === "playing");
 
     const handlePress = useCallback(() => {

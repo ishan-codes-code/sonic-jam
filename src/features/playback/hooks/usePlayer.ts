@@ -105,12 +105,25 @@ const queueOpLock = { current: Promise.resolve() };
 // even when a later tap resolves first. Resolves stay parallel.
 const manualTicketTail = { current: Promise.resolve() };
 
+// ── Manual media ids ────────────────────────────────────────────
+// Play Next / Add to Queue copies carry unique media ids
+// (`<songId>::manual-<seq>`), so a manual copy never shares its trackMap
+// entry with a playlist copy of the same song: only the added copy reads
+// manual, and the playlist copy keeps its play-order slot. The queue is
+// in-memory per app start, so a module counter is unique enough.
+let manualMediaIdSeq = 0;
+
+function nextManualMediaId(songId: string): string {
+  manualMediaIdSeq += 1;
+  return `${songId}::manual-${manualMediaIdSeq}`;
+}
+
 // ── Play order: live-queue snapshot for the shuffle planners ────────
 // Song identity mirrors the drawer's live lookup (mediaId, then the attached
 // song id); manuals are playNext/addToQueue picks by trackMap source. Songs
-// the run never listed (appended outside the playlist) classify as manual
-// through classifyPlayOrderItems, so they stay put instead of joining a
-// permutation they have no slot in.
+// the run never listed (appended outside the playlist, or manual picks under
+// unique ids) classify as manual through classifyPlayOrderItems, so they
+// stay put instead of joining a permutation they have no slot in.
 function liveQueueSongIds(queue: readonly PlaybackTrack[]): (string | null)[] {
   return queue.map((item) => item.mediaId ?? item.song?.id ?? null);
 }
@@ -317,6 +330,9 @@ export function usePlayer() {
   );
 
   // ── Helper: Resolve & Create Track ──────────────────────────────
+  // Both callers are manual ops (Play Next / Add to Queue): their copies
+  // carry unique media ids so they never share a trackMap entry with a
+  // playlist copy of the same song. Any other source keeps the song id.
   const resolveAndCreateTrack = useCallback(
     async (payload: PlaySongDto, source?: TrackSource) => {
       const store = getStore();
@@ -324,6 +340,9 @@ export function usePlayer() {
       const track = await createPlaybackTrack(song, playbackToken, {
         isManualAdd: true,
         source,
+        mediaId: isManualSource(source)
+          ? nextManualMediaId(song.id)
+          : undefined,
       });
       store.addTrackToMap(track);
       return { song, track };
@@ -577,7 +596,8 @@ export function usePlayer() {
   // Identity-based removal so playlist edits (which shift positions) can sync
   // the native queue without trusting a stale index. Reads the live queue at
   // call time. Never removes the active item — dropping what is playing would
-  // stop/break playback.
+  // stop/break playback. Manual picks carry unique media ids, so they never
+  // match: only the playlist copy goes.
   const removeFromQueueBySongId = useCallback(
     async (songId: string) => {
       try {
@@ -823,8 +843,8 @@ export function usePlayer() {
       const isCurrent = () => playOpRef.current === opId;
       const clampedIndex = Math.max(0, Math.min(startIndex, songs.length - 1));
       // Shuffle is read once, up front: a toggle landing mid-load only flips
-      // the setting (the incoming queue is not playing yet) and the next
-      // start or tap honors it.
+      // the setting (the incoming queue is not playing yet) and is applied
+      // once the run is joinable below.
       const shuffleStart = store.shuffleEnabled;
 
       // Partition once: playlist positions stay stable for the whole run.
@@ -1077,6 +1097,35 @@ export function usePlayer() {
         // Pending tracks resolve without blocking playback; each one slots
         // into the native queue (and queue traversal) as it completes.
         resolveRestInBackground();
+
+        // A toggle that landed mid-load — including while the start track was
+        // downloading — only flipped the setting (the incoming queue was not
+        // playing yet). Apply it now that the run is joinable and the queue
+        // has settled. The setting is re-checked inside the reorder locks so
+        // a toggle racing this apply wins deterministically instead of
+        // diverging setting from order.
+        if (isRunCurrent() && getStore().shuffleEnabled !== shuffleStart) {
+          try {
+            await applyPlaylistReorder(
+              run,
+              (items, activeIndex, playOrder) => {
+                const enabled = getStore().shuffleEnabled;
+                if (enabled === shuffleStart) return null;
+                return enabled
+                  ? planToggleOn({
+                      items,
+                      activeIndex,
+                      playOrder,
+                      rand: Math.random,
+                    })
+                  : planToggleOff({ items, activeIndex, playOrder });
+              },
+              "delayed shuffle",
+            );
+          } catch (error) {
+            console.error("[playPlaylist] delayed shuffle error:", error);
+          }
+        }
       } catch (error) {
         if (isJobPollingCancelled(error)) return;
         console.error("[playPlaylist]", error);

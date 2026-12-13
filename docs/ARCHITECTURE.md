@@ -597,6 +597,19 @@
   task. Playback tree (§4) + inventory reconciled (76 files, 13,407 lines,
   incl. previously unrecorded rows); collections 8/1,591. Working tree:
   **326 files, 45,689 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, follow-up on `e2671cc`): pending
+  tracks follow the live order rules (toggle-on shuffles everything ranked
+  after current, toggle-off restores the original order, taps put tapped
+  first — all over every song, pending included; `playOrder` 506→573 + test
+  685→833 (48→54)); Play Next / Add to Queue copies carry unique media ids
+  so only the added copy reads manual (`usePlayer` 1459→1508,
+  `playbackHelpers` 47→50 + test (58, 3), row highlight by exact live
+  identity 243→254, per-copy song correction 141→155); header share/more
+  show for remote playlists again (shuffle stays local-only, 240→243);
+  mid-load toggles apply once the run is joinable. Suites 677 green,
+  `tsc --noEmit` clean, lint untouched per task. Playback 77/13,757 (new
+  `playbackHelpers.test.ts` row); collections 8/1,594. Working tree: **327
+  files, 46,042 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -781,7 +794,7 @@ src/features/
 │   ├── constants.ts              # layout metrics leaf (tab-bar offset, card height, list padding)
 │   ├── hooks/useMiniplayerSwipe.ts  # UI-thread text-block swipe (next/previous)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (76 files, largest slice)
+├── playback/                     # audio engine + queue + radio (77 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
@@ -790,7 +803,7 @@ src/features/
 │   ├── utils/playOrder.ts (+ .test.ts)  # app-owned shuffle planning
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
-│   ├── utils/*.test.ts (skipAvailability)
+│   ├── utils/*.test.ts (skipAvailability, playbackHelpers)
 │   ├── api/index.ts  api/playback.api.ts  api/playbackApi.ts  api/recommendationApi.ts
 │   ├── api/recommendParams.ts  api/recommendParams.test.ts
 │   ├── hooks/index.ts  hooks/usePlayer.ts  hooks/useProgressSyncAuth.ts  hooks/useSmartQueue.ts
@@ -906,14 +919,14 @@ layout constants (import-free leaf).
 | `src/features/app-validations` | 7 | 1,053 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 22 | 2,080 |
-| `src/features/collections` | 8 | 1,591 |
+| `src/features/collections` | 8 | 1,594 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,915 |
 | `src/features/library` | 15 | 1,231 |
 | `src/features/lyrics` | 18 | 1,308 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 76 | 13,407 |
+| `src/features/playback` | 77 | 13,757 |
 | `src/features/processing` | 9 | 585 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 25 | 1,554 |
@@ -924,11 +937,11 @@ layout constants (import-free leaf).
 | `src/global.css` | 1 | 59 |
 | **Total** | **322** | **43,049** |
 
-Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,459),
-`server/utils/setupNavigation.test.ts` (1,287), `server/api/adminSongsApi.test.ts` (806),
-`playback/services/smartQueueService.ts` (787), `server/api/adminStorageApi.test.ts` (773),
-`server/api/setupApi.test.ts` (767), `server/api/setupApi.ts` (702),
-`playback/utils/playOrder.test.ts` (685), `server/api/adminSongsApi.ts` (643).
+Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,508),
+`server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (833),
+`server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (787),
+`server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
+`server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643).
 
 ## 8. Reference maintenance
 

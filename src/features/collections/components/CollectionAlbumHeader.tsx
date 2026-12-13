@@ -210,15 +210,18 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
                         </AnimatedPressable>
                     )}
 
-                    {/* Icon row — local, non-mix playlists only (mixes are
-                        read-only; mixes and albums shuffle in the next PR) */}
+                    {/* Shuffle is local-playlist only for now (mixes and
+                        albums shuffle in the next PR); share/more hide for
+                        mixes only, as before. */}
                     {!collection.isMix && !collection.isRemote && (
-                        <>
-                            <AnimatedPressable
-                                disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}>
-                                <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
-                            </AnimatedPressable>
+                        <AnimatedPressable
+                            disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}>
+                            <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
+                        </AnimatedPressable>
+                    )}
 
+                    {!collection.isMix && (
+                        <>
                             <AnimatedPressable disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => shareCollection()}>
                                 <Icon as={Share2} size={20} className="text-foreground" />
                             </AnimatedPressable>

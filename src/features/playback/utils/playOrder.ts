@@ -6,13 +6,17 @@
 // what really plays next. Native shuffle (setShuffleEnabled) is never used.
 //
 // Model: a playlist run owns a play order — the playlist indices in current
-// play order (identity when unshuffled). Reorders permute the slots of the
-// affected LIVE items only; slots of still-downloading, removed, or
-// unplayable entries stay fixed, so a pending download keeps its place and
-// inserts there. Toggles and taps never re-add a removed song: every plan is
-// a permutation of items already in the native queue, applied with
-// moveMediaItem, never touching the active item itself (its index may shift
-// as other items move around it — that is how the current song survives).
+// play order (identity when unshuffled). Reorders build the new play order
+// over ALL songs — still-downloading tracks follow the same rules as ready
+// ones — and derive native moves from the live items only: toggle-on
+// shuffles everything ranked after the current song, toggle-off restores the
+// original order, taps put the tapped song first and shuffle the rest.
+// Slots of removed or unplayable entries ride along harmlessly (they never
+// enqueue); drawer taps are the one reorder that preserves every other slot.
+// Toggles and taps never re-add a removed song: every plan permutes items
+// already in the native queue, applied with moveMediaItem, never touching
+// the active item itself (its index may shift as other items move around it
+// — that is how the current song survives).
 //
 // moveMediaItem(from, to) lands the moved item at final index `to` on every
 // platform (verified: iOS QueueManager remove-then-insert, Android Media3
@@ -265,10 +269,12 @@ export function isPlaylistOrderValid(
 }
 
 /**
- * Refills the play-order slots occupied by live playlist items with their new
- * live order; every other slot (still-downloading, removed, unplayable) keeps
- * its place. Throws when the new order is not exactly the live set — a
- * permutation must never silently gain or drop a song.
+ * Drawer-tap refill: reassigns the play-order slots occupied by live playlist
+ * items to their new live order; every other slot (still-downloading,
+ * removed, unplayable) keeps its place. Drawer taps are the one reorder that
+ * preserves other slots — toggles and tap reshuffles rebuild the order over
+ * all songs instead. Throws when the new order is not exactly the live set —
+ * a permutation must never silently gain or drop a song.
  */
 export function mirrorPlayOrder(
   playOrder: readonly number[],
@@ -371,39 +377,47 @@ export function planMoves(
   return moves;
 }
 
-function playlistIndicesInOrder(items: readonly PlayOrderItem[]): number[] {
-  const indices: number[] = [];
-  for (const item of items) {
-    if (item.manual) continue;
-    if (item.playlistIndex === null) {
-      throw new Error('[playOrder] playlist item without a playlist index');
-    }
-    indices.push(item.playlistIndex);
+function assertValidPlayOrder(playOrder: readonly number[]): void {
+  if (!isPlaylistOrderValid(playOrder, playOrder.length)) {
+    throw new Error('[playOrder] play order is not a permutation');
   }
-  return indices;
 }
 
-function planFromDesired(
+/** Rank array: ranks[playlistIndex] = its rank in the given order. */
+function rankArrayOf(playOrder: readonly number[]): number[] {
+  const ranks: number[] = new Array(playOrder.length);
+  playOrder.forEach((playlistIndex, rank) => {
+    ranks[playlistIndex] = rank;
+  });
+  return ranks;
+}
+
+function requiredPlaylistIndex(item: PlayOrderItem): number {
+  if (item.manual || item.playlistIndex === null) {
+    throw new Error('[playOrder] expected a playlist item with a slot');
+  }
+  return item.playlistIndex;
+}
+
+function planMovesForDesired(
   items: readonly PlayOrderItem[],
   activeIndex: number,
   desired: readonly PlayOrderItem[],
-  playOrder: readonly number[],
-): PlayOrderPlan {
-  const moves = planMoves(
+): PlayOrderMove[] {
+  return planMoves(
     items.map((item) => item.key),
     activeIndex,
     desired.map((item) => item.key),
   );
-  return {
-    moves,
-    playOrder: mirrorPlayOrder(playOrder, playlistIndicesInOrder(desired)),
-  };
 }
 
 /**
  * Toggle-on plan: everything up to and including the current song stays; the
- * upcoming manual picks stay first in their order; the upcoming playlist
- * songs are reshuffled. Emits no move at or before the active index.
+ * upcoming manual picks stay first in their order; everything ranked after
+ * the current song — live, pending, or vacant — is shuffled, and the live
+ * upcoming playlist songs take that shuffled order. Emits no move at or
+ * before the active index. When the current song is manual (it has no rank),
+ * the pinned prefix is whatever the played live playlist songs rank within.
  */
 export function planToggleOn(args: {
   items: readonly PlayOrderItem[];
@@ -412,25 +426,50 @@ export function planToggleOn(args: {
   rand: PlayOrderRandom;
 }): PlayOrderPlan {
   const { items, activeIndex, playOrder, rand } = args;
+  if (activeIndex < 0 || activeIndex >= items.length) {
+    throw new Error('[playOrder] active index out of range');
+  }
+  assertValidPlayOrder(playOrder);
+  const ranks = rankArrayOf(playOrder);
+  let pinnedThrough = -1;
+  for (let i = 0; i <= activeIndex; i++) {
+    const item = items[i];
+    if (!item.manual && item.playlistIndex !== null) {
+      pinnedThrough = Math.max(pinnedThrough, ranks[item.playlistIndex]);
+    }
+  }
+  const nextOrder = [
+    ...playOrder.slice(0, pinnedThrough + 1),
+    ...shuffleArray(playOrder.slice(pinnedThrough + 1), rand),
+  ];
+  const nextRanks = rankArrayOf(nextOrder);
   const upcoming = items.slice(activeIndex + 1);
+  const upcomingPlaylist = upcoming
+    .filter((item) => !item.manual)
+    .sort(
+      (a, b) =>
+        nextRanks[requiredPlaylistIndex(a)] -
+        nextRanks[requiredPlaylistIndex(b)],
+    );
   const desired = [
     ...items.slice(0, activeIndex + 1),
     ...upcoming.filter((item) => item.manual),
-    ...shuffleArray(
-      upcoming.filter((item) => !item.manual),
-      rand,
-    ),
+    ...upcomingPlaylist,
   ];
-  return planFromDesired(items, activeIndex, desired, playOrder);
+  return {
+    moves: planMovesForDesired(items, activeIndex, desired),
+    playOrder: nextOrder,
+  };
 }
 
 /**
- * Toggle-off plan: playlist songs return to original order around the anchor
- * — the current song when it is a playlist song, else the last playlist song
- * before it (all playlist songs go after when there is none). Earlier ones
- * land before the current song (after any played manuals, so Previous walks
- * the playlist in order), later ones after it; upcoming manuals stay first in
- * their order. The current song itself is never moved.
+ * Toggle-off plan: the play order is the original order, pending included;
+ * the live playlist songs return to it around the anchor — the current song
+ * when it is a playlist song, else the last playlist song before it (all
+ * playlist songs go after when there is none). Earlier ones land before the
+ * current song (after any played manuals, so Previous walks the playlist in
+ * order), later ones after it; upcoming manuals stay first in their order.
+ * The current song itself is never moved.
  */
 export function planToggleOff(args: {
   items: readonly PlayOrderItem[];
@@ -441,7 +480,8 @@ export function planToggleOff(args: {
   if (activeIndex < 0 || activeIndex >= items.length) {
     throw new Error('[playOrder] active index out of range');
   }
-  const active = items[activeIndex]!;
+  assertValidPlayOrder(playOrder);
+  const active = items[activeIndex];
   let anchor: number | null = null;
   if (!active.manual) {
     if (active.playlistIndex === null) {
@@ -466,8 +506,10 @@ export function planToggleOff(args: {
     if (anchor === null || item.playlistIndex > anchor) later.push(item);
     else earlier.push(item);
   }
-  earlier.sort((a, b) => a.playlistIndex! - b.playlistIndex!);
-  later.sort((a, b) => a.playlistIndex! - b.playlistIndex!);
+  earlier.sort(
+    (a, b) => requiredPlaylistIndex(a) - requiredPlaylistIndex(b),
+  );
+  later.sort((a, b) => requiredPlaylistIndex(a) - requiredPlaylistIndex(b));
   const desired = [
     ...items.slice(0, activeIndex).filter((item) => item.manual),
     ...earlier,
@@ -475,14 +517,18 @@ export function planToggleOff(args: {
     ...items.slice(activeIndex + 1).filter((item) => item.manual),
     ...later,
   ];
-  return planFromDesired(items, activeIndex, desired, playOrder);
+  return {
+    moves: planMovesForDesired(items, activeIndex, desired),
+    playOrder: Array.from({ length: playOrder.length }, (_, i) => i),
+  };
 }
 
 /**
  * Playlist-tap plan with shuffle on, applied AFTER skipping to the tapped
- * song (`activeIndex` is the post-skip index): the tapped song plays; every
- * other playlist song — played or upcoming — is reshuffled after it; upcoming
- * manuals stay right after it in their order; played manuals stay at the head.
+ * song (`activeIndex` is the post-skip index): the tapped song plays first
+ * and every other song — played, upcoming, or still downloading — is
+ * shuffled after it; upcoming manuals stay right after it in their order;
+ * played manuals stay at the head.
  */
 export function planTapReshuffle(args: {
   items: readonly PlayOrderItem[];
@@ -494,13 +540,34 @@ export function planTapReshuffle(args: {
   if (activeIndex < 0 || activeIndex >= items.length) {
     throw new Error('[playOrder] active index out of range');
   }
-  const active = items[activeIndex]!;
-  const others = items.filter((item, i) => i !== activeIndex && !item.manual);
+  assertValidPlayOrder(playOrder);
+  const active = items[activeIndex];
+  // Taps always land on a playlist song (callers skip to a playlist
+  // occurrence first); a manual active item is a caller bug, loud here.
+  const tapped = requiredPlaylistIndex(active);
+  const nextOrder = [
+    tapped,
+    ...shuffleArray(
+      playOrder.filter((playlistIndex) => playlistIndex !== tapped),
+      rand,
+    ),
+  ];
+  const nextRanks = rankArrayOf(nextOrder);
+  const others = items
+    .filter((item, i) => i !== activeIndex && !item.manual)
+    .sort(
+      (a, b) =>
+        nextRanks[requiredPlaylistIndex(a)] -
+        nextRanks[requiredPlaylistIndex(b)],
+    );
   const desired = [
     ...items.slice(0, activeIndex).filter((item) => item.manual),
     active,
     ...items.slice(activeIndex + 1).filter((item) => item.manual),
-    ...shuffleArray(others, rand),
+    ...others,
   ];
-  return planFromDesired(items, activeIndex, desired, playOrder);
+  return {
+    moves: planMovesForDesired(items, activeIndex, desired),
+    playOrder: nextOrder,
+  };
 }
