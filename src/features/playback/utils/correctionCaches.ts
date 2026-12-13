@@ -6,7 +6,7 @@
 // correction changes duration, so the app's cached lines must drop.
 //
 // Not invalidated, deliberately:
-// - search/genre-feed/home-top keys hold iTunes/YTM rows (CleanedSearchResult),
+// - search/home-top keys hold iTunes/YTM rows (CleanedSearchResult),
 //   never backend stream URLs;
 // - userPlaylists/playlistIdsBySong hold membership, which a correction
 //   does not change;
@@ -30,6 +30,5 @@ export function invalidateFixedSongCaches(
   queryClient.invalidateQueries({ queryKey: ["collection"] });
   queryClient.invalidateQueries({ queryKey: ["playlistSongs"] });
   queryClient.invalidateQueries({ queryKey: ["listening-history"] });
-  queryClient.invalidateQueries({ queryKey: ["genreSongs"] });
   queryClient.invalidateQueries({ queryKey: lyricsKeys.all });
 }

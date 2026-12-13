@@ -1,8 +1,3 @@
-export interface SearchScreenState {
-  searchFocus: boolean;
-  setSearchFocus: (searchFocus: boolean) => void;
-}
-
 export type ItunesResultType = "song" | "artist" | "album" | "playlist";
 
 export interface BaseItunesResult {

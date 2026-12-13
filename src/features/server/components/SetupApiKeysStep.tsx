@@ -34,10 +34,10 @@ export function SetupApiKeysStep({
   return (
     <View>
       <Text className="mb-1.5 text-3xl font-display text-foreground">
-        API keys
+        API key
       </Text>
       <Text className="mb-7 text-[13px] font-heading leading-relaxed text-muted-foreground">
-        These keys power search and metadata. Every field is required —
+        This key powers search and metadata. Every field is required —
         continuing saves everything at once.
       </Text>
 
@@ -56,7 +56,7 @@ export function SetupApiKeysStep({
             strokeWidth={2.5}
           />
           <Text className="flex-1 text-[12px] leading-relaxed text-emerald-200/90">
-            API keys are already managed by the backend environment. Continue
+            The API key is already managed by the backend environment. Continue
             to finish setup.
           </Text>
         </View>
@@ -70,24 +70,13 @@ export function SetupApiKeysStep({
               value={apiKeys.YOUTUBE_API_KEY}
               onChangeText={(next) => setApiKeyField('YOUTUBE_API_KEY', next)}
               placeholder="YouTube Data API key"
-              onFocus={onInputFocus}
-            />
-          )}
-          {isLocked('LASTFM_API_KEY') ? (
-            <SetupLockedNote label="Last.fm API key" />
-          ) : (
-            <SecretInput
-              label="Last.fm API Key"
-              value={apiKeys.LASTFM_API_KEY}
-              onChangeText={(next) => setApiKeyField('LASTFM_API_KEY', next)}
-              placeholder="Last.fm API key"
               returnKeyType="go"
               onSubmitEditing={onSubmit}
               onFocus={onInputFocus}
             />
           )}
           {anyKeepable ? (
-            <SetupConfiguredNote text="Some API keys are already configured. Leave a field blank to keep its saved value." />
+            <SetupConfiguredNote text="The API key is already configured. Leave the field blank to keep its saved value." />
           ) : null}
         </>
       )}

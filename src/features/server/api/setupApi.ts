@@ -38,7 +38,6 @@ export type PlaybackFieldKey = (typeof PLAYBACK_FIELD_KEYS)[number];
 
 export const API_KEY_FIELD_KEYS = [
   'YOUTUBE_API_KEY',
-  'LASTFM_API_KEY',
 ] as const;
 
 export type ApiKeyFieldKey = (typeof API_KEY_FIELD_KEYS)[number];

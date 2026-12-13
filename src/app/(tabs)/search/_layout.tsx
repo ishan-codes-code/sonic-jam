@@ -12,7 +12,6 @@ export default function SearchLayout() {
             }}
         >
             <Stack.Screen name="index" />
-            <Stack.Screen name="[genre]" options={{ animation: 'slide_from_right' }} />
         </Stack>
     );
 }

@@ -12,7 +12,7 @@ Files:
 
 - `authentication.md` — signup/login/refresh/logout/me, token + device-ID headers, 401 behavior.
 - `playback.md` — song play, job polling, listening events, progress sync, recommendations.
-- `library-search.md` — playlists, history, discovery/genre, plus third-party (iTunes/RSS) notes.
+- `library-search.md` — playlists, history, backend song search, plus third-party (iTunes/RSS) notes.
 - `server-health.md` — **[Implemented]** `/health` validation + first-launch routing for self-hosted servers.
 - `backend-setup.md` — **[Implemented]** first-launch setup wizard endpoints (`/setup/status`, `/setup/config`) + readiness poll.
 - `admin-storage.md` — **[Implemented]** admin storage settings (`GET`/`POST /admin/storage`, `role` on `/auth/me`) + same-server restart flow.

@@ -546,6 +546,21 @@
   Collections 8/1,593 refreshed to the tree. Baseline hash untouched (full
   re-baseline stays due as its own commit). Working tree: **330
   files, 44,531 lines**. Re-baseline on commit.
+- Structural delta (feat/search-simplify, from `release/4.0` `5eeb2a5`):
+  Search is one screen (`SearchScreen` 52→262: avatar+title header, inline
+  input with no auto-focus, source chips, results/recents sharing one
+  miniplayer-clearing list inset; mount hydrate + focus-only hydration retry,
+  focus-only Android-back clears the query, blur dismisses the keyboard with
+  query/results kept); -`SearchFocusScreen` (overlay, fake bar, back arrow,
+  searchFocus props/state, deferred mount/focus effects) and the genre
+  surface (-`ExploreGenres`, -`GenreScreen`, -`search/[genre]` route +
+  Stack.Screen, -`genre.api`, -`useGenreTracks`, -`genreSongs`
+  invalidation + comment + test); setup wizard drops `LASTFM_API_KEY`
+  (YouTube field takes `go`+submit, API-key copy singular). Suites 612
+  green, `tsc --noEmit` clean, lint 20E/91W (baseline-red, no new errors).
+  §7 app/search/server/playback rows refreshed to the tree. Baseline hash
+  untouched (full re-baseline stays due as its own commit). Working tree:
+  **324 files, 43,958 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -583,7 +598,7 @@ Directories that intentionally DO NOT exist: `android/`, `ios/` (managed prebuil
 | Auth group | `src/app/(auth)/_layout.tsx` + `login.tsx` + `signup.tsx` + `server-setup.tsx` + `setup-wizard.tsx` | Unauthenticated stack (setup screens live here so setup stays routable) |
 | Tabs group | `src/app/(tabs)/_layout.tsx` | Custom tab bar (Home, Search, Library, Processing) + hidden routes |
 | Home nested | `src/app/(tabs)/home/_layout.tsx` | Feed/Recents `Tabs` (`TabHeader` top tabBar, lazy, freezeOnBlur off; `index`, `recents`) |
-| Search nested | `src/app/(tabs)/search/_layout.tsx` | Nested stack (`index`, `[genre]`) |
+| Search nested | `src/app/(tabs)/search/_layout.tsx` | Nested stack (`index` only) |
 | Player modal | `src/app/player.tsx` | Full-screen modal player |
 | Notification tap | `src/app/notification.click.tsx` | Bounces `sonic://notification.click` to `/player` |
 | OTA version | `assets/version.json` | `otaVersion` compared against remote config |
@@ -608,7 +623,7 @@ Line counts per file are in `docs/FILE_INVENTORY.md`. Structure:
 src/
 ├── api/                          # shared network layer (3 files)
 │   └── apiClient.ts              # axios instance, BASE_URL/MEDIA_URL (runtime-settable), token + device interceptors, 401 queue, toasts
-├── app/                          # expo-router routes: thin wrappers + layouts (28 files)
+├── app/                          # expo-router routes: thin wrappers + layouts (27 files)
 │   ├── _layout.tsx               # RootLayout: providers, guards (Version/Server/Auth), Stack, player setup
 │   ├── index.tsx                 # default → /login redirect
 │   ├── player.tsx                # → PlayerScreen (full-screen modal)
@@ -629,8 +644,7 @@ src/
 │       │   └── recents.tsx       # → HistoryScreen
 │       ├── search/
 │       │   ├── _layout.tsx       # nested stack shell
-│       │   ├── index.tsx         # SearchScreen ↔ SearchFocusScreen switch
-│       │   └── [genre].tsx       # → GenreScreen
+│       │   └── index.tsx         # → SearchScreen (single screen)
 │       ├── settings/
 │       │   ├── index.tsx         # → SettingsScreen (hub, hidden tab)
 │       │   ├── account.tsx       # → ProfileScreen (existing, hidden tab)
@@ -762,16 +776,15 @@ src/features/
 │   └── utils/progress.ts  utils/song.ts
 ├── profile/                      # account screen (3 files)
 │   ├── components/index.ts  components/ProfileAvatar.tsx  screens/ProfileScreen.tsx
-├── search/                       # search + genres (30 files)
-│   ├── index.ts  types/index.ts  api/genre.api.ts  api/itunes.api.ts  api/ytmSearch.api.ts
-│   ├── store/searchPrefsStore.ts  hooks/useGenreTracks.ts  hooks/useRecentSongs.ts
+├── search/                       # search + history/recents (25 files)
+│   ├── index.ts  types/index.ts  api/itunes.api.ts  api/ytmSearch.api.ts
+│   ├── store/searchPrefsStore.ts  hooks/useRecentSongs.ts
 │   ├── hooks/useSearchHistory.ts  hooks/useSearchQuery.ts  hooks/useYtmSearchEnabled.ts
 │   ├── utils/itunesHelpers.ts  utils/activeQuery.ts  utils/artwork.ts  utils/hydration.ts
 │   ├── utils/playPayload.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts
 │   ├── utils/*.test.ts (activeQuery, artwork, hydration, playPayload, searchWithFallback, ytmHelpers)
-│   ├── screens/GenreScreen.tsx  screens/SearchFocusScreen.tsx  screens/SearchScreen.tsx
-│   └── components/ExploreGenres.tsx  components/SearchSourceChips.tsx
-│       components/SearchResultsSkeleton.tsx
+│   ├── screens/SearchScreen.tsx
+│   └── components/SearchSourceChips.tsx  components/SearchResultsSkeleton.tsx
 ├── server/                       # runtime server config + setup/switch UI (39 files)
 │   ├── index.ts  api/serverValidation.ts  api/serverValidation.test.ts
 │   ├── api/setupApi.ts  api/setupApi.test.ts  # setup token/config/poll
@@ -812,7 +825,7 @@ src/features/
 | `playback` | Player setup, queue, jobs, smart radio, sync, player screens | Playlist persistence, search |
 | `processing` | Job-center UI over `playback` job store | Job creation/polling (owned by `playback`) |
 | `profile` | Account display + logout entry | Auth mechanics (owned by `auth`) |
-| `search` | iTunes search, genre surface, search history/recents | Playback (calls `usePlayer`) |
+| `search` | iTunes search, search history/recents | Playback (calls `usePlayer`) |
 | `settings` | Settings hub list UI only (`SettingsScreen` + `SettingsRow`); links out to owning features | Account UI (owned by `profile`), server UI/logic (owned by `server`) |
 | `server` | Runtime server URL: normalize/validate, AsyncStorage persistence, connection validation, setup screen + gate state, Server Management screen + switch orchestration (`performServerSwitch` + session generation, incl. the atomic session reset) | Auth session mechanics, playback engine internals (both called, not owned) |
 | `song` | Deep-link resolution + share-link building | Player UI |
@@ -843,7 +856,7 @@ exported key factory, and the synced list seeks via `usePlayer`.
 | Area | Files | Lines |
 |------|------:|------:|
 | `src/api` | 3 | 637 |
-| `src/app` | 28 | 1,070 |
+| `src/app` | 27 | 1,102 |
 | `src/components` | 23 | 2,698 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 143 |
@@ -857,11 +870,11 @@ exported key factory, and the synced list seeks via `usePlayer`.
 | `src/features/library` | 15 | 1,221 |
 | `src/features/lyrics` | 18 | 1,308 |
 | `src/features/miniplayer` | 2 | 693 |
-| `src/features/playback` | 74 | 11,619 |
+| `src/features/playback` | 74 | 11,648 |
 | `src/features/processing` | 9 | 584 |
 | `src/features/profile` | 3 | 197 |
-| `src/features/search` | 30 | 2,057 |
-| `src/features/server` | 39 | 13,042 |
+| `src/features/search` | 25 | 1,550 |
+| `src/features/server` | 39 | 13,028 |
 | `src/features/settings` | 3 | 242 |
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
@@ -871,7 +884,7 @@ exported key factory, and the synced list seeks via `usePlayer`.
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/hooks/usePlayer.ts` (1,226), `server/api/adminSongsApi.test.ts` (806),
 `playback/services/smartQueueService.ts` (787), `server/api/adminStorageApi.test.ts` (773),
-`server/api/setupApi.test.ts` (771), `server/api/setupApi.ts` (703),
+`server/api/setupApi.test.ts` (767), `server/api/setupApi.ts` (702),
 `server/api/adminSongsApi.ts` (643).
 
 ## 8. Reference maintenance
