@@ -200,7 +200,7 @@ export function SetupStorageStep({
             />
             <Text className="flex-1 text-[12px] leading-relaxed text-emerald-200/90">
               {localNote ??
-                'No storage keys needed — the server keeps its own music folder and creates the playback secret automatically. Continue to add your API keys.'}
+                'No storage keys needed — the server keeps its own music folder and creates the playback secret automatically. Continue to add your API key.'}
             </Text>
           </View>
           <View className="mb-4 flex-row gap-2.5 rounded-md border border-amber-300/20 bg-amber-300/[0.06] px-4 py-3">

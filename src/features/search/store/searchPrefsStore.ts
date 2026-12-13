@@ -10,7 +10,7 @@ import {
 } from '../utils/hydration';
 
 // Search caches (recent songs + YouTube Music toggle) held synchronously in
-// memory so the focus screen never renders an empty state first. Hydrated
+// memory so the search screen never renders an empty state first. Hydrated
 // once from AsyncStorage when the search tab page mounts; writes update
 // state synchronously and persist exactly as the old per-hook code did.
 

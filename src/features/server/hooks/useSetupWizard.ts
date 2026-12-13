@@ -107,7 +107,6 @@ export function useSetupWizard() {
   // Step 4 — API keys (memory only).
   const [apiKeys, setApiKeysState] = useState<Record<ApiKeyFieldKey, string>>({
     YOUTUBE_API_KEY: '',
-    LASTFM_API_KEY: '',
   });
   const [apiKeysError, setApiKeysError] = useState<string | null>(null);
 

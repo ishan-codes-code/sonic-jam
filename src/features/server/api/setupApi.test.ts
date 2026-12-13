@@ -373,7 +373,6 @@ describe('saveSetupConfig', () => {
     const result = await saveSetupConfig(SERVER_URL, TOKEN, {
       STORAGE_MODE: 'local',
       YOUTUBE_API_KEY: 'yt-key',
-      LASTFM_API_KEY: 'fm-key',
     });
 
     assert.deepEqual(result, {
@@ -415,7 +414,7 @@ describe('setup config keys', () => {
       ...PLAYBACK_FIELD_KEYS,
       ...API_KEY_FIELD_KEYS,
     ]);
-    assert.equal(SETUP_CONFIG_KEYS.length, 9);
+    assert.equal(SETUP_CONFIG_KEYS.length, 8);
     assert.ok(!SETUP_CONFIG_KEYS.includes('DATABASE_URL' as never));
   });
 });
@@ -443,10 +442,7 @@ describe('requiredKeysForMode', () => {
 describe('hasStoredStorageConfig', () => {
   test('detects stored R2, playback, and mode configuration', () => {
     assert.equal(hasStoredStorageConfig({}), false);
-    assert.equal(
-      hasStoredStorageConfig({ YOUTUBE_API_KEY: true, LASTFM_API_KEY: true }),
-      false,
-    );
+    assert.equal(hasStoredStorageConfig({ YOUTUBE_API_KEY: true }), false);
     assert.equal(hasStoredStorageConfig({ R2_BUCKET: true }), true);
     assert.equal(
       hasStoredStorageConfig({ WORKER_STREAM_URL: true }),

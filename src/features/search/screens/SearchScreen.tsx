@@ -1,52 +1,266 @@
-import React from 'react';
-import { View, Pressable, ScrollView } from 'react-native';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import {
+    View,
+    FlatList,
+    TouchableOpacity,
+    TextInput,
+    ListRenderItemInfo,
+    StyleSheet,
+    Keyboard,
+    BackHandler,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search, User } from 'lucide-react-native';
+import { useFocusEffect } from 'expo-router';
+import { X, Music, Search } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
-import { SearchScreenState } from '../types';
-import ExploreGenres from '../components/ExploreGenres';
+import { useSearchQuery } from '../hooks/useSearchQuery';
+import { useRecentSongs } from '../hooks/useRecentSongs';
+import { useYtmSearchEnabled } from '../hooks/useYtmSearchEnabled';
+import { useSearchPrefsStore } from '../store/searchPrefsStore';
+import { buildPlayPayload } from '../utils/playPayload';
+import { getListArtworkUrl } from '../utils/artwork';
+import { Image as ExpoImage } from 'expo-image';
+import { HistorySongCard } from '@/features/history/components/HistorySongCard';
 import { ProfileAvatar } from '@/features/profile/components';
+import SearchSourceChips from '../components/SearchSourceChips';
+import SearchResultsSkeleton from '../components/SearchResultsSkeleton';
+import { CleanedSearchResult } from '../types';
+import type { PlaySongMetadata } from '@/features/playback/types';
+import SongListCard from '../../../components/RemoteSongListCard';
+import { Icon } from '@/components/ui/icon';
+import { usePlayer } from '@/features/playback';
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 
+// ─── Fixed item height — must match SongListCard exactly ──────────────────────
+const ITEM_HEIGHT = 64;
 
-function SearchScreen({ searchFocus, setSearchFocus }: SearchScreenState) {
+// ─── Static styles — never re-created on render ───────────────────────────────
+const styles = StyleSheet.create({
+    // Bottom inset clears the tab bar + miniplayer (shared with every tab
+    // list); SafeAreaView already applies the bottom edge, so no inset term.
+    listContent: { paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING },
+});
+
+export default function SearchScreen() {
+    const [localQuery, setLocalQuery] = useState('');
+    const queryRef = useRef('');
+    queryRef.current = localQuery;
+    const { ytmEnabled } = useYtmSearchEnabled();
+    const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes');
+    const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
+    const recentsHydrated = useSearchPrefsStore((s) => s.recents.hydrated);
+    const { play, playNext, addToQueue } = usePlayer();
+
+    const handleSongPlay = useCallback((song: CleanedSearchResult) => {
+        addSong(song);
+        play(buildPlayPayload(song));
+    }, [addSong, play]);
+
+    // Stable per-screen queue handlers for the rows (rows must not call
+    // usePlayer() themselves).
+    const handlePlayNext = useCallback((payload: PlaySongMetadata) => {
+        void playNext(payload);
+    }, [playNext]);
+
+    const handleAddToQueue = useCallback((payload: PlaySongMetadata) => {
+        void addToQueue(payload);
+    }, [addToQueue]);
+
+    // The useSearchQuery hook handles debouncing internally.
+    const handleQueryChange = useCallback((text: string) => {
+        setLocalQuery(text);
+    }, []);
+
+    const handleClear = useCallback(() => setLocalQuery(''), []);
+    const handleSubmit = useCallback(() => {
+        Keyboard.dismiss();
+    }, []);
+
+    // Pre-hydrate recents + toggle once so the screen reads them synchronously
+    // on first render instead of flashing an empty state.
+    useEffect(() => {
+        void useSearchPrefsStore.getState().hydrate();
+    }, []);
+
+    // Tab focus: retry a failed mount-time hydration, and take Android back
+    // while focused (a query clears instead of leaving; otherwise default).
+    // Tab blur: dismiss the keyboard; query and results stay (freezeOnBlur
+    // keeps this screen mounted, so no state is reset here).
+    useFocusEffect(
+        useCallback(() => {
+            const { recents, ytm, hydrate } = useSearchPrefsStore.getState();
+            if (!recents.hydrated || !ytm.hydrated) {
+                void hydrate();
+            }
+            const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+                if (queryRef.current.length > 0) {
+                    setLocalQuery('');
+                    return true;
+                }
+                return false;
+            });
+            return () => {
+                subscription.remove();
+                Keyboard.dismiss();
+            };
+        }, []),
+    );
+
+    // Prefetch list-size artwork when results arrive so the first scroll does
+    // not decode images on the fly. Fire and forget; errors ignored.
+    useEffect(() => {
+        const urls = results
+            .map((item) => getListArtworkUrl(item.artwork))
+            .filter((uri): uri is string => !!uri);
+        if (urls.length > 0) {
+            void ExpoImage.prefetch(urls, 'memory-disk').catch(() => { });
+        }
+    }, [results]);
+
+    // ─── FlatList callbacks — all stable, zero inline arrows in JSX ───────────
+    const keyExtractor = useCallback((item: CleanedSearchResult) => item.id, []);
+
+    const getItemLayout = useCallback((_: any, index: number) => ({
+        length: ITEM_HEIGHT,
+        offset: ITEM_HEIGHT * index,
+        index,
+    }), []);
+
+    const renderItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
+        <SongListCard
+            song={item}
+            onPress={() => handleSongPlay(item)}
+            onPlayNext={handlePlayNext}
+            onAddToQueue={handleAddToQueue}
+        />
+    ), [handleSongPlay, handlePlayNext, handleAddToQueue]);
+
+    const renderRecentItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
+        <HistorySongCard
+            song={item}
+            onPress={() => handleSongPlay(item)}
+            onRemove={() => removeSong(item.id)}
+        />
+    ), [handleSongPlay, removeSong]);
+
     return (
         <SafeAreaView className="flex-1 bg-background">
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
-                {/* Header Top Row */}
-                <View className="px-4 pt-2 pb-6 flex-row items-center justify-between">
-                    <View className="flex-row items-center gap-2">
-                        <ProfileAvatar size={36} />
+            {/* ── Header ─────────────────────────────────────────────────────── */}
+            <View className="px-4 pt-2 pb-6 flex-row items-center justify-between">
+                <View className="flex-row items-center gap-2">
+                    <ProfileAvatar size={36} />
 
-                        <Text variant="h1" className="text-2xl font-display text-foreground">Search</Text>
-                    </View>
+                    <Text variant="h1" className="text-2xl font-display text-foreground">Search</Text>
                 </View>
+            </View>
 
-                {/* Fake Search Bar Button */}
-                <View className="px-4 pb-6">
-                    <Pressable
-                        onPress={() => setSearchFocus(true)}
-                        accessibilityRole="search"
-                        accessibilityLabel="Search songs"
-                        className="flex-row items-center bg-white rounded-md h-14 px-4 shadow-sm"
-                        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-                    >
-                        <Search size={24} color="#18181b" strokeWidth={2.5} className="mr-3" />
-                        <Text className="text-[#18181b] text-[17px] font-semibold font-sans">
-                            What do you want to listen to?
+            {/* ── Search input (no auto-focus: the keyboard opens on tap) ────── */}
+            <View className="mx-4 mb-1">
+                <View className="flex-row items-center bg-[#282828] h-11 rounded-xl px-3">
+                    <Search size={18} color="#9ca3af" />
+                    <TextInput
+                        value={localQuery}
+                        onChangeText={handleQueryChange}
+                        placeholder="Search songs..."
+                        placeholderTextColor="#9ca3af"
+                        className="flex-1 text-white text-md h-full px-2"
+                        keyboardType="default"
+                        returnKeyType="search"
+                        autoCorrect={false}
+                        autoCapitalize="none"
+                        onSubmitEditing={handleSubmit}
+                    />
+                    {localQuery.length > 0 && (
+                        <TouchableOpacity
+                            onPress={handleClear}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                            <X size={16} color="#9ca3af" />
+                        </TouchableOpacity>
+                    )}
+                </View>
+            </View>
+
+            {/* ── Search source chips (only while a query is typed) ──────────── */}
+            {localQuery.trim().length > 0 && <SearchSourceChips />}
+
+            {/* ── Content ────────────────────────────────────────────────────── */}
+            <View className="flex-1">
+                {isLoading && results.length === 0 ? (
+                    <SearchResultsSkeleton />
+
+                ) : error ? (
+                    <View className="flex-1 items-center justify-center pt-10">
+                        <Text className="text-destructive text-center mb-2">
+                            Something broke. Probably not your fault. Probably.
                         </Text>
-                    </Pressable>
-                </View>
+                        <Text className="text-muted-foreground text-center text-sm px-4">
+                            {error instanceof Error ? error.message : 'An unknown error occurred'}
+                        </Text>
+                    </View>
 
+                ) : results.length > 0 ? (
+                    <FlatList<CleanedSearchResult>
+                        data={results}
+                        keyExtractor={keyExtractor}
+                        renderItem={renderItem}
+                        getItemLayout={getItemLayout}
+                        showsVerticalScrollIndicator={false}
+                        contentContainerStyle={styles.listContent}
+                        keyboardDismissMode="on-drag"
+                        keyboardShouldPersistTaps="handled"
+                        initialNumToRender={25}
+                        removeClippedSubviews={false}
+                        overScrollMode="never"
+                    />
 
-                {/* Dynamic Genre Grid */}
-                <ExploreGenres />
+                ) : localQuery.trim().length > 0 && !isLoading ? (
+                    <View className="flex-1 items-center pt-20 px-6">
+                        <Text className="text-lg font-medium text-foreground mb-2 text-center"> Your next 3-day obsession escaped our grasp.</Text>
+                        <Text className="text-muted-foreground text-center">
+                            We couldn't find anything for "{localQuery}".
+                        </Text>
+                    </View>
 
-            </ScrollView>
+                ) : // Blank until the stored recents read succeeds: "No
+                // recent songs" renders only for a confirmed-empty list.
+                !recentsHydrated ? null : (
+                    <>
+                        {recentSongs.length > 0 ? (
+                            <View className="flex-1 pt-4">
+                                <View className="flex-row items-center justify-between mb-2 px-4">
+                                    <Text className="text-lg font-display text-foreground">Recent songs</Text>
+                                    <TouchableOpacity onPress={clearRecent} activeOpacity={0.7}>
+                                        <Text className="text-sm text-primary font-heading">Clear all</Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                                <FlatList
+                                    data={recentSongs}
+                                    keyExtractor={keyExtractor}
+                                    renderItem={renderRecentItem}
+                                    showsVerticalScrollIndicator={false}
+                                    contentContainerStyle={styles.listContent}
+                                    keyboardDismissMode="on-drag"
+                                    keyboardShouldPersistTaps="handled"
+                                    initialNumToRender={20}
+                                    removeClippedSubviews={false}
+                                />
+                            </View>
+                        ) : (
+                            <View className="flex-1 items-center justify-center px-6">
+                                <View className="w-16 h-16 bg-[#282828] rounded-full items-center justify-center mb-4">
+                                    <Icon as={Music} className="text-muted-foreground w-8 h-8" />
+                                </View>
+                                <Text className="text-lg font-medium text-foreground mb-2">No recent songs</Text>
+                                <Text className="text-muted-foreground text-center text-sm">
+                                    Songs you search and play will appear here.
+                                </Text>
+                            </View>
+                        )}
+                    </>
+                )}
+            </View>
         </SafeAreaView>
     );
 }
-
-// setSearchFocus is a stable setState fn; searchFocus flips when the overlay
-// shows/hides but this screen never reads it, so ignore it to keep the
-// genre grid from re-rendering.
-export default React.memo(SearchScreen, (prev, next) => prev.setSearchFocus === next.setSearchFocus);

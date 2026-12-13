@@ -22,6 +22,7 @@ import { AlertCircle, RefreshCw, Music2, Share2, Pencil, Trash2, Play } from 'lu
 import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
 import { randomStartIndex } from '@/features/playback/utils/playOrder';
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import SongListCard from '../components/SongListCard';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/features/auth';
@@ -506,8 +507,8 @@ export const CollectionScreen = () => {
     );
 
     const contentStyle = useMemo(
-        () => ({ paddingTop: insets.top + 20, paddingBottom: 120 }),
-        [insets.top]
+        () => ({ paddingTop: insets.top + 20, paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom }),
+        [insets.top, insets.bottom]
     );
 
     // ─────────────────────────────────────────────────────────────────────────

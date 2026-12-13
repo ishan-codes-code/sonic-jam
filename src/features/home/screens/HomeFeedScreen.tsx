@@ -1,9 +1,11 @@
 import React, { useCallback, useMemo } from 'react';
 import { FlatList, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { CleanedSearchResult } from '@/features/search/types';
 import type { PlaySongMetadata } from '@/features/playback/types';
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import FeedSection from '../components/FeedSection';
 import HomeFeedHeader from '../components/HomeFeedHeader';
 import { ContinueListeningCard } from '../components/ContinueListeningCard';
@@ -110,6 +112,7 @@ interface HomeFeedProps {
 const HomeFeedScreen = React.memo(({ onSongPress, onPlayNext, onAddToQueue }: HomeFeedProps) => {
     const router = useRouter();
     const queryClient = useQueryClient();
+    const insets = useSafeAreaInsets();
 
     // Refetch stale home sections when Home regains focus (fresh entries
     // inside the 10-minute staleTime are left alone).
@@ -193,7 +196,7 @@ const HomeFeedScreen = React.memo(({ onSongPress, onPlayNext, onAddToQueue }: Ho
             keyExtractor={keyExtractor}
             renderItem={renderItem}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 120 }}
+            contentContainerStyle={{ paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom }}
             bounces
             overScrollMode="always"
             initialNumToRender={3}
