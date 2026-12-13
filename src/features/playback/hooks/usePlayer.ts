@@ -22,7 +22,12 @@ import type {
 import { createPlaybackTrack } from "../utils/playbackHelpers";
 import { freshTapTarget } from "../utils/streamHelpers";
 import { cancelPlaylistResolution } from "../services/playlistPendingService";
-import { queueOpLock, withQueueLock } from "../services/queueLock";
+import {
+  currentPlayOpId,
+  nextPlayOpId,
+  queueOpLock,
+  withQueueLock,
+} from "../services/queueLock";
 import { clearCachedQueueSnapshot } from "../utils/queueSnapshotCache";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 import {
@@ -44,10 +49,9 @@ import { useTransport } from "./useTransport";
 export function usePlayer() {
   const isSettingUp = useRef(false);
 
-  // Monotonic play-op id: play()/playPlaylist()/stop() bump it so a newer
-  // op (or stop) invalidates in-flight retry loops, which then bail instead
-  // of writing stale state.
-  const playOpRef = useRef(0);
+  // Monotonic play-op id lives in services/queueLock.ts (module-level,
+  // shared by every caller): play()/playPlaylist()/stop() bump it so a
+  // newer op (or stop) invalidates in-flight retry loops anywhere.
 
   // ── Helper: Get Store ───────────────────────────────────────────
   const getStore = () => usePlaybackStore.getState();
@@ -103,9 +107,9 @@ export function usePlayer() {
   );
 
   const { playNext, addToQueue, removeFromQueue, removeFromQueueBySongId } =
-    useQueueActions({ ensureSetup, tryRebuild, ensureNativeQueue, playOpRef });
+    useQueueActions({ ensureSetup, tryRebuild, ensureNativeQueue });
   const { playPlaylist, skipToPlaylistIndex, toggleShuffle } =
-    usePlaylistPlayback({ ensureSetup, tryRebuild, ensureNativeQueue, playOpRef });
+    usePlaylistPlayback({ ensureSetup, tryRebuild, ensureNativeQueue });
   const {
     pause,
     resume,
@@ -125,8 +129,8 @@ export function usePlayer() {
       options?: { preserveQueue?: boolean },
     ): Promise<PlaybackTrack | undefined> => {
       const store = getStore();
-      const opId = ++playOpRef.current;
-      const isCurrent = () => playOpRef.current === opId;
+      const opId = nextPlayOpId();
+      const isCurrent = () => currentPlayOpId() === opId;
       try {
         const optimisticSong: any = {
           id: "songId" in payload ? payload.songId : `temp_${Date.now()}`,
@@ -332,7 +336,7 @@ export function usePlayer() {
   const stop = useCallback(() => {
     // Invalidate in-flight play retry loops so they bail silently instead
     // of writing stale state after the reset.
-    playOpRef.current++;
+    nextPlayOpId();
     // The shuffle setting outlives the session: kept until turned off or the
     // app restarts — the next playlist starts shuffled when it is on.
     const shuffleEnabled = getStore().shuffleEnabled;

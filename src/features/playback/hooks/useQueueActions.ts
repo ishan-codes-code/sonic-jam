@@ -6,6 +6,7 @@ import { reseedRadioForIntentChange } from "../services/smartQueueService";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
 import {
+  currentPlayOpId,
   manualTicketTail,
   nextManualMediaId,
   withQueueLock,
@@ -26,9 +27,8 @@ export function useQueueActions(deps: {
     rebuild: () => Promise<void>,
     isCurrent: () => boolean,
   ) => Promise<boolean>;
-  playOpRef: { current: number };
 }) {
-  const { ensureSetup, tryRebuild, ensureNativeQueue, playOpRef } = deps;
+  const { ensureSetup, tryRebuild, ensureNativeQueue } = deps;
 
   // ── Helper: Resolve & Create Track ──────────────────────────────
   // Both callers are manual ops (Play Next / Add to Queue): their copies
@@ -81,8 +81,8 @@ export function useQueueActions(deps: {
       const store = usePlaybackStore.getState();
       // No bump — only play()/playPlaylist()/stop() own the op id. A newer
       // op aborts our retry loop instead of running it stale.
-      const opId = playOpRef.current;
-      const isCurrent = () => playOpRef.current === opId;
+      const opId = currentPlayOpId();
+      const isCurrent = () => currentPlayOpId() === opId;
       try {
         const ok = await ensureSetup();
         if (!ok) {
@@ -175,8 +175,8 @@ export function useQueueActions(deps: {
       const store = usePlaybackStore.getState();
       // No bump — only play()/playPlaylist()/stop() own the op id. A newer
       // op aborts our retry loop instead of running it stale.
-      const opId = playOpRef.current;
-      const isCurrent = () => playOpRef.current === opId;
+      const opId = currentPlayOpId();
+      const isCurrent = () => currentPlayOpId() === opId;
       try {
         const ok = await ensureSetup();
         if (!ok) {

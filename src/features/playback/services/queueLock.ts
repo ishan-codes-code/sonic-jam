@@ -65,3 +65,20 @@ export async function runWithQueueOpLock(op: () => Promise<void>): Promise<void>
 export async function withQueueLock(op: () => Promise<void>): Promise<void> {
   await runWithQueueOpLock(op);
 }
+
+// ── Play-op counter ────────────────────────────────────────────────
+// One module-level counter shared by every usePlayer() caller: play(),
+// playPlaylist() and stop() bump it (nextPlayOpId), playNext()/addToQueue()
+// read it (currentPlayOpId). A slow play() from one component can no
+// longer take over after a newer one from another — the newer bump
+// invalidates the older op's isCurrent() everywhere.
+let playOpSeq = 0;
+
+export function nextPlayOpId(): number {
+  playOpSeq += 1;
+  return playOpSeq;
+}
+
+export function currentPlayOpId(): number {
+  return playOpSeq;
+}

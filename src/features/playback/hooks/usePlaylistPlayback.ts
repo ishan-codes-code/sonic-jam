@@ -30,7 +30,11 @@ import {
   applyPlaylistReorder,
   liveQueueSongIds,
 } from "../services/playlistReorder";
-import { queueOpLock } from "../services/queueLock";
+import {
+  currentPlayOpId,
+  nextPlayOpId,
+  queueOpLock,
+} from "../services/queueLock";
 import {
   buildStartOrder,
   isManualSource,
@@ -91,9 +95,8 @@ export function usePlaylistPlayback(deps: {
     rebuild: () => Promise<void>,
     isCurrent: () => boolean,
   ) => Promise<boolean>;
-  playOpRef: { current: number };
 }) {
-  const { ensureSetup, tryRebuild, ensureNativeQueue, playOpRef } = deps;
+  const { ensureSetup, tryRebuild, ensureNativeQueue } = deps;
 
   // ── Playlist: Play ───────────────────────────────────────────
   // Pending-track aware: ready tracks enqueue immediately in play order
@@ -114,8 +117,8 @@ export function usePlaylistPlayback(deps: {
       if (!songs.length) return;
 
       const store = usePlaybackStore.getState();
-      const opId = ++playOpRef.current;
-      const isCurrent = () => playOpRef.current === opId;
+      const opId = nextPlayOpId();
+      const isCurrent = () => currentPlayOpId() === opId;
       const clampedIndex = Math.max(0, Math.min(startIndex, songs.length - 1));
       // Shuffle is read once, up front: a toggle landing mid-load only flips
       // the setting (the incoming queue is not playing yet) and is applied
