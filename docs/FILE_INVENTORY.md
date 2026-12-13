@@ -828,7 +828,7 @@
 | `src/features/miniplayer/hooks/useMiniplayerSwipe.ts` | 378 | UI-thread text-block swipe (next/previous; text-only follow + commit choreography, marquee pause, haptics) † |
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 317 | Persistent mini player (artwork crossfade + extracted-color background, marquee title/artist, toggle, playlist shortcut, swipe prev/next; progress bar owns its own position/duration subscription; geometry from `constants.ts`) |
 
-## `src/features/playback` — 83 files, 14,741 lines
+## `src/features/playback` — 83 files, 14,762 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -866,8 +866,8 @@
 | `src/features/playback/api/recommendParams.test.ts` | 59 | `node:test` (3): limit default/passthrough, seed sent-only-when-set |
 | `src/features/playback/api/recommendationApi.ts` | 76 | `getRecommendations(limit?, seedSongId?)` mapping + silent `[]` on error (query via `recommendParams`) |
 | `src/features/playback/hooks/index.ts` | 2 | Re-exports `usePlayer`, `useSmartQueue` |
-| `src/features/playback/hooks/usePlayer.ts` | 388 | Playback command center (composition): setup helpers (`ensureSetup`/`tryRebuild`/`ensureNativeQueue`), single-song `play()` (song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio + keeps the live manual copy's track; stale loads touch nothing), `stop()` session reset (clears queue snapshot cache + hides lyrics view, preserves shuffle setting); composes `useQueueActions` + `usePlaylistPlayback` + `useTransport`, returns the same command surface |
-| `src/features/playback/hooks/usePlaylistPlayback.ts` | 633 | Playlist playback (split from `usePlayer`): pending-aware `playPlaylist` (shuffle-aware starts, delayed/nothing-ready mid-load shuffle apply) + pipeline-joining `skipToPlaylistIndex` (identity taps + tap reshuffle, fresh setting read) + app-owned `toggleShuffle` (move-only reorder via `playlistReorder`, empty-queue order republish); owns production pending-track deps |
+| `src/features/playback/hooks/usePlayer.ts` | 399 | Playback command center (composition): setup helpers (`ensureSetup`/`tryRebuild`/`ensureNativeQueue`), single-song `play()` (song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio + keeps the live manual copy's track; stale loads touch nothing; superseded ops set no error/toast/pending-job), `stop()` session reset (clears queue snapshot cache + hides lyrics view, preserves shuffle setting); composes `useQueueActions` + `usePlaylistPlayback` + `useTransport`, returns the same command surface |
+| `src/features/playback/hooks/usePlaylistPlayback.ts` | 643 | Playlist playback (split from `usePlayer`): pending-aware `playPlaylist` (shuffle-aware starts, delayed/nothing-ready mid-load shuffle apply; superseded starts set no error/toast/pending-job) + pipeline-joining `skipToPlaylistIndex` (identity taps + tap reshuffle, fresh setting read) + app-owned `toggleShuffle` (move-only reorder via `playlistReorder`, empty-queue order republish); owns production pending-track deps |
 | `src/features/playback/hooks/useQueueActions.ts` | 316 | Manual queue actions (split from `usePlayer`): `playNext`/`addToQueue` (ticket-ordered inserts under `queueLock`, unique manual mediaIds) + identity removals (`removeFromQueue`, `removeFromQueueBySongId`) |
 | `src/features/playback/hooks/useTransport.ts` | 162 | Transport (split from `usePlayer`): pause/resume (dead-player recreate)/seek (immediate commit, boolean landed)/skips (next/previous/previous-item/index)/repeat toggle/sleep-timer sync |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |

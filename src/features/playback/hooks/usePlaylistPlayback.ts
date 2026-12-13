@@ -152,6 +152,8 @@ export function usePlaylistPlayback(deps: {
         queueOpLock.current = Promise.resolve();
 
         const ok = await ensureSetup();
+        // Superseded during setup: stay silent — the error belongs to no live op.
+        if (!isCurrent()) return;
         if (!ok) {
           store.setError("Player setup failed");
           return;
@@ -275,7 +277,13 @@ export function usePlaylistPlayback(deps: {
               // (see below): until setMediaItems succeeds it is still
               // resolving, never ready.
             } catch (e) {
-              if (!isPlaylistRunCurrent(run) || isJobPollingCancelled(e)) {
+              // A superseded start track sets no error, no toast, and clears
+              // no pending job — the fallback below writes all three.
+              if (
+                !isCurrent() ||
+                !isPlaylistRunCurrent(run) ||
+                isJobPollingCancelled(e)
+              ) {
                 return;
               }
               console.warn(
@@ -394,7 +402,7 @@ export function usePlaylistPlayback(deps: {
         // Both calls no-op on a superseded run.
         if (startTrack) markPlaylistEntryReady(run, effectiveStart);
         markPlaylistRunJoinable(run);
-        store.notifyQueueUpdate();
+        if (isCurrent()) store.notifyQueueUpdate();
 
         // Pending tracks resolve without blocking playback; each one slots
         // into the native queue (and queue traversal) as it completes.
@@ -430,6 +438,8 @@ export function usePlaylistPlayback(deps: {
         }
       } catch (error) {
         if (isJobPollingCancelled(error)) return;
+        // Superseded: no error — the newer op owns the store now.
+        if (!isCurrent()) return;
         console.error("[playPlaylist]", error);
         store.setError("Failed to play playlist");
       }

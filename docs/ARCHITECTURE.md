@@ -662,6 +662,14 @@
   696 green, `tsc --noEmit` clean, lint untouched per task. Playback
   77/14,596. Working tree: **328 files, 46,943 lines**. Re-baseline on
   commit.
+- Structural delta (feat/list-playback, commit 1: stale errors): a
+  superseded `play()`/`playPlaylist()` sets no error, no toast, and clears
+  no newer request's pending job (`usePlayer` 388→399, `usePlaylistPlayback`
+  633→643: currency checks in both catch blocks, after setup, after the
+  stream resolve, in the `onJob` callback, and on queue notifications).
+  Suites 699 green, `tsc --noEmit` clean, lint untouched per task. Playback
+  83/14,762. Working tree: **333 files, 46,693 lines**. Re-baseline on
+  commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -982,7 +990,7 @@ layout constants (import-free leaf).
 | `src/features/library` | 15 | 1,224 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 83 | 14,741 |
+| `src/features/playback` | 83 | 14,762 |
 | `src/features/processing` | 9 | 583 |
 | `src/features/profile` | 3 | 196 |
 | `src/features/search` | 25 | 1,554 |
@@ -991,14 +999,14 @@ layout constants (import-free leaf).
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **333** | **46,672** |
+| **Total** | **333** | **46,693** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/services/playlistPendingService.test.ts` (1,111), `playback/utils/playOrder.test.ts` (1,038),
 `server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
 `server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
 `server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643),
-`playback/utils/playOrder.ts` (636).
+`playback/hooks/usePlaylistPlayback.ts` (643).
 
 ## 8. Reference maintenance
 

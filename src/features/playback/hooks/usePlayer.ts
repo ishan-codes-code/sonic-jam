@@ -164,6 +164,8 @@ export function usePlayer() {
         }
 
         const ok = await ensureSetup();
+        // Superseded during setup: stay silent — the error belongs to no live op.
+        if (!isCurrent()) return undefined;
         if (!ok) {
           store.setPendingJobId(null);
           store.setError("Player setup failed");
@@ -176,7 +178,11 @@ export function usePlayer() {
 
         const { song, playbackToken } = await resolveStream(payload, {
           onJob: (jobId) => {
+            // The job itself is real (the Processing tab tracks it), but the
+            // pending-job pointer and the toast belong to the current op
+            // only: a superseded play must not overwrite the newer op's.
             useJobStore.getState().addJob(jobId, { payload });
+            if (!isCurrent()) return;
             store.setPendingJobId(jobId);
             toastImperative.show({
               type: "info",
@@ -187,6 +193,8 @@ export function usePlayer() {
           },
         });
 
+        // Superseded while resolving: leave the newer op's pending job alone.
+        if (!isCurrent()) return undefined;
         store.setPendingJobId(null);
         const track = await createPlaybackTrack(song, playbackToken, {
           isManualAdd: true,
@@ -296,7 +304,7 @@ export function usePlayer() {
           store.setCurrentSong(song, currentTrack);
           store.setDuration(song.duration);
         }
-        store.notifyQueueUpdate();
+        if (isCurrent()) store.notifyQueueUpdate();
         if (isCurrent() && !tappedActiveSong) {
           if (forceQueueReplacement) {
             // No kill-block ran above on this path (the queue was cleared
@@ -319,6 +327,9 @@ export function usePlayer() {
         return track;
       } catch (error: any) {
         if (isJobPollingCancelled(error)) return undefined;
+        // Superseded: no error, no toast, and the newer op's pending job id
+        // stays untouched.
+        if (!isCurrent()) return undefined;
         console.error("[usePlayer] play error:", error);
         store.setPendingJobId(null);
         store.setError(error?.message ?? "Failed to play song");
