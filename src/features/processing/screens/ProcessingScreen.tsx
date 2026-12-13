@@ -12,6 +12,7 @@ import { useProcessingJobs } from "../hooks/useProcessingJobs";
 import { useJobActions } from "../hooks/useJobActions";
 import type { ProcessingSectionKey } from "../types";
 import { toRemoteSong } from "../utils/song";
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from "@/features/miniplayer/constants";
 
 const FLATLIST_WINDOW_SIZE = 8;
 const FLATLIST_INITIAL_RENDER = 8;
@@ -121,7 +122,7 @@ export default function ProcessingScreen() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={emptyComponent}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: 112 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING }}
         removeClippedSubviews
         windowSize={FLATLIST_WINDOW_SIZE}
         initialNumToRender={FLATLIST_INITIAL_RENDER}

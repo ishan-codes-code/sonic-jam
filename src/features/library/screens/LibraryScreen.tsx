@@ -7,9 +7,10 @@ import {
   LayoutAnimation,
 } from 'react-native';
 
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from "expo-haptics";
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 
 import { useLibrary } from '../hooks/useLibrary';
 import { Playlist } from '../types';
@@ -34,6 +35,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export const LibraryScreen = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const toast = useToast();
   const { open, close } = useBottomSheet();
@@ -175,7 +177,7 @@ export const LibraryScreen = () => {
         numColumns={layout === 'grid' ? 3 : 1}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 16 }}
+        contentContainerStyle={{ paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom, paddingHorizontal: 16 }}
         columnWrapperStyle={layout === 'grid' ? { gap: 12 } : undefined}
         ItemSeparatorComponent={layout === 'list' ? () => <View className="h-2" /> : null}
         ListEmptyComponent={

@@ -503,6 +503,22 @@
 > 1,593). Baseline hash untouched: full re-baseline (hash + whole-tree
 > stats) stays due as its own commit.
 > Working tree: **330 files, 44,531 lines**. Re-baseline on commit.
+> Structural delta (feat/search-simplify, from `release/4.0` `5eeb2a5`):
+> Search is one screen (`SearchScreen` 52→262); -`SearchFocusScreen`,
+> -`ExploreGenres`, -`GenreScreen`, -`search/[genre]` route, -`genre.api`,
+> -`useGenreTracks`, -`genreSongs` invalidation + comment + test;
+> `LASTFM_API_KEY` removed from the setup wizard (YouTube field takes
+> `go`+submit, API-key copy singular). Deleted rows dropped; app/search/
+> server/playback section totals + touched rows refreshed to the tree.
+> Working tree: **324 files, 43,958 lines**. Re-baseline on commit.
+> Structural delta (feat/search-simplify, review fixes on `b5f8e77`):
+> +`miniplayer/constants.ts` (18, import-free layout-metrics leaf) used by
+> `MiniplayerScreen` + every tab list (search/library/history/home/
+> downloads/collection; +`insets.bottom` without bottom safe-area);
+> recents blank until hydrated; search input `mt-2` dropped; API-key step
+> copy singular. Miniplayer section reconciled (hook row added);
+> touched sections + rows refreshed to the tree.
+> Working tree: **325 files, 43,992 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -515,7 +531,7 @@
 | `src/api/requestPolicy.ts` | 87 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) |
 | `src/api/requestPolicy.test.ts` | 182 | `node:test` (13): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics) |
 
-## `src/app` — 28 files, 1,070 lines
+## `src/app` — 27 files, 1,102 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -543,9 +559,8 @@
 | `src/app/(tabs)/settings/index.tsx` | 5 | Route wrapper rendering `SettingsScreen` (hub) |
 | `src/app/(tabs)/settings/account.tsx` | 5 | Route wrapper rendering `ProfileScreen` |
 | `src/app/(tabs)/settings/server.tsx` | 5 | Route wrapper rendering `ServerManagementScreen` |
-| `src/app/(tabs)/search/_layout.tsx` | 17 | Search nested-stack shell |
-| `src/app/(tabs)/search/index.tsx` | 47 | Toggles `SearchScreen` ↔ `SearchFocusScreen` on focus state |
-| `src/app/(tabs)/search/[genre].tsx` | 4 | Route wrapper rendering `GenreScreen` |
+| `src/app/(tabs)/search/_layout.tsx` | 16 | Search nested-stack shell (`index` only) |
+| `src/app/(tabs)/search/index.tsx` | 5 | Route wrapper rendering `SearchScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
 ## `src/components` — 23 files, 2,698 lines
@@ -647,7 +662,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 8 files, 1,593 lines
+## `src/features/collections` — 8 files, 1,594 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -658,7 +673,7 @@
 | `src/features/collections/components/SongListCard.tsx` | 239 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers) † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 163 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) + pure `mapHomeSectionToCollection` |
-| `src/features/collections/screens/CollectionScreen.tsx` | 621 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; row queue handlers; youtubeId active match; resolution-aware skip) † |
+| `src/features/collections/screens/CollectionScreen.tsx` | 622 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; row queue handlers; youtubeId active match; resolution-aware skip) † |
 
 ## `src/features/drawer` — 5 files, 272 lines
 
@@ -670,7 +685,7 @@
 | `src/features/drawer/hooks/useDrawer.ts` | 15 | `useBottomSheet()` open/close accessor |
 | `src/features/drawer/store/drawerStore.ts` | 46 | Drawer open state + content + snap points |
 
-## `src/features/history` — 5 files, 502 lines
+## `src/features/history` — 5 files, 505 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -678,9 +693,9 @@
 | `src/features/history/api/historyApi.ts` | 22 | `fetchHistory()` paged GET + `deleteHistoryEvent()` |
 | `src/features/history/hooks/useHistory.ts` | 32 | Infinite history query + delete mutation |
 | `src/features/history/components/HistorySongCard.tsx` | 283 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
-| `src/features/history/screens/HistoryScreen.tsx` | 140 | History list screen (also the Recents tab) † |
+| `src/features/history/screens/HistoryScreen.tsx` | 143 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 17 files, 1,912 lines
+## `src/features/home` — 17 files, 1,915 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -688,7 +703,7 @@
 | `src/features/home/types/index.ts` | 71 | iTunes RSS V2 feed types + backend home-section types |
 | `src/features/home/api/feed.api.ts` | 96 | `fetchTopSongs()`/`fetchTopAlbums()` (25) from Apple RSS + `fetchHomeSection()` from `GET /home/<section>` |
 | `src/features/home/hooks/useFeedSections.ts` | 110 | Chart + personalised-section queries (`['home', section]`, persisted hydration, focus-stale refetch) |
-| `src/features/home/screens/HomeFeedScreen.tsx` | 208 | Virtualised section `FlatList` composition root (per-section query owners) † |
+| `src/features/home/screens/HomeFeedScreen.tsx` | 211 | Virtualised section `FlatList` composition root (per-section query owners) † |
 | `src/features/home/utils/homeFeed.ts` | 180 | Pure mix identity/payload + row mappers + storage-key builder + stored-section parse/restore |
 | `src/features/home/utils/homeSectionStorage.ts` | 56 | AsyncStorage persistence for `/home/*` responses (server+user scoped) |
 | `src/features/home/utils/homeFeed.test.ts` | 235 | `node:test` (15): identities, payloads, covers, ytm/storage keys, identity-drop + stale-restore rules |
@@ -701,7 +716,7 @@
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
-## `src/features/library` — 15 files, 1,221 lines
+## `src/features/library` — 15 files, 1,231 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -709,7 +724,7 @@
 | `src/features/library/types/index.ts` | 53 | `Playlist`, payloads, `PlaylistWithSongs` (+`playbackToken`), `PlaylistSong` (+pending `jobId`) |
 | `src/features/library/api/library.api.ts` | 71 | `libraryApi`: playlist CRUD + song add/remove + lookups |
 | `src/features/library/hooks/useLibrary.ts` | 116 | Playlists query + all playlist mutations with invalidation |
-| `src/features/library/screens/LibraryScreen.tsx` | 265 | Library tab screen † |
+| `src/features/library/screens/LibraryScreen.tsx` | 267 | Library tab screen † |
 | `src/features/library/components/AddPlaylistModal.tsx` | 197 | Create-playlist modal † |
 | `src/features/library/components/AddToPlaylistDrawer.tsx` | 131 | Bottom-sheet song→playlist picker † |
 | `src/features/library/components/DeletePlaylistDialog.tsx` | 79 | Delete confirmation dialog † |
@@ -746,13 +761,15 @@
 | `src/features/lyrics/components/PlainLyrics.tsx` | 22 | Unsynced scroll text (16/64 content padding) + muted "not synced" caption (no highlight/seek) |
 | `src/features/lyrics/components/SyncedLyrics.tsx` | 578 | Auto-scrolling synced list, UI-thread throughout (rows observe the activeIndex SharedValue directly, 220ms opacity, zero cell re-renders, row a11y label/hint; Animated.FlatList + animated scroll handler, runOnUI snap/glide scrollTo (700ms sheet ease), layout-gated settle via `resolveSettleSnap`, dynamic 0.35H/0.48H edge-clear padding, 40/20/15 tuning, measured-offset fallback scrollToIndex (animated respects reduce motion), retry cancelled on drag + ref-rechecked + snap-preserving, manual-scroll pill + 6s resume, tap-to-seek, edge fades (MaskedView iOS / native fadingEdgeLength Android) + kill switch) |
 
-## `src/features/miniplayer` — 2 files, 693 lines
+## `src/features/miniplayer` — 3 files, 713 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
+| `src/features/miniplayer/constants.ts` | 18 | Import-free layout-metrics leaf (tab-bar offset, card height, list bottom padding) shared by the card + every tab list |
+| `src/features/miniplayer/hooks/useMiniplayerSwipe.ts` | 378 | UI-thread text-block swipe (next/previous; text-only follow + commit choreography, marquee pause, haptics) † |
+| `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 317 | Persistent mini player (artwork crossfade + extracted-color background, marquee title/artist, toggle, playlist shortcut, swipe prev/next; progress bar owns its own position/duration subscription; geometry from `constants.ts`) |
 
-## `src/features/playback` — 74 files, 11,619 lines
+## `src/features/playback` — 74 files, 11,648 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -771,8 +788,8 @@
 | `src/features/playback/utils/correctionResult.test.ts` | 85 | `node:test` (9): unchanged/job/invalid/notFound/conflict + fallbacks + unexpected statuses |
 | `src/features/playback/utils/extractYoutubeId.ts` | 84 | Pure YouTube/YT-Music URL → 11-char video id (strict hosts, never throws) |
 | `src/features/playback/utils/extractYoutubeId.test.ts` | 91 | `node:test` (38): accepted shapes table, rejection table, never-throws |
-| `src/features/playback/utils/correctionCaches.ts` | 35 | `invalidateFixedSongCaches()` narrow query-key invalidation (injected client; incl. lyrics keys — corrections re-match lyrics) |
-| `src/features/playback/utils/correctionCaches.test.ts` | 30 | `node:test` (1): exact invalidated key prefixes |
+| `src/features/playback/utils/correctionCaches.ts` | 34 | `invalidateFixedSongCaches()` narrow query-key invalidation (injected client; incl. lyrics keys — corrections re-match lyrics) |
+| `src/features/playback/utils/correctionCaches.test.ts` | 29 | `node:test` (1): exact invalidated key prefixes |
 | `src/features/playback/utils/skipAvailability.ts` | 47 | Pure `getSkipNextState()` next-button rule (real next, repeat modes, radio refill) |
 | `src/features/playback/utils/skipAvailability.test.ts` | 114 | `node:test` (8): mid-queue, end+repeat variants, radio states, empty, null active |
 | `src/features/playback/utils/playerGradient.ts` | 338 | Palette→wash/gradient/tint derivation (vivid accent `controlTintFor`: s≥0.75, l≈0.6, grey→white, 3:1 guard against the mid-bright `#8c8c8c` worst case) |
@@ -827,7 +844,7 @@
 | `src/features/playback/components/PlayerSeek.tsx` | 183 | Seek slider (crisp-white track/thumb, −14 edge-compensated, tabular-nums timestamps at column edges, post-release hold vs the 1s poll keyed to the current song, failed seeks install no hold) + time labels |
 | `src/features/playback/components/SleepTimerDrawer.tsx` | 164 | Sleep-timer options drawer † |
 | `src/features/playback/components/SongInfoDrawer.tsx` | 122 | Compact song header + menu-pattern action rows (icon + title + chevron), no scroll |
-## `src/features/processing` — 9 files, 584 lines
+## `src/features/processing` — 9 files, 585 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -836,7 +853,7 @@
 | `src/features/processing/hooks/useJobActions.tsx` | 100 | Job actions (retry/dismiss/play) for job cards † |
 | `src/features/processing/hooks/useJobProgress.ts` | 28 | Per-job fake-progress ticker (500ms) |
 | `src/features/processing/hooks/useProcessingJobs.ts` | 49 | Groups `useJobStore` jobs by active section |
-| `src/features/processing/screens/ProcessingScreen.tsx` | 133 | Job-center list screen † |
+| `src/features/processing/screens/ProcessingScreen.tsx` | 134 | Job-center list screen † |
 | `src/features/processing/components/ProcessingJobCard.tsx` | 193 | Job card with status icon + progress copy † |
 | `src/features/processing/utils/progress.ts` | 42 | `getDisplayStatus()` + time-based `getFakeProgress()` |
 | `src/features/processing/utils/song.ts` | 30 | `getArtistsText()`, `toRemoteSong()`, `formatDuration()` |
@@ -849,13 +866,12 @@
 | `src/features/profile/components/ProfileAvatar.tsx` | 49 | Memoized avatar button † |
 | `src/features/profile/screens/ProfileScreen.tsx` | 147 | Account display + logout + version footer |
 
-## `src/features/search` — 30 files, 2,057 lines
+## `src/features/search` — 25 files, 1,554 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/search/index.ts` | 5 | Barrel (types, screens, search/history hooks) |
-| `src/features/search/types/index.ts` | 52 | `CleanedSearchResult` + raw iTunes shapes + focus state |
-| `src/features/search/api/genre.api.ts` | 7 | `getGenreTracks()` (`GET /discovery/genre`) |
+| `src/features/search/index.ts` | 4 | Barrel (types, screen, search/history hooks) |
+| `src/features/search/types/index.ts` | 47 | `CleanedSearchResult` + raw iTunes shapes |
 | `src/features/search/api/itunes.api.ts` | 43 | `searchItunes()` + result cleaning |
 | `src/features/search/api/ytmSearch.api.ts` | 20 | `searchYtm()` (`GET /search`, limit 15) + `mapYtmResult` re-export |
 | `src/features/search/store/searchPrefsStore.ts` | 135 | Zustand recents + YTM-toggle cache: once-per-slice AsyncStorage hydration (user-write-wins, failed-read retry), sync writes + persist |
@@ -872,27 +888,23 @@
 | `src/features/search/utils/searchWithFallback.test.ts` | 148 | `node:test` (7): passthrough/empty/error/abort/fallback-failure cases |
 | `src/features/search/utils/ytmHelpers.ts` | 34 | `YtmSearchItem` type + pure `/search` → row mapper |
 | `src/features/search/utils/ytmHelpers.test.ts` | 64 | `node:test` (2): full item, null degradation |
-| `src/features/search/hooks/useGenreTracks.ts` | 11 | Cached genre-tracks query |
 | `src/features/search/hooks/useRecentSongs.ts` | 25 | Recents selector over the prefs store (persistence owned by `store/searchPrefsStore.ts`) |
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
 | `src/features/search/hooks/useSearchQuery.ts` | 32 | Debounced (300ms) search query (iTunes + YTM fallback, forced-YTM source, live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/GenreScreen.tsx` | 170 | Genre detail screen † |
-| `src/features/search/screens/SearchFocusScreen.tsx` | 255 | Focused search-results screen (persistent overlay, deferred focus + content, source chips while typing, skeleton loading, artwork prefetch) |
-| `src/features/search/screens/SearchScreen.tsx` | 52 | Memoized search landing screen (ignores focus flips; Pressable fake bar, no camera action) |
-| `src/features/search/components/ExploreGenres.tsx` | 268 | Memoized genre card grid (press/large/small/wide cards, stable handlers) |
+| `src/features/search/screens/SearchScreen.tsx` | 266 | Single search screen (avatar+title header, inline input with no auto-focus, source chips while typing, results/recents with stable row callbacks, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
 | `src/features/search/components/SearchSourceChips.tsx` | 52 | Memoized Default/YouTube Music source chips (className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 
-## `src/features/server` — 39 files, 13,042 lines
+## `src/features/server` — 39 files, 13,028 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/server/index.ts` | 208 | Barrel (screens, hooks, store, validation, setup API + key registries, admin storage API/hook/screen/reset, admin songs API/hook/screen/invalidation, admin users API/hook/screen, storage-mode helpers, config/storage/switch/session-generation utils, setup navigation decisions + auth-init gate + completion plan) |
 | `src/features/server/api/serverValidation.ts` | 244 | `checkServerConnection()`: unauthenticated `GET /health` probe (Sonic identity + `setupRequired` routing only with a healthy db, `db` ok/down/unconfigured incl. the setupRequired+unconfigured Termux-installer branch, informational `features.storage` incl. `local`, `storageModes` capabilities defaulting to R2-only), 15s timeout, inline failure codes |
 | `src/features/server/api/serverValidation.test.ts` | 406 | `node:test` (22): /health routing (ready/setup/down/Termux-unconfigured/invalid), Local + storageModes, R2-only default, malformed/non-Sonic, network/timeout, no-auth probe |
-| `src/features/server/api/setupApi.ts` | 703 | Setup API: `GET /setup/status` (modes), `POST /setup/config` (`X-Setup-Token`, plain fetch), mode/storage/playback/API-key registries, per-mode required keys, patch builder, secret redaction, mode-verifying readiness poll, current-storage probe |
-| `src/features/server/api/setupApi.test.ts` | 771 | `node:test` (39): token validation, headers/payload, modes, locked/configured fields, worker URL, restart polling + mode verification, redaction, current storage |
+| `src/features/server/api/setupApi.ts` | 702 | Setup API: `GET /setup/status` (modes), `POST /setup/config` (`X-Setup-Token`, plain fetch), mode/storage/playback/API-key registries, per-mode required keys, patch builder, secret redaction, mode-verifying readiness poll, current-storage probe |
+| `src/features/server/api/setupApi.test.ts` | 767 | `node:test` (39): token validation, headers/payload, modes, locked/configured fields, worker URL, restart polling + mode verification, redaction, current storage |
 | `src/features/server/api/adminSongsApi.ts` | 643 | Admin songs API: `GET /admin/songs` + `DELETE /admin/songs/:id` (injected Bearer client), entry/list/delete parsers, file-size + last-played + title/subtitle display helpers, local search/sort (size/time/id tie-breakers, no mutation), local delete update with clamped totals, narrow cache invalidation, axios-compatible error mapping |
 | `src/features/server/api/adminSongsApi.test.ts` | 806 | `node:test` (37): entry/list/delete parsing, file sizes, last-played dates, display text, search, both sorts with tie-breakers + non-mutation, totals after delete, GET/DELETE mapping + timeouts + encoding, both cache invalidations |
 | `src/features/server/api/adminStorageApi.ts` | 593 | Admin storage API: `GET`/`POST /admin/storage` (injected Bearer client), admin visibility, mode label, required-fields wrapper (`playbackSecretRequired`), patch builder, dirty check, parsers, unknown-result retry planner, axios-compatible error mapping + secret redaction |
@@ -903,12 +915,12 @@
 | `src/features/server/components/SetupTokenStep.tsx` | 97 | Wizard step 1: setup-token explainer + secure input + validate CTA |
 | `src/features/server/components/SetupStorageStep.tsx` | 306 | Wizard step 2: mode selector (advertised modes only) + R2 fields or local explainer + Termux data-loss warning + no-migration warning + continue CTA; optional admin props (hidden submit, copy overrides) with wizard-identical defaults |
 | `src/features/server/components/SetupPlaybackStep.tsx` | 141 | Wizard step 3: worker stream URL + playback secret (locked/configured variants, worker-match note) + continue CTA; optional admin props (hidden submit, copy overrides) with wizard-identical defaults |
-| `src/features/server/components/SetupApiKeysStep.tsx` | 113 | Wizard step 4: YouTube + Last.fm keys (locked/configured variants) + save CTA |
+| `src/features/server/components/SetupApiKeysStep.tsx` | 102 | Wizard step 4: YouTube key (`go`+submit; locked/configured variants) + save CTA |
 | `src/features/server/components/SetupFinishStep.tsx` | 112 | Wizard step 5: one-shot save/poll progress, retry + back-to-edit on failure |
 | `src/features/server/components/SetupField.tsx` | 97 | Shared wizard field idioms: plain text field (theme muted placeholder), environment-managed note, keep-saved-value note |
 | `src/features/server/hooks/useServerSetup.ts` | 156 | Setup form state + validate → check → atomic commit connect flow (every Continue re-validates via /health; Login review mode prefills current with Continue/Connect CTA; ServerGuard owns wizard/first-launch routing, hook owns same-URL ready follow-ups; attempt/mounted guards; success toasts) |
 | `src/features/server/hooks/useServerSwitch.ts` | 148 | Switch form state + validate → confirm → shared `performServerSwitch()` (unconfigured targets blocked with inline guidance) |
-| `src/features/server/hooks/useSetupWizard.ts` | 581 | Wizard state machine: token → storage (mode + R2/local) → playback (R2 only) → API keys → finish; mode preselect from current storage, local patch + mode-verified poll, local-only step validation, one-shot save + saved-patch-aware retry, memory-only secrets, stale-async guards, poll cancellation; validates the kept session on completion (home/admin-signup with memory-only token); `beforeRemove` releases `setupPending` on abandon |
+| `src/features/server/hooks/useSetupWizard.ts` | 580 | Wizard state machine: token → storage (mode + R2/local) → playback (R2 only) → API key → finish; mode preselect from current storage, local patch + mode-verified poll, local-only step validation, one-shot save + saved-patch-aware retry, memory-only secrets, stale-async guards, poll cancellation; validates the kept session on completion (home/admin-signup with memory-only token); `beforeRemove` releases `setupPending` on abandon |
 | `src/features/server/hooks/useAdminSongs.ts` | 263 | Admin songs state: mount + pull-to-refresh load (memory-only list, failures clear it), local search/sort, one-at-a-time confirmed deletes with row progress and repeat-tap guards, refresh blocked during delete, local totals update + narrow cache invalidation on success, invalidate + reload on unknown results, leaving always allowed |
 | `src/features/server/hooks/useAdminStorage.ts` | 605 | Admin storage state machine: load + mode/R2/playback form (wizard validation) → inline confirm → POST → same-server playback reset (session kept) → 3s wait → mode-verified /health poll → 10s worker wait → success + back to Settings; busy-only Back block (dead sessions exempt), repeat-tap guards, unknown-POST reset + server check + resubmit, poll-timeout check-again, memory-only secrets, stale-async guards |
 | `src/features/server/hooks/useAdminUsers.ts` | 275 | Admin users state: mount + pull-to-refresh load (memory-only list, failures clear it), Pending/Members tabs, immediate approve + confirmed reject/role actions one at a time with repeat-tap guards, refetch after every action incl. failures, inline feedback, 403 → admin-required state + quiet user refresh, leaving always allowed |

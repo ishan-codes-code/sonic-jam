@@ -9,7 +9,7 @@ type UseRecentSongsReturn = {
   clearRecent: () => Promise<void>;
 };
 
-// Thin selector over the pre-hydrated search prefs store: the focus screen
+// Thin selector over the pre-hydrated search prefs store: the search screen
 // reads recents synchronously instead of flashing an empty state while
 // AsyncStorage loads after mount. Public API unchanged.
 export function useRecentSongs(): UseRecentSongsReturn {

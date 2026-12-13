@@ -30,6 +30,7 @@ import AddToPlaylistDrawer from '@/features/library/components/AddToPlaylistDraw
 import { PlaybackLoadingIndicator } from '@/features/playback/components/PlaybackLoadingIndicator';
 import { Icon } from '@/components/ui/icon';
 import { useMiniplayerSwipe } from '../hooks/useMiniplayerSwipe';
+import { MINIPLAYER_CARD_HEIGHT, MINIPLAYER_TAB_BAR_OFFSET } from '../constants';
 
 /**
  * MiniplayerScreen
@@ -45,6 +46,10 @@ const SHADOW_STYLE = {
     shadowOpacity: 0.5,
     shadowRadius: 16,
     elevation: 16,
+};
+const CARD_STYLE = {
+    ...SHADOW_STYLE,
+    height: MINIPLAYER_CARD_HEIGHT,
 };
 const FALLBACK_GRADIENT_COLORS = ["#1c1c1f", "#000000"] as const;
 // Artwork crossfade and card background ease, kept near the 220ms text
@@ -81,10 +86,7 @@ export default function MiniplayerScreen() {
         skipToPreviousItem,
     });
 
-    // Tab bar height = pt-2.5(10) + tabItem(~47) + paddingBottom(max safeArea, 8)
-    // Updated height to account for the taller pt-14 (56px) tab bar padding
-    const TAB_BAR_CONTENT_HEIGHT = 56;
-    const bottomOffset = TAB_BAR_CONTENT_HEIGHT + Math.max(insets.bottom, 8);
+    const bottomOffset = MINIPLAYER_TAB_BAR_OFFSET + Math.max(insets.bottom, 8);
 
     // Playback State (position/duration live in MiniplayerProgress so ticks
     // don't re-render this component)
@@ -190,8 +192,8 @@ export default function MiniplayerScreen() {
                 activeOpacity={0.95}
                 onPress={handleNavigateToPlayer}
                 onLayout={onCardLayout}
-                className="h-[62px] rounded-xl overflow-hidden border border-white/5 shadow-2xl"
-                style={SHADOW_STYLE}
+                className="rounded-xl overflow-hidden border border-white/5 shadow-2xl"
+                style={CARD_STYLE}
             >
                 {/* Background Layer */}
                 <Animated.View

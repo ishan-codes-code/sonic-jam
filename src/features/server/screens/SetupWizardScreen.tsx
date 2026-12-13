@@ -22,7 +22,7 @@ const ALL_STEPS: { key: SetupWizardStep; title: string }[] = [
   { key: 'token', title: 'Setup token' },
   { key: 'storage', title: 'Storage' },
   { key: 'playback', title: 'Playback' },
-  { key: 'apikeys', title: 'API keys' },
+  { key: 'apikeys', title: 'API key' },
   { key: 'finish', title: 'Finish' },
 ];
 

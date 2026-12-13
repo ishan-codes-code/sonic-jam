@@ -39,8 +39,8 @@ Implementation: `src/features/server/api/setupApi.ts`
 - Body: a flat JSON object of string values using only these keys —
   `STORAGE_MODE` (new backends only, `"local"` or `"r2"`),
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_BUCKET`,
-  `WORKER_STREAM_URL`, `JWT_PLAYBACK_SECRET`, `YOUTUBE_API_KEY`,
-  `LASTFM_API_KEY`. Unknown keys, locked keys, non-string values, and empty
+  `WORKER_STREAM_URL`, `JWT_PLAYBACK_SECRET`, `YOUTUBE_API_KEY`.
+  Unknown keys, locked keys, non-string values, and empty
   patches are rejected. The wizard sends every entered value in ONE request
   on Finish and never sends blanks or environment-locked keys. Values go out
   verbatim apart from trimming surrounding whitespace, so the playback
@@ -48,7 +48,7 @@ Implementation: `src/features/server/api/setupApi.ts`
   - R2 mode sends the R2 + playback + API-key values as before, plus
     `STORAGE_MODE: "r2"` only when the backend advertised modes. Older
     backends get the byte-identical pre-existing patch (no `STORAGE_MODE`).
-  - Local mode sends `STORAGE_MODE: "local"` plus the YouTube/Last.fm keys
+  - Local mode sends `STORAGE_MODE: "local"` plus the YouTube API key
     only — never R2 credentials, `WORKER_STREAM_URL`, or
     `JWT_PLAYBACK_SECRET` (the backend generates and persists the playback
     secret on a local save).
@@ -102,8 +102,7 @@ Implementation: `src/features/server/api/setupApi.ts`
    Step 3 (R2 only) collects `WORKER_STREAM_URL` (must be a valid http(s)
    URL) and `JWT_PLAYBACK_SECRET` (masked; must match the Cloudflare
    worker).
-   Step 4 collects `YOUTUBE_API_KEY` and `LASTFM_API_KEY` (both masked) in
-   both modes.
+   Step 4 collects `YOUTUBE_API_KEY` (masked) in both modes.
    Every field is required unless already configured (blank keeps the saved
    value) or environment-locked (shown as managed). Steps validate locally
    and save nothing; entered values survive back-navigation and retries.
