@@ -39,7 +39,7 @@ File-based routing (expo-router), one Axios client, Zustand for client state, Re
 4. Do NOT edit only one side of a duplicated pair: foreground `PlaybackSync` + background `trackPlayerService` both handle `MediaItemTransition`; `apiClient` 401-refresh + `tokenManager.ensureFreshToken()` both refresh tokens.
 5. Do NOT build on dead code: `findAddToQueueInsertIndex`, `extendQueue`, `syncQueueTokens`, `RepeatManager.handlePlaybackEnd`, `SocialAuthButtons` (no handlers, unused).
 6. Keep routes thin. Business logic lives in `src/features/`, shared UI in `src/components/`, theme in `src/lib/`.
-7. Verify with the repo's own flows: boot gate (`VersionGuard` + `AuthGuard`), login → feed → play → queue → playlist → logout. There is no committed test suite (verified: no tests found in repo).
+7. Verify with the repo's own flows: boot gate (`VersionGuard` + `AuthGuard`), login → feed → play → queue → playlist → logout. Pure-helper `node:test` suites live beside the modules they pin (see Testing philosophy).
 
 ## Architecture lock
 
@@ -65,8 +65,8 @@ architectural baseline. These rules are non-negotiable:
 - Do not split files artificially just to satisfy a line limit.
 - Do not perform large-scale file splitting without approval.
 - Use the baseline counts in `docs/FILE_INVENTORY.md` to detect unusual growth. Current largest
-  (non-test): `usePlayer.ts` (1,192), `smartQueueService.ts` (787), `setupApi.ts` (703),
-  `adminSongsApi.ts` (643). Growth beyond ~20% in any file should prompt a baseline refresh.
+  (non-test): `smartQueueService.ts` (795), `setupApi.ts` (702), `adminSongsApi.ts` (643),
+  `playOrder.ts` (636). Growth beyond ~20% in any file should prompt a baseline refresh.
 
 ## Task execution protocol
 
@@ -81,10 +81,14 @@ Follow `docs/TASK_PROTOCOL.md` on every task. The short version:
 
 ## Testing philosophy
 
-Lightweight only. This repo has no test suite and we are not building one now.
+Lightweight only. Pure-helper suites exist (`node:test`, beside the module under test, compiled via
+`tsconfig.test.json`); there is no app-level/e2e suite and we are not building one now.
 
-- Routine checks: `npx tsc --noEmit` (clean baseline) and `npx expo lint` (red baseline: 26 errors,
-  105 warnings — see `docs/TOOLING.md`). Invoke both directly; the `npm run` wrappers are broken.
+- Routine checks: `npx tsc --noEmit` (clean baseline), the node suites
+  (`npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build`, then
+  `NODE_PATH=<repo>/node_modules node --test /tmp/sonic-test-build/.../*.test.js`), and
+  `npx expo lint` (red baseline: 26 errors, 105 warnings — see `docs/TOOLING.md`). Invoke them
+  directly; the `npm run` wrappers are broken.
 - Do not add test infrastructure, extensive tests, or CI unless explicitly requested.
 - Manual verification is done separately by the project owner.
 
