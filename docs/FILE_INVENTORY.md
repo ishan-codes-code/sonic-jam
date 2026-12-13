@@ -511,6 +511,14 @@
 > `go`+submit, API-key copy singular). Deleted rows dropped; app/search/
 > server/playback section totals + touched rows refreshed to the tree.
 > Working tree: **324 files, 43,958 lines**. Re-baseline on commit.
+> Structural delta (feat/search-simplify, review fixes on `b5f8e77`):
+> +`miniplayer/constants.ts` (18, import-free layout-metrics leaf) used by
+> `MiniplayerScreen` + every tab list (search/library/history/home/
+> downloads/collection; +`insets.bottom` without bottom safe-area);
+> recents blank until hydrated; search input `mt-2` dropped; API-key step
+> copy singular. Miniplayer section reconciled (hook row added);
+> touched sections + rows refreshed to the tree.
+> Working tree: **325 files, 43,992 lines**. Re-baseline on commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -654,7 +662,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 8 files, 1,593 lines
+## `src/features/collections` — 8 files, 1,594 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -665,7 +673,7 @@
 | `src/features/collections/components/SongListCard.tsx` | 239 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers) † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 163 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) + pure `mapHomeSectionToCollection` |
-| `src/features/collections/screens/CollectionScreen.tsx` | 621 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; row queue handlers; youtubeId active match; resolution-aware skip) † |
+| `src/features/collections/screens/CollectionScreen.tsx` | 622 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; row queue handlers; youtubeId active match; resolution-aware skip) † |
 
 ## `src/features/drawer` — 5 files, 272 lines
 
@@ -677,7 +685,7 @@
 | `src/features/drawer/hooks/useDrawer.ts` | 15 | `useBottomSheet()` open/close accessor |
 | `src/features/drawer/store/drawerStore.ts` | 46 | Drawer open state + content + snap points |
 
-## `src/features/history` — 5 files, 502 lines
+## `src/features/history` — 5 files, 505 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -685,9 +693,9 @@
 | `src/features/history/api/historyApi.ts` | 22 | `fetchHistory()` paged GET + `deleteHistoryEvent()` |
 | `src/features/history/hooks/useHistory.ts` | 32 | Infinite history query + delete mutation |
 | `src/features/history/components/HistorySongCard.tsx` | 283 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
-| `src/features/history/screens/HistoryScreen.tsx` | 140 | History list screen (also the Recents tab) † |
+| `src/features/history/screens/HistoryScreen.tsx` | 143 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 17 files, 1,912 lines
+## `src/features/home` — 17 files, 1,915 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -695,7 +703,7 @@
 | `src/features/home/types/index.ts` | 71 | iTunes RSS V2 feed types + backend home-section types |
 | `src/features/home/api/feed.api.ts` | 96 | `fetchTopSongs()`/`fetchTopAlbums()` (25) from Apple RSS + `fetchHomeSection()` from `GET /home/<section>` |
 | `src/features/home/hooks/useFeedSections.ts` | 110 | Chart + personalised-section queries (`['home', section]`, persisted hydration, focus-stale refetch) |
-| `src/features/home/screens/HomeFeedScreen.tsx` | 208 | Virtualised section `FlatList` composition root (per-section query owners) † |
+| `src/features/home/screens/HomeFeedScreen.tsx` | 211 | Virtualised section `FlatList` composition root (per-section query owners) † |
 | `src/features/home/utils/homeFeed.ts` | 180 | Pure mix identity/payload + row mappers + storage-key builder + stored-section parse/restore |
 | `src/features/home/utils/homeSectionStorage.ts` | 56 | AsyncStorage persistence for `/home/*` responses (server+user scoped) |
 | `src/features/home/utils/homeFeed.test.ts` | 235 | `node:test` (15): identities, payloads, covers, ytm/storage keys, identity-drop + stale-restore rules |
@@ -708,7 +716,7 @@
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
-## `src/features/library` — 15 files, 1,221 lines
+## `src/features/library` — 15 files, 1,231 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -716,7 +724,7 @@
 | `src/features/library/types/index.ts` | 53 | `Playlist`, payloads, `PlaylistWithSongs` (+`playbackToken`), `PlaylistSong` (+pending `jobId`) |
 | `src/features/library/api/library.api.ts` | 71 | `libraryApi`: playlist CRUD + song add/remove + lookups |
 | `src/features/library/hooks/useLibrary.ts` | 116 | Playlists query + all playlist mutations with invalidation |
-| `src/features/library/screens/LibraryScreen.tsx` | 265 | Library tab screen † |
+| `src/features/library/screens/LibraryScreen.tsx` | 267 | Library tab screen † |
 | `src/features/library/components/AddPlaylistModal.tsx` | 197 | Create-playlist modal † |
 | `src/features/library/components/AddToPlaylistDrawer.tsx` | 131 | Bottom-sheet song→playlist picker † |
 | `src/features/library/components/DeletePlaylistDialog.tsx` | 79 | Delete confirmation dialog † |
@@ -753,11 +761,13 @@
 | `src/features/lyrics/components/PlainLyrics.tsx` | 22 | Unsynced scroll text (16/64 content padding) + muted "not synced" caption (no highlight/seek) |
 | `src/features/lyrics/components/SyncedLyrics.tsx` | 578 | Auto-scrolling synced list, UI-thread throughout (rows observe the activeIndex SharedValue directly, 220ms opacity, zero cell re-renders, row a11y label/hint; Animated.FlatList + animated scroll handler, runOnUI snap/glide scrollTo (700ms sheet ease), layout-gated settle via `resolveSettleSnap`, dynamic 0.35H/0.48H edge-clear padding, 40/20/15 tuning, measured-offset fallback scrollToIndex (animated respects reduce motion), retry cancelled on drag + ref-rechecked + snap-preserving, manual-scroll pill + 6s resume, tap-to-seek, edge fades (MaskedView iOS / native fadingEdgeLength Android) + kill switch) |
 
-## `src/features/miniplayer` — 2 files, 693 lines
+## `src/features/miniplayer` — 3 files, 713 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 216 | Persistent mini player (artwork, toggle, playlist shortcut; progress bar owns its own position/duration subscription) |
+| `src/features/miniplayer/constants.ts` | 18 | Import-free layout-metrics leaf (tab-bar offset, card height, list bottom padding) shared by the card + every tab list |
+| `src/features/miniplayer/hooks/useMiniplayerSwipe.ts` | 378 | UI-thread text-block swipe (next/previous; text-only follow + commit choreography, marquee pause, haptics) † |
+| `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 317 | Persistent mini player (artwork crossfade + extracted-color background, marquee title/artist, toggle, playlist shortcut, swipe prev/next; progress bar owns its own position/duration subscription; geometry from `constants.ts`) |
 
 ## `src/features/playback` — 74 files, 11,648 lines
 
@@ -834,7 +844,7 @@
 | `src/features/playback/components/PlayerSeek.tsx` | 183 | Seek slider (crisp-white track/thumb, −14 edge-compensated, tabular-nums timestamps at column edges, post-release hold vs the 1s poll keyed to the current song, failed seeks install no hold) + time labels |
 | `src/features/playback/components/SleepTimerDrawer.tsx` | 164 | Sleep-timer options drawer † |
 | `src/features/playback/components/SongInfoDrawer.tsx` | 122 | Compact song header + menu-pattern action rows (icon + title + chevron), no scroll |
-## `src/features/processing` — 9 files, 584 lines
+## `src/features/processing` — 9 files, 585 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -843,7 +853,7 @@
 | `src/features/processing/hooks/useJobActions.tsx` | 100 | Job actions (retry/dismiss/play) for job cards † |
 | `src/features/processing/hooks/useJobProgress.ts` | 28 | Per-job fake-progress ticker (500ms) |
 | `src/features/processing/hooks/useProcessingJobs.ts` | 49 | Groups `useJobStore` jobs by active section |
-| `src/features/processing/screens/ProcessingScreen.tsx` | 133 | Job-center list screen † |
+| `src/features/processing/screens/ProcessingScreen.tsx` | 134 | Job-center list screen † |
 | `src/features/processing/components/ProcessingJobCard.tsx` | 193 | Job card with status icon + progress copy † |
 | `src/features/processing/utils/progress.ts` | 42 | `getDisplayStatus()` + time-based `getFakeProgress()` |
 | `src/features/processing/utils/song.ts` | 30 | `getArtistsText()`, `toRemoteSong()`, `formatDuration()` |
@@ -856,7 +866,7 @@
 | `src/features/profile/components/ProfileAvatar.tsx` | 49 | Memoized avatar button † |
 | `src/features/profile/screens/ProfileScreen.tsx` | 147 | Account display + logout + version footer |
 
-## `src/features/search` — 25 files, 1,550 lines
+## `src/features/search` — 25 files, 1,554 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -882,7 +892,7 @@
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
 | `src/features/search/hooks/useSearchQuery.ts` | 32 | Debounced (300ms) search query (iTunes + YTM fallback, forced-YTM source, live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/SearchScreen.tsx` | 262 | Single search screen (avatar+title header, inline input with no auto-focus, source chips while typing, results/recents with stable row callbacks, shared miniplayer-clearing list inset, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
+| `src/features/search/screens/SearchScreen.tsx` | 266 | Single search screen (avatar+title header, inline input with no auto-focus, source chips while typing, results/recents with stable row callbacks, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
 | `src/features/search/components/SearchSourceChips.tsx` | 52 | Memoized Default/YouTube Music source chips (className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 

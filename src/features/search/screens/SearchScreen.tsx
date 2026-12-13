@@ -29,15 +29,16 @@ import type { PlaySongMetadata } from '@/features/playback/types';
 import SongListCard from '../../../components/RemoteSongListCard';
 import { Icon } from '@/components/ui/icon';
 import { usePlayer } from '@/features/playback';
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 
 // ─── Fixed item height — must match SongListCard exactly ──────────────────────
 const ITEM_HEIGHT = 64;
 
 // ─── Static styles — never re-created on render ───────────────────────────────
 const styles = StyleSheet.create({
-    // Bottom inset clears the tab bar + miniplayer (same as the library/history
-    // tab lists); shared by the results and recent lists.
-    listContent: { paddingBottom: 100 },
+    // Bottom inset clears the tab bar + miniplayer (shared with every tab
+    // list); SafeAreaView already applies the bottom edge, so no inset term.
+    listContent: { paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING },
 });
 
 export default function SearchScreen() {
@@ -47,6 +48,7 @@ export default function SearchScreen() {
     const { ytmEnabled } = useYtmSearchEnabled();
     const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes');
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
+    const recentsHydrated = useSearchPrefsStore((s) => s.recents.hydrated);
     const { play, playNext, addToQueue } = usePlayer();
 
     const handleSongPlay = useCallback((song: CleanedSearchResult) => {
@@ -153,7 +155,7 @@ export default function SearchScreen() {
             </View>
 
             {/* ── Search input (no auto-focus: the keyboard opens on tap) ────── */}
-            <View className="mx-4 mt-2 mb-1">
+            <View className="mx-4 mb-1">
                 <View className="flex-row items-center bg-[#282828] h-11 rounded-xl px-3">
                     <Search size={18} color="#9ca3af" />
                     <TextInput
@@ -220,7 +222,9 @@ export default function SearchScreen() {
                         </Text>
                     </View>
 
-                ) : (
+                ) : // Blank until the stored recents read succeeds: "No
+                // recent songs" renders only for a confirmed-empty list.
+                !recentsHydrated ? null : (
                     <>
                         {recentSongs.length > 0 ? (
                             <View className="flex-1 pt-4">

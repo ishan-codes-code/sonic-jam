@@ -37,7 +37,7 @@ export function SetupApiKeysStep({
         API key
       </Text>
       <Text className="mb-7 text-[13px] font-heading leading-relaxed text-muted-foreground">
-        This key powers search and metadata. Every field is required —
+        This key powers search and metadata. It is required —
         continuing saves everything at once.
       </Text>
 

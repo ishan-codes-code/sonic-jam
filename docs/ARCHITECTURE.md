@@ -561,6 +561,19 @@
   §7 app/search/server/playback rows refreshed to the tree. Baseline hash
   untouched (full re-baseline stays due as its own commit). Working tree:
   **324 files, 43,958 lines**. Re-baseline on commit.
+- Structural delta (feat/search-simplify, review fixes on `b5f8e77`):
+  +`miniplayer/constants.ts` (18, import-free leaf: tab-bar offset 56,
+  card height 62, list bottom padding 130) used by `MiniplayerScreen` and
+  every tab list (search results/recents, library, history, home feed,
+  downloads, collection; +`insets.bottom` where the screen lacks bottom
+  safe-area handling); recents render blank until hydrated ("No recent
+  songs" only after a confirmed-empty read, no spinner); search input
+  `mt-2` dropped (24px gap); API-key step copy singular. Suites 612
+  green, `tsc --noEmit` clean, lint 20E/91W (baseline-red, no new
+  problems). §7 miniplayer/library/history/home/processing/collections/
+  search rows refreshed to the tree. Baseline hash untouched (full
+  re-baseline stays due as its own commit). Working tree: **325 files,
+  43,992 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -741,7 +754,9 @@ src/features/
 │   └── components/LyricsView.tsx  components/SyncedLyrics.tsx
 │       components/ActiveLineTracker.tsx  components/PlainLyrics.tsx
 │       components/LyricsStates.tsx  components/LyricsToggleButton.tsx
-├── miniplayer/                   # persistent mini player (1 file)
+├── miniplayer/                   # persistent mini player (3 files)
+│   ├── constants.ts              # layout metrics leaf (tab-bar offset, card height, list padding)
+│   ├── hooks/useMiniplayerSwipe.ts  # UI-thread text-block swipe (next/previous)
 │   └── screens/MiniplayerScreen.tsx
 ├── playback/                     # audio engine + queue + radio (66 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
@@ -835,7 +850,8 @@ Known boundary crossings (do not widen without an ADR): `library` invalidates `c
 `processing` reads `playback` job store; `playback/smartQueue` imports `search` utils; `collections` calls
 `libraryApi`; `miniplayer` opens `library` drawers; `apiClient` imports the Toast singleton;
 `playback`↔`lyrics`: PlayerScreen composes the lyrics view, corrections invalidate `lyricsKeys` via the
-exported key factory, and the synced list seeks via `usePlayer`.
+exported key factory, and the synced list seeks via `usePlayer`; tab lists import the `miniplayer`
+layout constants (import-free leaf).
 
 ## 6. Shared module locations
 
@@ -863,17 +879,17 @@ exported key factory, and the synced list seeks via `usePlayer`.
 | `src/features/app-validations` | 7 | 1,053 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 22 | 2,080 |
-| `src/features/collections` | 8 | 1,593 |
+| `src/features/collections` | 8 | 1,594 |
 | `src/features/drawer` | 5 | 272 |
-| `src/features/history` | 5 | 502 |
-| `src/features/home` | 17 | 1,912 |
-| `src/features/library` | 15 | 1,221 |
+| `src/features/history` | 5 | 505 |
+| `src/features/home` | 17 | 1,915 |
+| `src/features/library` | 15 | 1,231 |
 | `src/features/lyrics` | 18 | 1,308 |
-| `src/features/miniplayer` | 2 | 693 |
+| `src/features/miniplayer` | 3 | 713 |
 | `src/features/playback` | 74 | 11,648 |
-| `src/features/processing` | 9 | 584 |
+| `src/features/processing` | 9 | 585 |
 | `src/features/profile` | 3 | 197 |
-| `src/features/search` | 25 | 1,550 |
+| `src/features/search` | 25 | 1,554 |
 | `src/features/server` | 39 | 13,028 |
 | `src/features/settings` | 3 | 242 |
 | `src/features/song` | 4 | 432 |
