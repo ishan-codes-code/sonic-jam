@@ -101,7 +101,6 @@ export type TrackSource =
   | "play"
   | "playNext"
   | "addToQueue"
-  | "enqueue"
   | "playlist";
 
 // Extends RNTP's Track so the player always has your Song attached
@@ -168,7 +167,6 @@ export type PlaybackState = {
 
   // Repeat mode
   repeatMode: ExtendedRepeatMode;
-  repeatOnceUsed: boolean; // Tracking if the "once" repeat has been triggered for the current track
 
   // Shuffle
   shuffleEnabled: boolean;

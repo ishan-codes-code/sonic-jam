@@ -44,7 +44,6 @@ type PlaybackActions = {
 
   // Repeat
   setRepeatMode: (mode: ExtendedRepeatMode) => void;
-  setRepeatOnceUsed: (used: boolean) => void;
 
   // Shuffle
   setShuffleEnabled: (enabled: boolean) => void;
@@ -75,7 +74,6 @@ const initialState: PlaybackState = {
   streamUrl: null,
   pendingJobId: null,
   repeatMode: "off",
-  repeatOnceUsed: false,
   shuffleEnabled: false,
   sleepTimer: null,
   trackMap: {},
@@ -199,7 +197,6 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
       }),
 
     setRepeatMode: (repeatMode) => set({ repeatMode }),
-    setRepeatOnceUsed: (repeatOnceUsed) => set({ repeatOnceUsed }),
     setShuffleEnabled: (shuffleEnabled) =>
       set((state) =>
         state.shuffleEnabled === shuffleEnabled ? state : { shuffleEnabled },

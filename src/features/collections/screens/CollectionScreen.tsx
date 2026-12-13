@@ -1,16 +1,17 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { BackHandler, View, ActivityIndicator, Platform } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { mapHomeSectionToCollection, useCollection } from '../hooks/useCollection';
+import { useCollectionPlayback } from '../hooks/useCollectionPlayback';
+import { useCollectionActions } from '../hooks/useCollectionActions';
 import { useHomeSection } from '@/features/home/hooks/useFeedSections';
 import { MIX_SECTION_IDS } from '@/features/home/types';
 import type { HomeSectionId } from '@/features/home/types';
-import type { PlaySongDto, PlaySongMetadata } from '@/features/playback/types';
 import { CollectionAlbumHeader } from '../components/CollectionAlbumHeader';
 import { StickyCollectionHeader } from '../components/StickyCollectionHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Collection, CollectionTrack } from '../types';
+import { CollectionTrack } from '../types';
 import Animated, {
     useSharedValue,
     useAnimatedScrollHandler,
@@ -18,54 +19,19 @@ import Animated, {
 import { useArtworkColors, FALLBACK_ARTWORK_COLORS } from '@/features/artwork-colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import AnimatedPressable from '@/components/AnimatedPressable';
-import { AlertCircle, RefreshCw, Music2, Share2, Pencil, Trash2, Play } from 'lucide-react-native';
+import { AlertCircle, RefreshCw, Music2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
-import { randomStartIndex } from '@/features/playback/utils/playOrder';
 import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import SongListCard from '../components/SongListCard';
-import * as Haptics from 'expo-haptics';
-import { useAuth } from '@/features/auth';
-import { useToast } from '@/features/Toast/hooks/useToast';
-import { useBottomSheet } from '@/features/drawer';
-import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
-import { useLibrary } from '@/features/library/hooks/useLibrary';
-import { Playlist } from '@/features/library/types';
 import { AddPlaylistModal } from '@/features/library/components/AddPlaylistModal';
 import { DeletePlaylistDialog } from '@/features/library/components/DeletePlaylistDialog';
-import { Share } from 'react-native';
-import { MEDIA_URL } from '@/api/apiClient';
-import { isAxiosError } from 'axios';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const HEADER_THRESHOLD = 200;
 const ITEM_HEIGHT = 64;
-// Backend song ids are UUIDs; the server 500s on malformed ids instead of 400,
-// so never send a non-UUID to the remove endpoint.
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 // ─── Screen ───────────────────────────────────────────────────────────────────
-
-/**
- * Play payload for a mix track: server songs by songId; everything else by
- * youtubeId (preferred) or trackKey — never as an externalId. Null when the
- * track carries no usable identity (mapper drops those rows, so this is a
- * defensive guard only).
- */
-function buildMixTrackPayload(track: CollectionTrack): PlaySongMetadata | { songId: string } | null {
-    if (track.songId) return { songId: track.songId };
-    const seconds = Number(track.duration);
-    const base = {
-        trackName: track.title,
-        artistName: track.artist,
-        image: track.artwork,
-        duration: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined,
-    };
-    if (track.youtubeId) return { ...base, youtubeId: track.youtubeId };
-    if (track.trackKey) return { ...base, trackKey: track.trackKey };
-    return null;
-}
 
 type CollectionFromTab = 'home' | 'library' | 'search';
 
@@ -153,126 +119,6 @@ export const CollectionScreen = () => {
         }, []),
     );
 
-    const { user } = useAuth();
-    const toast = useToast();
-    const { open, close } = useBottomSheet();
-    const { deletePlaylist, isDeleting, updatePlaylist, isUpdating, removeSongFromPlaylist, isRemoving } = useLibrary();
-
-    const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
-    const [playlistToEdit, setPlaylistToEdit] = useState<Playlist | null>(null);
-
-    const handleUpdatePlaylist = async (data: { name?: string; description?: string; isPublic?: boolean }) => {
-        if (!playlistToEdit) return;
-        try {
-            await updatePlaylist({
-                playlistId: playlistToEdit.id,
-                payload: data
-            });
-            setPlaylistToEdit(null);
-            toast.success('Playlist updated');
-            refetch();
-        } catch (error) {
-            toast.error('Failed to update playlist');
-        }
-    };
-
-    const confirmDelete = async () => {
-        if (!playlistToDelete) return;
-
-        try {
-            await deletePlaylist(playlistToDelete.id);
-            toast.success('Playlist deleted');
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            router.replace('/library');
-        } catch (error) {
-            toast.error('Failed to delete playlist');
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        } finally {
-            setPlaylistToDelete(null);
-        }
-    };
-    const shareCollection = useCallback(async () => {
-        if (!collection || collection.isMix) return;
-        if (!collection.isRemote && !collection.isPublic) {
-            toast.error('Only public collections can be shared');
-            return;
-        }
-        try {
-            await Share.share({
-                title: 'Sonic',
-                message:
-                    `Listening to ${collection.title} ${collection.type} on Sonic 🎵\n${MEDIA_URL}/collections/${collection.id}?isRemote=${collection.isRemote}`,
-                url: `${MEDIA_URL}/collections/${collection.id}?isRemote=${collection.isRemote}`, // mainly for iOS
-            });
-        } catch (error) {
-            toast.error('Something went worng');
-            return;
-        }
-    }, [collection, MEDIA_URL, toast]);
-
-    const handleMorePress = useCallback(() => {
-        // Mixes are read-only: no share/edit/delete drawer.
-        if (!collection || collection.isMix || collection.type !== 'playlist') return;
-
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-        const isOwner = user?.id === collection.user?.id;
-
-        const actions = [
-            {
-                label: 'Share ',
-                icon: <Icon as={Share2} size={20} className='text-foreground' />,
-                onPress: () => {
-                    close();
-                    shareCollection()
-                }
-            }
-        ];
-
-        const mappedPlaylist: Playlist = {
-            id: collection.id,
-            name: collection.title,
-            description: collection.description ?? null,
-            thumbnailUrl: Array.isArray(collection.artwork)
-                ? collection.artwork
-                : (collection.artwork ? [collection.artwork] : null),
-            isPublic: collection.isPublic ?? false,
-            createdAt: collection.releaseDate ?? '',
-            isSystem: collection.isSystem ?? false,
-        };
-
-        if (isOwner) {
-            actions.push({
-                label: "Edit Playlist",
-                icon: <Icon as={Pencil} size={20} className='text-foreground' />,
-                onPress: () => {
-                    close();
-                    setPlaylistToEdit(mappedPlaylist);
-                }
-            });
-
-            if (!collection.isSystem) {
-                actions.push({
-                    label: 'Delete Playlist',
-                    icon: <Icon as={Trash2} size={20} className='text-foreground' />,
-                    onPress: () => {
-                        close();
-                        setPlaylistToDelete(mappedPlaylist);
-                    }
-                });
-            }
-        }
-
-        open(
-            <OptionsDrawer
-                image={mappedPlaylist.thumbnailUrl ?? []}
-                title={mappedPlaylist.name}
-                subtitle={mappedPlaylist.description || "Playlist"}
-                actions={actions}
-            />
-        );
-    }, [collection, user?.id, open, close, isThisQueueActive, shareCollection]);
-
     const artworkUrl = useMemo(() => {
         if (!collection?.artwork) return undefined;
         if (Array.isArray(collection.artwork)) {
@@ -295,140 +141,38 @@ export const CollectionScreen = () => {
 
     const { play, playPlaylist, playNext, addToQueue, skipToPlaylistIndex, removeFromQueueBySongId } = usePlayer();
 
-    // Stable queue handlers for the rows (rows must not call usePlayer()).
-    const handlePlayNext = useCallback((payload: PlaySongDto) => {
-        void playNext(payload);
-    }, [playNext]);
+    const { handlePlay, handleSongPress, handlePlayNext, handleAddToQueue } =
+        useCollectionPlayback({
+            collection,
+            rawSongs,
+            playbackToken,
+            isThisQueueActive,
+            play,
+            playPlaylist,
+            playNext,
+            addToQueue,
+            skipToPlaylistIndex,
+        });
 
-    const handleAddToQueue = useCallback((payload: PlaySongDto) => {
-        void addToQueue(payload);
-    }, [addToQueue]);
-
-    // ── Play all ─────────────────────────────────────────────────────────────
-    const handlePlay = useCallback(() => {
-        if (!collection || collection.tracks.length === 0) return;
-
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-        if (collection.isMix) {
-            // Mix play-all kicks off the first track by its own identity
-            // (songId / youtubeId / trackKey — never externalId).
-            const payload = buildMixTrackPayload(collection.tracks[0]);
-            if (payload) play(payload);
-            return;
-        }
-
-        if (!collection.isRemote && rawSongs?.length) {
-            // Local playlist — play the full queue at once. Header Play with
-            // shuffle on starts on a random song (a tap starts on itself).
-            const start = usePlaybackStore.getState().shuffleEnabled
-                ? randomStartIndex(rawSongs.length, Math.random)
-                : 0;
-            playPlaylist(rawSongs, start, collection.id, playbackToken);
-        } else {
-            // Remote album — kick off the first track; subsequent tracks
-            // are played individually as the user taps them
-            const first = collection.tracks[0];
-            play({
-                trackName: first.title,
-                artistName: first.artist,
-                image: first.artwork,
-                externalId: first.id,
-                duration: Number(first.duration),
-            });
-        }
-    }, [collection, rawSongs, playbackToken, play, playPlaylist]);
-
-    // Only the owner may remove songs — never on remote collections,
-    // someone else's playlist, or personalised mixes. (Favorites included:
-    // there is no separate like/unlike flow in the app, so nothing to desync.)
-    const canRemoveSongs = !!collection &&
-        !collection.isMix &&
-        collection.type === 'playlist' &&
-        !collection.isRemote &&
-        !!user?.id &&
-        user.id === collection.user?.id;
-
-    // Keep the active native queue aligned with the refreshed list (by identity,
-    // never by index) so later identity-based taps keep landing on the right
-    // track. No-op unless this playlist's queue is the active one; the
-    // currently playing item is always left in place.
-    const syncQueueAfterRemoval = useCallback(async (songId: string) => {
-        if (isThisQueueActive) {
-            await removeFromQueueBySongId(songId);
-        }
-    }, [isThisQueueActive, removeFromQueueBySongId]);
-
-    // ── Remove song from playlist ─────────────────────────────────────────────
-    const handleRemoveSong = useCallback(async (track: CollectionTrack) => {
-        if (!collection || isRemoving) return;
-        const songId = track.songId;
-        if (!songId || !UUID_REGEX.test(songId)) return;
-
-        try {
-            await removeSongFromPlaylist({ playlistId: collection.id, songId });
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            // Success toast ("Song removed from playlist") comes from the
-            // apiClient response interceptor — no manual toast (exactly one).
-            await syncQueueAfterRemoval(songId);
-        } catch (error) {
-            // A 404 right after a successful removal (double tap, retry) means
-            // the song is already gone — not a user-facing failure. The
-            // interceptor stays silent for it; onSettled already refetched.
-            if (
-                isAxiosError(error) &&
-                error.response?.status === 404 &&
-                error.response?.data?.message === 'Song not found in playlist'
-            ) {
-                await syncQueueAfterRemoval(songId);
-                return;
-            }
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-            // Error toast comes from the apiClient interceptor — no duplicate.
-        }
-    }, [collection, isRemoving, removeSongFromPlaylist, syncQueueAfterRemoval]);
-
-    // ── Song press ───────────────────────────────────────────────────────────
-    const handleSongPress = useCallback((track: CollectionTrack) => {
-        if (collection?.isMix) {
-            // Mix tracks resolve by their own identity only: songId plays
-            // the server song; otherwise youtubeId/trackKey metadata —
-            // never externalId.
-            const payload = buildMixTrackPayload(track);
-            if (payload) play(payload);
-            return;
-        }
-
-        const index = collection?.tracks.findIndex((t) => t.id === track.id) ?? -1;
-
-        if (collection && !collection.isRemote && rawSongs?.length && index !== -1) {
-            if (isThisQueueActive) {
-                // Playlist taps go by song identity, not collection index:
-                // native positions diverge from playlist positions while
-                // pending tracks resolve, while shuffled, and under manual
-                // picks — and shuffle-on taps reshuffle after the tapped song.
-                void skipToPlaylistIndex(rawSongs, index, collection.id, playbackToken);
-            } else {
-                // Play playlist starting from this index
-                playPlaylist(rawSongs, index, collection.id, playbackToken);
-            }
-            return;
-        }
-
-        if (track.songId) {
-            // Local playlist track fallback — use server song id
-            play({ songId: track.songId });
-        } else {
-            // Remote iTunes track — use externalId (iTunes track id)
-            play({
-                trackName: track.title,
-                artistName: track.artist,
-                image: track.artwork,
-                externalId: track.id,
-                duration: Number(track.duration),
-            });
-        }
-    }, [play, playPlaylist, skipToPlaylistIndex, collection, isThisQueueActive, rawSongs, playbackToken]);
+    const {
+        playlistToDelete,
+        setPlaylistToDelete,
+        playlistToEdit,
+        setPlaylistToEdit,
+        handleUpdatePlaylist,
+        confirmDelete,
+        handleMorePress,
+        handleRemoveSong,
+        canRemoveSongs,
+        isRemoving,
+        isDeleting,
+        isUpdating,
+    } = useCollectionActions({
+        collection,
+        refetch,
+        isThisQueueActive,
+        removeFromQueueBySongId,
+    });
 
     // ── List ─────────────────────────────────────────────────────────────────
     const renderItem = useCallback(

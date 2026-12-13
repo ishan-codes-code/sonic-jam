@@ -3,7 +3,6 @@ import {
   View,
   Text,
   FlatList,
-  Dimensions,
   LayoutAnimation,
 } from 'react-native';
 
@@ -29,9 +28,7 @@ import { DeletePlaylistDialog } from '../components/DeletePlaylistDialog';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import AnimatedPressable from '@/components/AnimatedPressable';
 import { Icon } from '@/components/ui/icon';
-import { ArrowUpDown, LayoutGrid, List, Pencil, Pin, Share2, Trash2 } from 'lucide-react-native';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+import { ArrowUpDown, LayoutGrid, List, Pencil, Share2, Trash2 } from 'lucide-react-native';
 
 export const LibraryScreen = () => {
   const router = useRouter();

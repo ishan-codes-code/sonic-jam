@@ -4,9 +4,16 @@
 > Agents must preserve this structure (see `AGENTS.md` preservation rules) and update this file
 > whenever an approved structural change makes it inaccurate.
 
-- Baseline commit: `2486b5c` (`2486b5cfc679f2984251c9ac60e9a10163864b02`, 2026-12-12) — the parent of
+- Baseline commit: `c7db351` (`c7db351106d0e815db162e5559187a5787465435`, 2026-12-13) — the parent of
   the commit that re-baselined; the stats below describe that tree exactly.
-- Baseline stats: `src/` holds **322 files, 43,049 lines** at `2486b5c` (method: `wc -l`; per-file table in `docs/FILE_INVENTORY.md`).
+- Baseline stats: `src/` holds **333 files, 46,672 lines** at `c7db351` (method: `wc -l`; per-file table in `docs/FILE_INVENTORY.md`).
+- Structural delta (refactor/split-player, 3 commits on `77a0667`): dead-code removal (commit 1:
+  `enqueue`/`extendQueue`/`syncQueueTokens`, `SocialAuthButtons`, `ui/accordion` + `ui/dropdown-menu`,
+  `repeatOnceUsed` + setter, `TrackSource` "enqueue", 29 unused imports); `usePlayer` split (commit 2:
+  `services/queueLock.ts` + `services/playlistReorder.ts`, `hooks/useQueueActions.ts` +
+  `hooks/usePlaylistPlayback.ts` + `hooks/useTransport.ts`, drawer sync moved to `playlistReorder`;
+  `CollectionScreen` → `hooks/useCollectionPlayback.ts` + `hooks/useCollectionActions.tsx`); module-level
+  play-op counter (commit 3, `queueLock.test.ts`). Suites 699 green, `tsc --noEmit` clean.
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.
@@ -749,7 +756,7 @@ src/
 │       │   └── [id].tsx          # → SongDeepLinkRouteScreen (hidden tab)
 │       └── about/
 │           └── developers.tsx    # → DeveloperScreen (hidden tab)
-├── components/                   # shared UI (23 files)
+├── components/                   # shared UI (21 files)
 │   ├── AnimatedPressable.tsx     # reanimated pressable primitive
 │   ├── AudioWave.tsx             # audio waveform visual
 │   ├── useKeyboardAwareScroll.ts # Android focus-scroll hook (auth + server)
@@ -758,16 +765,16 @@ src/
 │   ├── marqueeDecision.ts        # marquee overflow decision (+ .test.ts)
 │   ├── RemoteSongListCard.tsx    # swipeable song row (gesture-handler + haptics)
 │   ├── SectionTabs.tsx           # generic segmented tab switcher
-│   └── ui/                       # shadcn-style primitives over @rn-primitives (14 files)
-│       ├── accordion.tsx  alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx
-│       ├── dialog.tsx  dropdown-menu.tsx  icon.tsx  input.tsx
+│   └── ui/                       # shadcn-style primitives over @rn-primitives (12 files)
+│       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx
+│       ├── dialog.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
 ├── lib/                          # cross-cutting helpers (4 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   └── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
-└── features/                     # vertical feature slices (19 features, 263 files)
+└── features/                     # vertical feature slices (19 features, 277 files)
 ```
 ```text
 src/features/
@@ -786,22 +793,24 @@ src/features/
 │   └── store/versionStore.ts
 ├── artwork-colors/               # artwork palette extraction (3 files)
 │   ├── index.ts  hooks/useArtworkColors.ts  services/artworkColorService.ts
-├── auth/                         # authentication (22 files)
+├── auth/                         # authentication (21 files)
 │   ├── index.ts
 │   ├── api/auth.api.ts  api/auth.types.ts
-│   ├── components/AuthFooter.tsx  components/AuthHeader.tsx  components/SocialAuthButtons.tsx (dead)
+│   ├── components/AuthFooter.tsx  components/AuthHeader.tsx
 │   ├── hooks/useAuth.ts  hooks/useLogin.ts  hooks/useSignup.ts
 │   ├── screens/LoginScreen.tsx  screens/SignupScreen.tsx
 │   ├── store/authStore.ts
 │   └── utils/historyToken.ts  utils/historyTokenPolicy.ts  utils/historyTokenPolicy.test.ts
 │       utils/pendingAdminToken.ts  utils/pendingAdminToken.test.ts  utils/refreshError.ts
 │       utils/tokenManager.ts  utils/tokenStorage.ts  utils/validation.ts  utils/validation.test.ts
-├── collections/                  # unified album/playlist detail (8 files)
+├── collections/                  # unified album/playlist detail (10 files)
 │   ├── index.ts  types.ts
 │   ├── api/collections.api.ts         # fetchRemoteAlbum (iTunes lookup)
 │   ├── components/CollectionAlbumHeader.tsx  components/SongListCard.tsx
 │   ├── components/StickyCollectionHeader.tsx
 │   ├── hooks/useCollection.ts         # remote-vs-local unification + mapping
+│   ├── hooks/useCollectionPlayback.ts   # Play all + song-press handling
+│   ├── hooks/useCollectionActions.tsx   # rename/delete/remove/share
 │   └── screens/CollectionScreen.tsx
 ├── drawer/                       # global bottom sheet (5 files)
 │   ├── index.tsx                      # BottomSheetProvider + re-exports
@@ -839,7 +848,7 @@ src/features/
 │   ├── constants.ts              # layout metrics leaf (tab-bar offset, card height, list padding)
 │   ├── hooks/useMiniplayerSwipe.ts  # UI-thread text-block swipe (next/previous)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (77 files, largest slice)
+├── playback/                     # audio engine + queue + radio (83 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
@@ -852,6 +861,7 @@ src/features/
 │   ├── api/index.ts  api/playback.api.ts  api/playbackApi.ts  api/recommendationApi.ts
 │   ├── api/recommendParams.ts  api/recommendParams.test.ts
 │   ├── hooks/index.ts  hooks/usePlayer.ts  hooks/useProgressSyncAuth.ts  hooks/useSmartQueue.ts
+│   ├── hooks/useQueueActions.ts  hooks/usePlaylistPlayback.ts  hooks/useTransport.ts
 │   ├── hooks/useSkipNextState.ts  hooks/useSkipPreviousState.ts
 │   ├── hooks/useQueueSnapshotPrewarm.ts  hooks/useColorPrewarm.ts
 │   ├── screens/PlayerScreen.tsx
@@ -860,7 +870,8 @@ src/features/
 │   ├── services/rateLimit.ts (+ .test.ts)  services/playerSetup.ts
 │   ├── services/pollingResolver.ts  services/repeatManager.ts
 │   ├── services/smartQueueService.ts  services/songCorrectionService.ts
-│   ├── services/trackPlayerService.ts
+│   ├── services/trackPlayerService.ts  services/queueLock.ts (+ .test.ts)
+│   ├── services/playlistReorder.ts
 │   ├── store/index.ts  store/useJobStore.ts  store/usePlaybackStore.ts  store/useSmartQueueStore.ts
 │   └── components/index.ts  components/BlurredBackdrop.tsx  components/FixSongDrawer.tsx
 │       components/PlaybackSync.tsx  components/PlaybackLoadingIndicator.tsx
@@ -958,37 +969,36 @@ layout constants (import-free leaf).
 |------|------:|------:|
 | `src/api` | 3 | 637 |
 | `src/app` | 27 | 1,102 |
-| `src/components` | 23 | 2,698 |
+| `src/components` | 21 | 2,257 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 143 |
-| `src/features/app-validations` | 7 | 1,053 |
+| `src/features/app-validations` | 7 | 1,051 |
 | `src/features/artwork-colors` | 3 | 243 |
-| `src/features/auth` | 22 | 2,080 |
-| `src/features/collections` | 8 | 1,597 |
+| `src/features/auth` | 21 | 2,031 |
+| `src/features/collections` | 10 | 1,686 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
-| `src/features/home` | 17 | 1,915 |
-| `src/features/library` | 15 | 1,231 |
+| `src/features/home` | 17 | 1,912 |
+| `src/features/library` | 15 | 1,224 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 77 | 14,596 |
-| `src/features/processing` | 9 | 585 |
-| `src/features/profile` | 3 | 197 |
+| `src/features/playback` | 83 | 14,741 |
+| `src/features/processing` | 9 | 583 |
+| `src/features/profile` | 3 | 196 |
 | `src/features/search` | 25 | 1,554 |
 | `src/features/server` | 39 | 13,028 |
 | `src/features/settings` | 3 | 242 |
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **322** | **43,049** |
+| **Total** | **333** | **46,672** |
 
-Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,629),
-`server/utils/setupNavigation.test.ts` (1,287),
-`playback/services/playlistPendingService.test.ts` (1,111),
-`playback/utils/playOrder.test.ts` (1,038),
+Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
+`playback/services/playlistPendingService.test.ts` (1,111), `playback/utils/playOrder.test.ts` (1,038),
 `server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
 `server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
-`server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643).
+`server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643),
+`playback/utils/playOrder.ts` (636).
 
 ## 8. Reference maintenance
 

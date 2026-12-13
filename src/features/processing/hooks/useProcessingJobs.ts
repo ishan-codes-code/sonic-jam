@@ -1,7 +1,6 @@
 import { useJobStore } from "@/features/playback";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ProcessingSectionKey, ProcessingSectionOption } from "../types";
-import { PROCESSING_TICK_MS } from "../utils/progress";
 
 export function useProcessingJobs(activeSection: ProcessingSectionKey) {
   const jobsMap = useJobStore((state) => state.jobs);

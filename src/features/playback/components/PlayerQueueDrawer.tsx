@@ -21,17 +21,8 @@ import {
   shouldShowQueueList,
   type UpcomingRowModel,
 } from "../utils/queueDrawerHelpers";
-import {
-  isManualSource,
-  mirrorPlayOrder,
-  resolvePlaylistIndices,
-} from "../utils/playOrder";
-import {
-  getActivePlaylistRun,
-  isPlaylistRunJoinable,
-  setPlaylistPlayOrder,
-  withPlaylistInsertChain,
-} from "../services/playlistPendingService";
+import { isManualSource } from "../utils/playOrder";
+import { syncPlaylistPlayOrderAfterDrawerMove } from "../services/playlistReorder";
 import {
   getCachedQueueSnapshot,
   setCachedQueueSnapshot,
@@ -43,43 +34,6 @@ import {
 // opacity only, no springs.
 const CROSSFADE_EASING = Easing.out(Easing.quad);
 const CROSSFADE_MS = 200;
-
-// Playlist queues: a drawer tap moved a row, so mirror the new live order
-// into the run's play order — still-downloading tracks keep their slots and
-// insert in place. Fresh live read inside the insert chain (self-healing
-// under any interleave: the mirror always matches the live queue). Radio and
-// manual queues have no run and skip this. Removals need no update: a removed
-// song's slot simply goes vacant and is never re-added.
-async function syncPlaylistPlayOrderAfterDrawerMove(): Promise<void> {
-  if (usePlaybackStore.getState().queueType !== "playlist") return;
-  const run = getActivePlaylistRun();
-  if (!run || !isPlaylistRunJoinable(run) || run.songIds.length === 0) return;
-  await withPlaylistInsertChain(run, async () => {
-    const queue = (await TrackPlayer.getQueue()) as PlaybackTrack[];
-    const liveSongIds = queue.map(
-      (item) => item.mediaId ?? item.song?.id ?? null,
-    );
-    const { trackMap } = usePlaybackStore.getState();
-    const resolved = resolvePlaylistIndices(liveSongIds, run.songIds);
-    const livePlaylistIndices: number[] = [];
-    for (let i = 0; i < queue.length; i++) {
-      const item = queue[i];
-      const source = item.mediaId ? trackMap[item.mediaId]?.source : undefined;
-      if (isManualSource(source)) continue;
-      const playlistIndex = resolved[i];
-      if (playlistIndex === null || playlistIndex === undefined) continue;
-      livePlaylistIndices.push(playlistIndex);
-    }
-    try {
-      setPlaylistPlayOrder(
-        run,
-        mirrorPlayOrder(run.playOrder, livePlaylistIndices),
-      );
-    } catch (error) {
-      console.warn("[PlayerQueueDrawer] play-order sync failed:", error);
-    }
-  });
-}
 
 // Static placeholder until the list is ready: same row geometry as the real
 // rows (76px: py-2 + py-1 + 52px artwork), a section-label bar up top, no

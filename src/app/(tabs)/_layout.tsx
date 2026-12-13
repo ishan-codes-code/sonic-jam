@@ -1,6 +1,6 @@
-import { Download, Home, Library, Search, User } from 'lucide-react-native';
+import { Download, Home, Library, Search } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
-import { Animated, Dimensions, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Dimensions, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { Tabs } from 'expo-router';
 import type { BottomTabBarProps, BottomTabNavigationOptions } from '@react-navigation/bottom-tabs';

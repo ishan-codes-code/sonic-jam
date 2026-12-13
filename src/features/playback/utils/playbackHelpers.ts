@@ -45,6 +45,3 @@ export async function createPlaybackTrack(
   };
 }
 
-export async function syncQueueTokens(freshToken: string) {
-  // No-op: Proactive access token syncing is no longer needed with the playback-token system.
-}

@@ -1,10 +1,10 @@
 import React from 'react';
-import { ScrollView, View, StatusBar, Pressable, Linking, TouchableOpacity } from 'react-native';
+import { ScrollView, View, Pressable, Linking, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 // import { ChevronLeft, Github, Twitter, Linkedin, Mail } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
-import { ArrowLeft, ChevronLeft, Mail } from 'lucide-react-native';
+import { ArrowLeft, Mail } from 'lucide-react-native';
 import { SOCIALS } from '../utils/developersSocials';
 import { Image } from 'expo-image';
 import AnimatedPressable from '@/components/AnimatedPressable';

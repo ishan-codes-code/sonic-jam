@@ -2,7 +2,6 @@ import { apiClient } from "@/api/apiClient";
 import type {
   Playlist,
   PlayListReqPayload,
-  PlaylistSong,
   AddSongToPlaylistPayload,
   AddSongToPlaylistResponse,
   PlaylistWithSongs,

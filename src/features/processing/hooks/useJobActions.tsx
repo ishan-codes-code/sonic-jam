@@ -5,7 +5,6 @@ import { useJobStore, usePlayer, type JobItem } from "@/features/playback";
 import type { PlaySongMetadata } from "@/features/playback/types";
 import { ListEnd, ListMusic, Play, PlusCircle, Trash2 } from "lucide-react-native";
 import { useCallback } from "react";
-import ProcessingPlaylistDrawer from "../../library/components/AddToPlaylistDrawer";
 import AddToPlaylistDrawer from "../../library/components/AddToPlaylistDrawer";
 
 /**

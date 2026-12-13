@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useState, useEffect } from "react";
+import React, { memo, useCallback, useEffect } from "react";
 import { TouchableOpacity, View } from "react-native";
 import TrackPlayer from "@rntp/player";
 import { Text } from "@/components/ui/text";

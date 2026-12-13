@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, Pressable, View, StatusBar, TouchableOpacity } from 'react-native';
+import { ScrollView, View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { LogOut, User as UserIcon, Mail, Code, ChevronRight, ArrowLeft } from 'lucide-react-native';
@@ -7,7 +7,6 @@ import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth';
 import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/icon';
-import Animated from 'react-native-reanimated';
 import AnimatedPressable from '@/components/AnimatedPressable';
 
 export function ProfileScreen() {
