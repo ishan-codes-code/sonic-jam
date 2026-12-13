@@ -3,7 +3,6 @@ import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AnimatedPressable from '@/components/AnimatedPressable';
 
-import { GradientText } from '@/components/GradientText';
 import { Text } from '@/components/ui/text';
 import { ProfileAvatar } from '@/features/profile/components';
 

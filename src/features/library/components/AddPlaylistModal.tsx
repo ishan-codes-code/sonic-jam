@@ -3,7 +3,6 @@ import { View, Switch, ActivityIndicator, Platform, KeyboardAvoidingView } from 
 import { Ionicons } from '@expo/vector-icons';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,

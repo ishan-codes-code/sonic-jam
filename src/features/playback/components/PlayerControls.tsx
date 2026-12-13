@@ -7,7 +7,6 @@ import {
   Play,
   SkipBack,
   SkipForward,
-  X,
   PlusCircle,
   Repeat,
   Timer,
@@ -26,7 +25,6 @@ import { PlayerSeek } from "./PlayerSeek";
 import { PlaybackLoadingIndicator } from "./PlaybackLoadingIndicator";
 import { AnimatedPressable } from "@/components/AnimatedPressable";
 import { MarqueeText } from "@/components/MarqueeText";
-import ProcessingPlaylistDrawer from "@/features/library/components/AddToPlaylistDrawer";
 import { useBottomSheet } from "@/features/drawer";
 import type { ExtendedRepeatMode } from "../types";
 import { SleepTimerDrawer } from "./SleepTimerDrawer";

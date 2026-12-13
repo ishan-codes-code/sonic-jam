@@ -10,7 +10,7 @@ import type { PlaySongDto, PlaySongMetadata } from '@/features/playback/types';
 import { CollectionAlbumHeader } from '../components/CollectionAlbumHeader';
 import { StickyCollectionHeader } from '../components/StickyCollectionHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Collection, CollectionTrack } from '../types';
+import { CollectionTrack } from '../types';
 import Animated, {
     useSharedValue,
     useAnimatedScrollHandler,
@@ -18,7 +18,7 @@ import Animated, {
 import { useArtworkColors, FALLBACK_ARTWORK_COLORS } from '@/features/artwork-colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import AnimatedPressable from '@/components/AnimatedPressable';
-import { AlertCircle, RefreshCw, Music2, Share2, Pencil, Trash2, Play } from 'lucide-react-native';
+import { AlertCircle, RefreshCw, Music2, Share2, Pencil, Trash2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
 import { randomStartIndex } from '@/features/playback/utils/playOrder';

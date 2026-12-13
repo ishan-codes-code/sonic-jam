@@ -68,7 +68,6 @@ import {
   clearCachedQueueSnapshot,
   setCachedQueueSnapshot,
 } from "../utils/queueSnapshotCache";
-import { ensureFreshToken } from "@/features/auth/utils/tokenManager";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 import {
   cancelAllJobPolling,
@@ -345,61 +344,6 @@ export function usePlayer() {
       });
     },
     [tryRebuild],
-  );
-
-  // ── Core: Enqueue ──────────────────────────────────────────────
-  const enqueue = useCallback(
-    async (
-      payload: PlaySongDto,
-      options?: { silent?: boolean; isManualAdd?: boolean },
-    ): Promise<PlaybackTrack | undefined> => {
-      const store = getStore();
-      try {
-        const ok = await ensureSetup();
-        if (!ok) {
-          if (!options?.silent) store.setError("Player setup failed");
-          return undefined;
-        }
-
-        const { song, playbackToken } = await resolveStream(payload, {
-          onJob: (jobId) => {
-            useJobStore.getState().addJob(jobId, { payload });
-            toastImperative.show({
-              type: "info",
-              text1: "Preparing your track...",
-            });
-          },
-        });
-
-        const track = await createPlaybackTrack(song, playbackToken, {
-          isManualAdd: options?.isManualAdd ?? false,
-        });
-
-        store.addTrackToMap(track);
-        await TrackPlayer.addMediaItem(track as any);
-
-        const queue = await TrackPlayer.getQueue();
-        if (queue.length === 1) {
-          store.setCurrentSong(song, track);
-          store.setDuration(song.duration);
-          // The actual backend stream URL — never a guessed path.
-          store.setStream(song.streamUrl);
-        }
-
-        store.notifyQueueUpdate();
-        return track;
-      } catch (error: any) {
-        // Server switch cancelled the resolve: the session was already reset,
-        // so there is no error to report and no toast to show.
-        if (isJobPollingCancelled(error)) return undefined;
-        if (!options?.silent) {
-          console.error("[usePlayer] enqueue error:", error);
-          store.setError(error?.message ?? "Failed to add track");
-        }
-        return undefined;
-      }
-    },
-    [ensureSetup],
   );
 
   // ── Helper: Resolve & Create Track ──────────────────────────────
@@ -695,9 +639,6 @@ export function usePlayer() {
     },
     [removeFromQueue],
   );
-
-  // ── Extended: Auto-fill ────────────────────────────────────────
-  const extendQueue = useCallback(async () => { }, []);
 
   // ── Core: Play ───────────────────────────────────────────────
   const play = useCallback(
@@ -1607,12 +1548,10 @@ export function usePlayer() {
   return {
     play,
     playPlaylist,
-    enqueue,
     playNext,
     addToQueue,
     removeFromQueue,
     removeFromQueueBySongId,
-    extendQueue,
     pause,
     resume,
     seek,

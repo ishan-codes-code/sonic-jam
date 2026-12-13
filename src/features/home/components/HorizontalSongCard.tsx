@@ -4,7 +4,6 @@ import { Text } from '@/components/ui/text';
 import { Image } from 'expo-image';
 import { CleanedSearchResult } from '@/features/search/types';
 import { buildPlayPayload } from '@/features/search/utils/playPayload';
-import { cn } from '@/lib/utils';
 import { Play, SkipForward, ListMusic, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { useBottomSheet } from '@/features/drawer';

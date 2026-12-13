@@ -1,8 +1,6 @@
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { Music2 } from 'lucide-react-native';
-import { Icon } from '@/components/ui/icon';
 
 // ─── Greeting logic ───────────────────────────────────────────────────────────
 
