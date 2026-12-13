@@ -12,7 +12,9 @@ export {
   resolvePlaylistEntry,
   resolvePlaylistEntriesInBackground,
   resolvePlaylistEntryInBackground,
+  setPlaylistPlayOrder,
   startPlaylistRun,
+  withPlaylistInsertChain,
 } from "./playlistPendingService";
 export type {
   PlaylistEntryState,
@@ -21,6 +23,7 @@ export type {
   PlaylistPendingInput,
   PlaylistPendingResolved,
   PlaylistRun,
+  StartPlaylistRunOptions,
 } from "./playlistPendingService";
 export {
   cancelAllJobPolling,

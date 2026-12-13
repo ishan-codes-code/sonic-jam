@@ -207,7 +207,6 @@ describe('shouldShowAddingMore', () => {
 
 describe('buildUpcomingRowModels', () => {
   const noHeaders = {
-    showShuffleHeader: false,
     showManualHeader: false,
     showRadioHeader: false,
     showUpNextHeader: false,
@@ -257,7 +256,6 @@ describe('buildUpcomingRowModels', () => {
   test('heads row 0 with the winning header label', () => {
     const upcoming = [{ mediaId: 'a' }, { mediaId: 'b' }];
     const cases = [
-      [{ ...noHeaders, showShuffleHeader: true }, 'SHUFFLING FROM'],
       [{ ...noHeaders, showManualHeader: true }, 'NEXT IN QUEUE'],
       [{ ...noHeaders, showRadioHeader: true }, 'NEXT FROM RADIO'],
       [{ ...noHeaders, showUpNextHeader: true }, 'UP NEXT'],

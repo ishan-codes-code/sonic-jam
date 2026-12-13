@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { PlaylistArtwork } from '@/features/library';
 import { usePlaybackStore } from '@/features/playback/store/usePlaybackStore';
+import { usePlayer } from '@/features/playback';
 import { MEDIA_URL } from '@/api/apiClient';
 import { Share } from 'react-native';
 import { useToast } from '@/features/Toast/hooks/useToast';
@@ -127,6 +128,10 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
     const isThisPlaying = playlistMeta?.playlistId === collection.id
         && (status === 'playing' || status === 'loading' || status === 'paused');
 
+    // Shared shuffle setting (same toggle as the queue drawer button).
+    const shuffleEnabled = usePlaybackStore(s => s.shuffleEnabled);
+    const { toggleShuffle } = usePlayer();
+
 
 
 
@@ -205,12 +210,13 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
                         </AnimatedPressable>
                     )}
 
-                    {/* Icon row — mixes are read-only: no shuffle/share/more */}
-                    {!collection.isMix && (
+                    {/* Icon row — local, non-mix playlists only (mixes are
+                        read-only; mixes and albums shuffle in the next PR) */}
+                    {!collection.isMix && !collection.isRemote && (
                         <>
                             <AnimatedPressable
-                                disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => { }}>
-                                <Icon as={Shuffle} size={20} className="text-foreground" />
+                                disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}>
+                                <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
                             </AnimatedPressable>
 
                             <AnimatedPressable disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => shareCollection()}>

@@ -109,7 +109,6 @@ export interface UpcomingRowModel<T extends DrawerQueueItem = DrawerQueueItem> {
 
 /** Drawer header flags + leading-manual count the section labels derive from. */
 export interface RowModelFlags {
-  showShuffleHeader: boolean;
   showManualHeader: boolean;
   showRadioHeader: boolean;
   showUpNextHeader: boolean;
@@ -121,7 +120,6 @@ export function buildUpcomingRowModels<T extends DrawerQueueItem>(
   flags: RowModelFlags,
 ): UpcomingRowModel<T>[] {
   const {
-    showShuffleHeader,
     showManualHeader,
     showRadioHeader,
     showUpNextHeader,
@@ -136,8 +134,7 @@ export function buildUpcomingRowModels<T extends DrawerQueueItem>(
     seen.set(mediaId, occurrence);
     let sectionLabel: string | null = null;
     if (i === 0) {
-      if (showShuffleHeader) sectionLabel = "SHUFFLING FROM";
-      else if (showManualHeader) sectionLabel = "NEXT IN QUEUE";
+      if (showManualHeader) sectionLabel = "NEXT IN QUEUE";
       else if (showRadioHeader) sectionLabel = "NEXT FROM RADIO";
       else if (showUpNextHeader) sectionLabel = "UP NEXT";
     } else if (i === manualCount && showRadioHeader && manualCount > 0) {

@@ -22,6 +22,17 @@ import {
   type UpcomingRowModel,
 } from "../utils/queueDrawerHelpers";
 import {
+  isManualSource,
+  mirrorPlayOrder,
+  resolvePlaylistIndices,
+} from "../utils/playOrder";
+import {
+  getActivePlaylistRun,
+  isPlaylistRunJoinable,
+  setPlaylistPlayOrder,
+  withPlaylistInsertChain,
+} from "../services/playlistPendingService";
+import {
   getCachedQueueSnapshot,
   setCachedQueueSnapshot,
 } from "../utils/queueSnapshotCache";
@@ -32,6 +43,43 @@ import {
 // opacity only, no springs.
 const CROSSFADE_EASING = Easing.out(Easing.quad);
 const CROSSFADE_MS = 200;
+
+// Playlist queues: a drawer tap moved a row, so mirror the new live order
+// into the run's play order — still-downloading tracks keep their slots and
+// insert in place. Fresh live read inside the insert chain (self-healing
+// under any interleave: the mirror always matches the live queue). Radio and
+// manual queues have no run and skip this. Removals need no update: a removed
+// song's slot simply goes vacant and is never re-added.
+async function syncPlaylistPlayOrderAfterDrawerMove(): Promise<void> {
+  if (usePlaybackStore.getState().queueType !== "playlist") return;
+  const run = getActivePlaylistRun();
+  if (!run || !isPlaylistRunJoinable(run) || run.songIds.length === 0) return;
+  await withPlaylistInsertChain(run, async () => {
+    const queue = (await TrackPlayer.getQueue()) as PlaybackTrack[];
+    const liveSongIds = queue.map(
+      (item) => item.mediaId ?? item.song?.id ?? null,
+    );
+    const { trackMap } = usePlaybackStore.getState();
+    const resolved = resolvePlaylistIndices(liveSongIds, run.songIds);
+    const livePlaylistIndices: number[] = [];
+    for (let i = 0; i < queue.length; i++) {
+      const item = queue[i];
+      const source = item.mediaId ? trackMap[item.mediaId]?.source : undefined;
+      if (isManualSource(source)) continue;
+      const playlistIndex = resolved[i];
+      if (playlistIndex === null || playlistIndex === undefined) continue;
+      livePlaylistIndices.push(playlistIndex);
+    }
+    try {
+      setPlaylistPlayOrder(
+        run,
+        mirrorPlayOrder(run.playOrder, livePlaylistIndices),
+      );
+    } catch (error) {
+      console.warn("[PlayerQueueDrawer] play-order sync failed:", error);
+    }
+  });
+}
 
 // Static placeholder until the list is ready: same row geometry as the real
 // rows (76px: py-2 + py-1 + 52px artwork), a section-label bar up top, no
@@ -106,8 +154,8 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
           return;
         }
         if (liveIndex === liveActiveIndex + 1) {
-          // skipToIndex, not skipToNext: shuffle must not redirect to a
-          // different song than the tapped row.
+          // skipToIndex, not skipToNext: the tapped row plays, never its
+          // neighbor.
           await TrackPlayer.skipToIndex(liveIndex);
           await TrackPlayer.play();
         } else {
@@ -115,6 +163,7 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
           await TrackPlayer.moveMediaItem(liveIndex, destinationIndex);
           await TrackPlayer.skipToIndex(destinationIndex);
           await TrackPlayer.play();
+          await syncPlaylistPlayOrderAfterDrawerMove();
         }
       } catch (e) {
         console.error("[PlayerQueueDrawer] Failed to skip/move track:", e);
@@ -239,25 +288,21 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
     let count = 0;
     for (const item of upcomingQueue) {
       const source = item.mediaId ? trackMap[item.mediaId]?.source : undefined;
-      if (source !== "playNext" && source !== "addToQueue") break;
+      if (!isManualSource(source)) break;
       count++;
     }
     return count;
   }, [upcomingQueue, trackMap]);
 
   const isRadio = queueType === "radio";
-  // Shuffle keeps today's behaviour: one "shuffling from" list, never split
-  // into manual/radio — native order decides what plays next.
-  const showShuffleHeader = isShuffleEnabled && upcomingQueue.length > 0;
-  const showManualHeader =
-    !isShuffleEnabled && isRadio && manualCount > 0;
+  // Native order is the play order (shuffle is app-owned now), so headers
+  // only split radio queues — playlist and manual queues list Up next.
+  const showManualHeader = isRadio && manualCount > 0;
   const showRadioHeader =
-    !isShuffleEnabled &&
     isRadio &&
     manualCount < upcomingQueue.length &&
     upcomingQueue.length > 0;
-  const showUpNextHeader =
-    !isShuffleEnabled && !isRadio && upcomingQueue.length > 0;
+  const showUpNextHeader = !isRadio && upcomingQueue.length > 0;
 
   const showAddingMore = useMemo(
     () =>
@@ -297,7 +342,6 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const rowModels = useMemo(
     () =>
       buildUpcomingRowModels(upcomingQueue, {
-        showShuffleHeader,
         showManualHeader,
         showRadioHeader,
         showUpNextHeader,
@@ -305,7 +349,6 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
       }),
     [
       upcomingQueue,
-      showShuffleHeader,
       showManualHeader,
       showRadioHeader,
       showUpNextHeader,
@@ -317,12 +360,11 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
     ({ item: model }: { item: UpcomingRowModel<PlaybackTrack> }) => (
       <RNTPQueueItem
         model={model}
-        shuffleLabel={showShuffleHeader}
         onPressTrack={handlePressTrack}
         onRemoveTrack={handleRemoveTrack}
       />
     ),
-    [handlePressTrack, handleRemoveTrack, showShuffleHeader],
+    [handlePressTrack, handleRemoveTrack],
   );
 
   const rntpQueueKeyExtractor = useCallback(
@@ -377,18 +419,22 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
           className="flex-row gap-3 border-t border-white/10 bg-[#121214] p-4"
           style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
-          <TouchableOpacity
-            onPress={toggleShuffle}
-            activeOpacity={0.8}
-            className={`flex-1 flex-row items-center justify-center gap-2.5 rounded-xl h-[52px] bg-white/5`}
-          >
-            <Shuffle size={20} color={isShuffleEnabled ? "#facc15" : "white"} />
-            <Text
-              className={`text-[15px] font-semibold ${isShuffleEnabled ? "text-yellow-400" : "text-white"}`}
+          {/* Playlist queues only: shuffle is app-owned playlist order now,
+              so radio and manual queues get no button. */}
+          {queueType === "playlist" && (
+            <TouchableOpacity
+              onPress={toggleShuffle}
+              activeOpacity={0.8}
+              className={`flex-1 flex-row items-center justify-center gap-2.5 rounded-xl h-[52px] bg-white/5`}
             >
-              Shuffle
-            </Text>
-          </TouchableOpacity>
+              <Shuffle size={20} color={isShuffleEnabled ? "#facc15" : "white"} />
+              <Text
+                className={`text-[15px] font-semibold ${isShuffleEnabled ? "text-yellow-400" : "text-white"}`}
+              >
+                Shuffle
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             onPress={handleOpenSleepTimer}

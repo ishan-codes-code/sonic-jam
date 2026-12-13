@@ -1,4 +1,7 @@
-import { countEnqueuedBefore } from "../utils/streamHelpers";
+import {
+  countEnqueuedBeforeInPlayOrder,
+  isPlaylistOrderValid,
+} from "../utils/playOrder";
 import {
   isJobPollingCancelled,
   JobPollingCancelledError,
@@ -9,7 +12,7 @@ import {
 //
 // A playlist track with `streamUrl: ''` + `jobId` resolves through the SAME
 // single-song job poller (`resolveJob`), then slots into the native queue at
-// its playlist-order position. Module-level run state (not per-hook): a
+// its play-order position. Module-level run state (not per-hook): a
 // playPlaylist()/play()/stop() from ANY component — or a server switch —
 // invalidates in-flight resolutions before they can touch a replaced queue.
 //
@@ -21,11 +24,19 @@ import {
 // rebuilding the playlist. Terminal failure releases ownership so a retry
 // starts fresh.
 //
-// Background entries resolve one at a time in playlist order (taps still
+// Background entries resolve one at a time in play order (taps still
 // start immediately and join/share in-flight work). Native insertions are
 // additionally serialized per run: positions derive from the live enqueued
 // flags, so a tap racing the background queue cannot compute from a stale
 // snapshot and misorder the queue.
+//
+// Play order: the run owns the playlist indices in current play order
+// (identity when unshuffled) plus the song id per playlist index. Shuffle
+// toggles, tap reshuffles, and drawer moves reassign the slots of the
+// affected LIVE items only (see playOrder.ts); still-downloading entries keep
+// their slots and insert there. A reorder runs inside withPlaylistInsertChain
+// so it can never race a background insert mid-computation — downloads are
+// neither cancelled nor restarted by a toggle.
 //
 // This module stays dependency-light (relative-only imports, no native
 // modules, no stores, no song/track types) so node:test executes this EXACT
@@ -81,6 +92,14 @@ export interface PlaylistRun<S = unknown, T = unknown> {
   playlistId: string;
   /** Per playlist index: already in the native queue. */
   enqueued: boolean[];
+  /** Song id per playlist index (length total) for live→playlist mapping. */
+  songIds: string[];
+  /**
+   * Playlist indices in current play order (length total; identity when
+   * unshuffled). Pending inserts and background resolution follow these
+   * ranks; reorders reassign live slots through setPlaylistPlayOrder.
+   */
+  playOrder: number[];
   /** Pending entries by playlist index. */
   entries: Map<number, PlaylistPendingEntry<T>>;
   /** In-flight polls by jobId — one poll per job, however many entries (or taps) share it. */
@@ -108,6 +127,13 @@ export interface PlaylistPendingInput {
   songId: string;
 }
 
+export interface StartPlaylistRunOptions {
+  /** Song id per playlist index; length mismatch reads as unknown everywhere. */
+  songIds?: readonly string[];
+  /** Initial play order; anything but a permutation reads as identity. */
+  playOrder?: readonly number[];
+}
+
 let playlistRunId = 0;
 // The live run, tracked by identity only: currency checks compare runId, so
 // the registry never needs the run's generic payload types.
@@ -123,11 +149,17 @@ export function startPlaylistRun<S, T>(
   total: number,
   pending: PlaylistPendingInput[],
   deps: PlaylistPendingDeps<S, T>,
+  options?: StartPlaylistRunOptions,
 ): PlaylistRun<S, T> {
+  const initialOrder = options?.playOrder;
   const run: PlaylistRun<S, T> = {
     runId: ++playlistRunId,
     playlistId,
     enqueued: new Array(total).fill(false),
+    songIds: options?.songIds?.length === total ? [...options.songIds] : [],
+    playOrder: isPlaylistOrderValid(initialOrder, total)
+      ? [...initialOrder]
+      : Array.from({ length: total }, (_, i) => i),
     entries: new Map(
       pending.map((entry) => [
         entry.playlistIndex,
@@ -201,6 +233,51 @@ export function markPlaylistEntryEnqueued<S, T>(
   run.enqueued[playlistIndex] = true;
   const entry = run.entries.get(playlistIndex);
   if (entry) entry.state = "ready";
+}
+
+/**
+ * Reassign the run's play order after a reorder (shuffle toggle, tap
+ * reshuffle, drawer move). Anything but a permutation of the run's indices,
+ * or a superseded run, is rejected — the previous order stays. Returns
+ * whether the order was taken.
+ */
+export function setPlaylistPlayOrder<S, T>(
+  run: PlaylistRun<S, T>,
+  playOrder: readonly number[],
+): boolean {
+  if (!isPlaylistRunCurrent(run)) return false;
+  if (!isPlaylistOrderValid(playOrder, run.enqueued.length)) return false;
+  run.playOrder = [...playOrder];
+  return true;
+}
+
+/**
+ * Run a native-queue reorder (or any queue-shape read+write) serialized with
+ * the run's background inserts: same link handoff as the entry pipelines, so
+ * a toggle can never compute moves against a queue an insert is shifting, and
+ * an insert can never land mid-reorder at a stale position. In-flight
+ * downloads are neither cancelled nor restarted — they simply wait their
+ * turn. Resolves false when the run went stale before acquiring (the caller
+ * then does nothing: its playlist is gone); an op throw propagates after
+ * releasing. Never blocks across runs (each run owns a fresh chain).
+ */
+export async function withPlaylistInsertChain<S, T>(
+  run: PlaylistRun<S, T>,
+  op: () => Promise<void>,
+): Promise<boolean> {
+  const previousInsert = run.insertChain;
+  let releaseInsert!: () => void;
+  run.insertChain = new Promise<void>((resolve) => {
+    releaseInsert = resolve;
+  });
+  await previousInsert;
+  try {
+    if (!isPlaylistRunCurrent(run)) return false;
+    await op();
+    return true;
+  } finally {
+    releaseInsert();
+  }
 }
 
 function getOrPollJob<S, T>(
@@ -339,9 +416,13 @@ async function runEntryPipeline<S, T>(
         throw new JobPollingCancelledError();
       }
       // Manual adds/removals shift the native queue after the load, so the
-      // playlist-order position clamps to the live length.
+      // play-order position clamps to the live length.
       const position = Math.min(
-        countEnqueuedBefore(run.enqueued, entry.playlistIndex),
+        countEnqueuedBeforeInPlayOrder(
+          run.enqueued,
+          run.playOrder,
+          entry.playlistIndex,
+        ),
         queueLength,
       );
       await run.deps.insertNativeTrack(position, track);
@@ -394,7 +475,17 @@ export function resolvePlaylistEntriesInBackground<S, T>(
   run: PlaylistRun<S, T>,
   playlistIndices: readonly number[],
 ): void {
-  const ordered = [...new Set(playlistIndices)].sort((a, b) => a - b);
+  // Play-rank order (identity when unshuffled): earlier-playing tracks land
+  // first. Unknown indices sort last, stably.
+  const rank = new Map<number, number>();
+  run.playOrder.forEach((playlistIndex, playRank) => {
+    if (!rank.has(playlistIndex)) rank.set(playlistIndex, playRank);
+  });
+  const rankOf = (playlistIndex: number) =>
+    rank.get(playlistIndex) ?? Number.MAX_SAFE_INTEGER;
+  const ordered = [...new Set(playlistIndices)].sort(
+    (a, b) => rankOf(a) - rankOf(b) || a - b,
+  );
   void (async () => {
     for (const playlistIndex of ordered) {
       if (!isPlaylistRunCurrent(run)) return;

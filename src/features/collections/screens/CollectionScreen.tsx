@@ -21,7 +21,7 @@ import AnimatedPressable from '@/components/AnimatedPressable';
 import { AlertCircle, RefreshCw, Music2, Share2, Pencil, Trash2, Play } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
-import { hasUsableStreamUrl } from '@/features/playback/utils/streamHelpers';
+import { randomStartIndex } from '@/features/playback/utils/playOrder';
 import SongListCard from '../components/SongListCard';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/features/auth';
@@ -292,7 +292,7 @@ export const CollectionScreen = () => {
         },
     });
 
-    const { play, playPlaylist, playNext, addToQueue, skipToIndex, skipToPlaylistIndex, removeFromQueueBySongId } = usePlayer();
+    const { play, playPlaylist, playNext, addToQueue, skipToPlaylistIndex, removeFromQueueBySongId } = usePlayer();
 
     // Stable queue handlers for the rows (rows must not call usePlayer()).
     const handlePlayNext = useCallback((payload: PlaySongDto) => {
@@ -302,16 +302,6 @@ export const CollectionScreen = () => {
     const handleAddToQueue = useCallback((payload: PlaySongDto) => {
         void addToQueue(payload);
     }, [addToQueue]);
-
-    // Local backends serve missing-file tracks as streamUrl '' + jobId: those
-    // playlists need resolution-aware skipping (playlist positions diverge
-    // from native indices until every pending track lands).
-    const hasPendingTracks = useMemo(
-        () => (rawSongs ?? []).some((song) => !hasUsableStreamUrl(song.streamUrl)),
-        [rawSongs],
-    );
-
-
 
     // ── Play all ─────────────────────────────────────────────────────────────
     const handlePlay = useCallback(() => {
@@ -328,8 +318,12 @@ export const CollectionScreen = () => {
         }
 
         if (!collection.isRemote && rawSongs?.length) {
-            // Local playlist — play the full queue at once
-            playPlaylist(rawSongs, 0, collection.id, playbackToken);
+            // Local playlist — play the full queue at once. Header Play with
+            // shuffle on starts on a random song (a tap starts on itself).
+            const start = usePlaybackStore.getState().shuffleEnabled
+                ? randomStartIndex(rawSongs.length, Math.random)
+                : 0;
+            playPlaylist(rawSongs, start, collection.id, playbackToken);
         } else {
             // Remote album — kick off the first track; subsequent tracks
             // are played individually as the user taps them
@@ -355,8 +349,8 @@ export const CollectionScreen = () => {
         user.id === collection.user?.id;
 
     // Keep the active native queue aligned with the refreshed list (by identity,
-    // never by index) so later taps via index-based skipToIndex land on the
-    // right track. No-op unless this playlist's queue is the active one; the
+    // never by index) so later identity-based taps keep landing on the right
+    // track. No-op unless this playlist's queue is the active one; the
     // currently playing item is always left in place.
     const syncQueueAfterRemoval = useCallback(async (songId: string) => {
         if (isThisQueueActive) {
@@ -408,14 +402,11 @@ export const CollectionScreen = () => {
 
         if (collection && !collection.isRemote && rawSongs?.length && index !== -1) {
             if (isThisQueueActive) {
-                if (hasPendingTracks) {
-                    // Positions diverge from native indices until pending
-                    // tracks resolve — skip by identity, resolving on demand.
-                    void skipToPlaylistIndex(rawSongs, index, collection.id, playbackToken);
-                } else {
-                    // Already playing this playlist -> skip directly to index
-                    skipToIndex(index);
-                }
+                // Playlist taps go by song identity, not collection index:
+                // native positions diverge from playlist positions while
+                // pending tracks resolve, while shuffled, and under manual
+                // picks — and shuffle-on taps reshuffle after the tapped song.
+                void skipToPlaylistIndex(rawSongs, index, collection.id, playbackToken);
             } else {
                 // Play playlist starting from this index
                 playPlaylist(rawSongs, index, collection.id, playbackToken);
@@ -436,7 +427,7 @@ export const CollectionScreen = () => {
                 duration: Number(track.duration),
             });
         }
-    }, [play, playPlaylist, skipToIndex, skipToPlaylistIndex, collection, isThisQueueActive, rawSongs, playbackToken, hasPendingTracks]);
+    }, [play, playPlaylist, skipToPlaylistIndex, collection, isThisQueueActive, rawSongs, playbackToken]);
 
     // ── List ─────────────────────────────────────────────────────────────────
     const renderItem = useCallback(
