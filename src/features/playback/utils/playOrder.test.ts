@@ -405,6 +405,55 @@ describe('pendingInsertPosition', () => {
     );
   });
 
+  test('after-ranked entries search the rank boundary from the manual floor', () => {
+    // Play order [A, C, D, B], live [A(active), B, M]: C@2 and D@3 both rank
+    // after the current song; each searches from the floor (past M), so the
+    // played B (rank 3) cannot collapse the second landing onto the floor.
+    const base = {
+      activeIndex: 0 as number | null,
+      playlistSongIds: ['a', 'b', 'c', 'd'],
+      playOrder: [0, 2, 3, 1],
+    };
+    // C first: floor 3, nothing at/after it — at the end.
+    assert.equal(
+      pendingInsertPosition({
+        ...base,
+        liveItems: liveQueue(['a', false], ['b', false], ['m::manual-1', true]),
+        playlistIndex: 2,
+      }),
+      3,
+    );
+    // D into [A, B, M, C]: floor 3, and C (rank 1) ranks below D (rank 2) —
+    // at the end, behind C.
+    assert.equal(
+      pendingInsertPosition({
+        ...base,
+        liveItems: liveQueue(
+          ['a', false],
+          ['b', false],
+          ['m::manual-1', true],
+          ['c', false],
+        ),
+        playlistIndex: 3,
+      }),
+      4,
+    );
+    // Reversed: C into [A, B, M, D] lands before D (rank 2 > 1).
+    assert.equal(
+      pendingInsertPosition({
+        ...base,
+        liveItems: liveQueue(
+          ['a', false],
+          ['b', false],
+          ['m::manual-1', true],
+          ['d', false],
+        ),
+        playlistIndex: 2,
+      }),
+      3,
+    );
+  });
+
   test('an entry ranked after the current song never lands ahead of it', () => {
     // Shuffled live [C, A(active), B], play order [A, D, C, B]: the played C
     // (rank 2) ranks after D@3 (rank 1), so the rank scan finds live index 0

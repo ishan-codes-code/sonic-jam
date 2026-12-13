@@ -630,6 +630,28 @@ describe('play order', () => {
     return run;
   }
 
+  function startFloorSearch(h: MockHarness): PlaylistRun<FakeSong, FakeTrack> {
+    const run = startPlaylistRun(
+      'pl',
+      4,
+      [
+        { playlistIndex: 2, jobId: 'job-c', songId: 'song-c' },
+        { playlistIndex: 3, jobId: 'job-d', songId: 'song-d' },
+      ],
+      h.deps,
+      {
+        songIds: ['song-a', 'song-b', 'song-c', 'song-d'],
+        playOrder: [0, 2, 3, 1],
+      },
+    );
+    // Play order [A, C, D, B]; live [A(playing), B, manual pick].
+    h.nativeQueue.push('song-a', 'song-b', 'song-m::manual-1');
+    h.markNativeManual(2);
+    h.activeIndex = 0;
+    markPlaylistRunJoinable(run);
+    return run;
+  }
+
   test('run options carry song ids and the initial play order', () => {
     const h = makeHarness();
     const run = startShuffled(h);
@@ -831,6 +853,64 @@ describe('play order', () => {
     await first;
 
     assert.deepEqual(h.nativeQueue, ['song-0', 'song-1', 'song-2']);
+  });
+
+  test('ranked-after inserts search from the floor, in order', async () => {
+    const h = makeHarness();
+    const run = startFloorSearch(h);
+
+    const c = ensurePlaylistEntryInserted(run, 2);
+    h.releasePoll('job-c', 'song-c');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 3);
+    h.insertCalls[0].release();
+    await c;
+
+    const d = ensurePlaylistEntryInserted(run, 3);
+    h.releasePoll('job-d', 'song-d');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 4);
+    h.insertCalls[1].release();
+    await d;
+
+    assert.deepEqual(h.nativeQueue, [
+      'song-a',
+      'song-b',
+      'song-m::manual-1',
+      'song-c',
+      'song-d',
+    ]);
+  });
+
+  test('ranked-after inserts search from the floor, out of order', async () => {
+    const h = makeHarness();
+    const run = startFloorSearch(h);
+
+    const d = ensurePlaylistEntryInserted(run, 3);
+    h.releasePoll('job-d', 'song-d');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 3);
+    h.insertCalls[0].release();
+    await d;
+
+    const c = ensurePlaylistEntryInserted(run, 2);
+    h.releasePoll('job-c', 'song-c');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 3);
+    h.insertCalls[1].release();
+    await c;
+
+    assert.deepEqual(h.nativeQueue, [
+      'song-a',
+      'song-b',
+      'song-m::manual-1',
+      'song-c',
+      'song-d',
+    ]);
   });
 
   test('an insert never lands ahead of a queued Play Next song', async () => {

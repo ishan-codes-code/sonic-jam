@@ -192,12 +192,12 @@ export interface PendingInsertLiveItem {
  * Native insert position for a resolving pending entry, derived from the LIVE
  * queue. Ranked before the current song in play order: before it, in play
  * order, with no floor — a playlist started at a later song still assembles
- * in order as earlier tracks resolve. Ranked after it: before the first live
- * playlist item ranked after it (else at the end), never ahead of the
- * upcoming manual picks. A manual current compares against the last playlist
- * song before it. Removed songs simply are not live. Callers hold the run's
- * insert chain, so each position derives from a queue no other insert is
- * shifting.
+ * in order as earlier tracks resolve. Ranked after it: the manual floor
+ * first, then the rank boundary from that floor (else the end) — never
+ * ahead of the upcoming manual picks. A manual current compares against
+ * the last playlist song before it. Removed songs simply are not live.
+ * Callers hold the run's insert chain, so each position derives from a queue
+ * no other insert is shifting.
  */
 export function pendingInsertPosition(args: {
   liveItems: readonly PendingInsertLiveItem[];
@@ -226,16 +226,15 @@ export function pendingInsertPosition(args: {
     }
     return ranks[slot]!;
   };
-  // Rank-derived slot: before the first live playlist item ranked after the
-  // entry, else at the end.
-  let rankPosition = liveItems.length;
-  for (let i = 0; i < liveItems.length; i++) {
-    const rank = rankOfLive(i);
-    if (rank !== null && rank > entryRank) {
-      rankPosition = i;
-      break;
+  // Rank boundary at or after `from`: before the first live playlist item
+  // ranked after the entry, else at the end.
+  const rankBoundaryFrom = (from: number): number => {
+    for (let i = from; i < liveItems.length; i++) {
+      const rank = rankOfLive(i);
+      if (rank !== null && rank > entryRank) return i;
     }
-  }
+    return liveItems.length;
+  };
   // The current song's rank: the active playlist item's rank; a manual
   // current compares against the last playlist song before it; -1 when
   // there is nothing to compare against (nothing playing, an unmapped
@@ -262,11 +261,13 @@ export function pendingInsertPosition(args: {
   // always matches at or before the active item (or its anchor — both rank
   // above the entry), so the entry lands before the current song, in play
   // order.
-  if (entryRank < currentRank) return rankPosition;
-  // Ranked after it (or nothing to compare against): never ahead of the
-  // upcoming manual picks — anything manual after the active item is an
-  // explicit user choice that must play first. A null active index treats
-  // the whole queue as upcoming.
+  if (entryRank < currentRank) return rankBoundaryFrom(0);
+  // Ranked after it (or nothing to compare against): the manual floor first
+  // — anything manual after the active item is an explicit user choice that
+  // must play first — then the rank boundary from that floor, else the end.
+  // Searching from the floor (not the head) keeps a played song ranked
+  // after the entry from collapsing later landings onto the floor. A null
+  // active index treats the whole queue as upcoming.
   const base = activeIndex ?? -1;
   let floor = base + 1;
   for (let i = liveItems.length - 1; i > base; i--) {
@@ -275,7 +276,7 @@ export function pendingInsertPosition(args: {
       break;
     }
   }
-  return Math.max(rankPosition, floor);
+  return Math.max(rankBoundaryFrom(floor), floor);
 }
 
 /**

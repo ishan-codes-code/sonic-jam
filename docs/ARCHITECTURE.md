@@ -647,6 +647,14 @@
   orders + toggle-off). Suites 693 green, `tsc --noEmit` clean, lint
   untouched per task. Playback 77/14,418. Working tree: **328 files,
   46,765 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, review fixes on `5d5d6ed`):
+  after-ranked inserts search the rank boundary from the manual floor
+  (`playOrder` 635→636 + test 989→1038 (58→59), service test 1031→1111
+  (27→29)); tap reshuffle reads the setting fresh; empty-queue toggles
+  republish the run order with no moves (`usePlayer` 1581→1629). Suites
+  696 green, `tsc --noEmit` clean, lint untouched per task. Playback
+  77/14,596. Working tree: **328 files, 46,943 lines**. Re-baseline on
+  commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -963,7 +971,7 @@ layout constants (import-free leaf).
 | `src/features/library` | 15 | 1,231 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 77 | 14,418 |
+| `src/features/playback` | 77 | 14,596 |
 | `src/features/processing` | 9 | 585 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 25 | 1,554 |
@@ -974,10 +982,10 @@ layout constants (import-free leaf).
 | `src/global.css` | 1 | 59 |
 | **Total** | **322** | **43,049** |
 
-Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,581),
+Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,629),
 `server/utils/setupNavigation.test.ts` (1,287),
-`playback/services/playlistPendingService.test.ts` (1,031),
-`playback/utils/playOrder.test.ts` (989),
+`playback/services/playlistPendingService.test.ts` (1,111),
+`playback/utils/playOrder.test.ts` (1,038),
 `server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
 `server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
 `server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643).

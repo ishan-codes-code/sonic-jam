@@ -59,6 +59,7 @@ import {
   planTapReshuffle,
   planToggleOff,
   planToggleOn,
+  shuffleArray,
   type PlayOrderItem,
   type PlayOrderPlan,
 } from "../utils/playOrder";
@@ -173,7 +174,9 @@ async function runWithQueueOpLock(op: () => Promise<void>): Promise<void> {
 // moveMediaItem steps only. The active item is never selected (its index may
 // shift as other items move around it); a superseding play/stop/switch aborts
 // via the per-move currency check before any step can land in a replaced
-// queue. A null plan (shuffle flipped back while queued) bails silently.
+// queue. A null plan (shuffle flipped back while queued) bails silently. An
+// empty native queue republishes the run's order with no moves when the
+// caller passes an empty-queue plan (toggles).
 async function applyPlaylistReorder<S, T>(
   run: PlaylistRun<S, T>,
   plan: (
@@ -182,13 +185,44 @@ async function applyPlaylistReorder<S, T>(
     playOrder: readonly number[],
   ) => PlayOrderPlan | null,
   label: string,
+  emptyQueuePlan?: () => number[] | null,
 ): Promise<void> {
   await runWithQueueOpLock(async () => {
     await withPlaylistInsertChain(run, async () => {
       const queue = (await TrackPlayer.getQueue()) as PlaybackTrack[];
       const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
       if (!isPlaylistRunCurrent(run)) return;
-      if (queue.length === 0 || activeIndex === null || activeIndex === undefined) {
+      if (
+        queue.length === 0 ||
+        activeIndex === null ||
+        activeIndex === undefined
+      ) {
+        // Empty native queue on a joinable run (toggled before anything
+        // resolved, or everything removed): no moves possible, but the
+        // run's order still follows the setting so pending inserts and
+        // background picks resolve in the order asked for. Only callers
+        // passing an empty-queue plan (toggles) republish here; anything
+        // else bails silently, as before.
+        if (
+          queue.length === 0 &&
+          emptyQueuePlan &&
+          isPlaylistRunJoinable(run) &&
+          usePlaybackStore.getState().queueType === "playlist"
+        ) {
+          let next: number[] | null;
+          try {
+            next = emptyQueuePlan();
+          } catch (error) {
+            console.warn(
+              `[usePlayer] ${label}: cannot plan empty-queue order:`,
+              error,
+            );
+            return;
+          }
+          if (next && !setPlaylistPlayOrder(run, next)) {
+            console.warn(`[usePlayer] ${label}: rejected empty-queue order`);
+          }
+        }
         return;
       }
       const store = usePlaybackStore.getState();
@@ -1398,7 +1432,10 @@ export function usePlayer() {
       // re-checked inside the reorder locks so a toggle racing the tap wins
       // deterministically instead of diverging setting from order.
       const reshuffleAfterTap = async () => {
-        if (!store.shuffleEnabled) return;
+        // Fresh read: `store` was captured at tap entry, before the awaits
+        // above — a toggle racing the tap must not be missed here (the
+        // callback below re-checks inside the locks as the final word).
+        if (!usePlaybackStore.getState().shuffleEnabled) return;
         try {
           await applyPlaylistReorder(
             run,
@@ -1511,6 +1548,17 @@ export function usePlayer() {
               })
             : planToggleOff({ items, activeIndex, playOrder }),
         nextState ? "shuffle on" : "shuffle off",
+        // Empty native queue: no moves — but the order still follows the
+        // flip (a full shuffle, with nothing to anchor on, or identity) so
+        // pending inserts and background picks resolve in the order asked
+        // for. Serialized with the moves above: last toggle wins.
+        () => {
+          const identity = Array.from(
+            { length: run.playOrder.length },
+            (_, i) => i,
+          );
+          return nextState ? shuffleArray(identity, Math.random) : identity;
+        },
       );
     } catch (error) {
       console.error("[usePlayer] toggleShuffle reorder error:", error);
