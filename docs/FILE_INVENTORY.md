@@ -554,6 +554,13 @@
 > headers refreshed to the tree. Playback 77/14,181, collections 8/1,597.
 > Working tree: **328 files, 46,528 lines** (file count corrects the 327
 > recorded since `77a1674`). Re-baseline on commit.
+> Structural delta (feat/playlist-shuffle, insert-floor fix on `b5f09b9`):
+> before-ranked pending entries slot before the current song with no floor
+> (manual current anchors on the last playlist song before it;
+> `playOrder` 596→635 + test 916→989 (55→58), service test 906→1031
+> (23→27): late-start both resolution orders + toggle-off). Playback
+> 77/14,418. Working tree: **328 files, 46,765 lines**. Re-baseline on
+> commit.
 > Legend: rows ending in `†` describe files not individually read end-to-end; the responsibility
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
@@ -804,7 +811,7 @@
 | `src/features/miniplayer/hooks/useMiniplayerSwipe.ts` | 378 | UI-thread text-block swipe (next/previous; text-only follow + commit choreography, marquee pause, haptics) † |
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 317 | Persistent mini player (artwork crossfade + extracted-color background, marquee title/artist, toggle, playlist shortcut, swipe prev/next; progress bar owns its own position/duration subscription; geometry from `constants.ts`) |
 
-## `src/features/playback` — 77 files, 14,181 lines
+## `src/features/playback` — 77 files, 14,418 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -832,8 +839,8 @@
 | `src/features/playback/utils/playerGradient.test.ts` | 462 | `node:test`: derived-wash/tint sweeps + vivid-accent cases (exact pins, grey-neutral, guard) |
 | `src/features/playback/utils/seekHold.ts` | 18 | Pure post-release seek-hold release rule (1.5s tolerance / 1500ms timeout) |
 | `src/features/playback/utils/seekHold.test.ts` | 61 | `node:test` (4): within tolerance, pre-seek poll holds, timeout releases, null target |
-| `src/features/playback/utils/playOrder.ts` | 596 | Pure app-owned shuffle planning (zero imports): start order, toggle on/off + tap-reshuffle plans rebuilt over all songs (pending included), move sequencing, live-queue pending-insert positions (manual-floor), current-order background picks, play-order ranks, drawer slot refill, manual-source rule |
-| `src/features/playback/utils/playOrder.test.ts` | 916 | `node:test` (55): start/random/identity, toggle on/off incl. manuals + pending rules + single-song + manual-current, tap reshuffle, move planner incl. active shifts, shuffled-start arc, manual-copy slots, pending-insert positions (removed/manual/floor), background picks, ranks/slots/validation |
+| `src/features/playback/utils/playOrder.ts` | 635 | Pure app-owned shuffle planning (zero imports): start order, toggle on/off + tap-reshuffle plans rebuilt over all songs (pending included), move sequencing, live-queue pending-insert positions (before-current unfloored, after-current manual-floor, manual-current anchor), current-order background picks, play-order ranks, drawer slot refill, manual-source rule |
+| `src/features/playback/utils/playOrder.test.ts` | 989 | `node:test` (58): start/random/identity, toggle on/off incl. manuals + pending rules + single-song + manual-current, tap reshuffle, move planner incl. active shifts, shuffled-start arc, manual-copy slots, pending-insert positions (removed/manual/floor, before-current, manual anchor), background picks, ranks/slots/validation |
 | `src/features/playback/utils/songArtworkUri.ts` | 20 | One artwork cache-key rule shared by player surfaces |
 | `src/features/playback/api/index.ts` | 2 | Re-exports `playbackApi` resolver module |
 | `src/features/playback/api/playback.api.ts` | 20 | Endpoints: `POST /song/play`, `GET /song/job/:id`, `POST /song/:id/correct` (status + data) |
@@ -854,7 +861,7 @@
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
 | `src/features/playback/services/jobCancellation.ts` | 21 | Shared `JobPollingCancelledError` + predicate (zero imports; re-exported by the poller) |
 | `src/features/playback/services/playlistPendingService.ts` | 507 | Playlist pending-track runs: per-entry owned pipelines (pending/resolving/inserting/ready/failed), sequential background queue re-picked from the current order, serialized live-derived inserts (manual-floor), injected effects, joinable runs, run invalidation; run `songIds` + `playOrder`, `setPlaylistPlayOrder()`, `withPlaylistInsertChain()` |
-| `src/features/playback/services/playlistPendingService.test.ts` | 906 | `node:test` (23): tap-join, double tap, no-duplicate-insert, failure+retry, replacement mid-resolve/mid-insert, order, joinability, sequential queue, tap-during-queue, failure-no-starve, chain stop, order options/setter, rank inserts, removed-song + manual-floor inserts, rank background, current-order re-pick, exclusion wait/stale/release |
+| `src/features/playback/services/playlistPendingService.test.ts` | 1031 | `node:test` (27): tap-join, double tap, no-duplicate-insert, failure+retry, replacement mid-resolve/mid-insert, order, joinability, sequential queue, tap-during-queue, failure-no-starve, chain stop, order options/setter, rank inserts, removed-song + manual-floor inserts, late-start inserts (both orders) + toggle-off, rank background, current-order re-pick, exclusion wait/stale/release |
 | `src/features/playback/services/nativeSync.ts` | 273 | Shared native→store resync (`syncPlayerFromNative` + `syncTrackMetadata` + `resolveStoreStatus`); lazy store imports for headless use |
 | `src/features/playback/services/nativeSync.test.ts` | 158 | `node:test` (8): `waitForNativeQueue` dead-player handling † |
 | `src/features/playback/services/playerSetup.ts` | 114 | `buildPlayerConfig()` (lazy, uses runtime server) + `setupPlayer()` (cache, notification, progressSync URL) + `recreatePlayer()` for server switch (restores the history-token header) |

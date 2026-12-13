@@ -639,6 +639,14 @@
   corrects the 327 recorded since `77a1674`; drifted `_layout`/home/collection
   route/`serverSwitch`/lyrics rows refreshed to the tree). Re-baseline on
   commit.
+- Structural delta (feat/playlist-shuffle, insert-floor fix on `b5f09b9`):
+  before-ranked pending entries slot before the current song with no floor
+  (manual current anchors on the last playlist song before it); after-ranked
+  entries keep the manual-floor rule (`playOrder` 596→635 + test 916→989
+  (55→58), service test 906→1031 (23→27): late-start both resolution
+  orders + toggle-off). Suites 693 green, `tsc --noEmit` clean, lint
+  untouched per task. Playback 77/14,418. Working tree: **328 files,
+  46,765 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -955,7 +963,7 @@ layout constants (import-free leaf).
 | `src/features/library` | 15 | 1,231 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 77 | 14,181 |
+| `src/features/playback` | 77 | 14,418 |
 | `src/features/processing` | 9 | 585 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 25 | 1,554 |
@@ -967,8 +975,9 @@ layout constants (import-free leaf).
 | **Total** | **322** | **43,049** |
 
 Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,581),
-`server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (916),
-`playback/services/playlistPendingService.test.ts` (906),
+`server/utils/setupNavigation.test.ts` (1,287),
+`playback/services/playlistPendingService.test.ts` (1,031),
+`playback/utils/playOrder.test.ts` (989),
 `server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
 `server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
 `server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643).

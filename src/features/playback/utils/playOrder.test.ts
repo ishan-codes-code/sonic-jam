@@ -313,8 +313,8 @@ describe('pendingInsertPosition', () => {
       }),
       2,
     );
-    // Split manual block: after the LAST upcoming manual, not just the
-    // contiguous one.
+    // Split manual block: the rank slot is 2 (before B@1), but the floor
+    // lifts past the LAST upcoming manual to 4, not just the contiguous one.
     assert.equal(
       pendingInsertPosition({
         liveItems: liveQueue(
@@ -325,16 +325,89 @@ describe('pendingInsertPosition', () => {
         ),
         activeIndex: 0,
         playlistSongIds: songs,
-        playOrder: [2, 0, 1],
+        playOrder: [0, 2, 1],
         playlistIndex: 2,
       }),
       4,
     );
   });
 
-  test('played songs never pull an insert before the current one', () => {
-    // Shuffled live [C, A(active), B], play order [D, C, B, A]: the played C
-    // (rank 1) ranks after D@3 (rank 0), so the rank scan finds live index 0
+  test('entries ranked before the current song slot before it, in play order', () => {
+    // Playlist [A, B, C] started at C: A@0 and B@1 resolve while C plays.
+    const songs = ['a', 'b', 'c'];
+    // A resolves first: before C, at the head — no floor.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(['c', false]),
+        activeIndex: 0,
+        playlistSongIds: songs,
+        playOrder: [0, 1, 2],
+        playlistIndex: 0,
+      }),
+      0,
+    );
+    // B resolves into [A, C]: between them, in play order.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['c', false]),
+        activeIndex: 1,
+        playlistSongIds: songs,
+        playOrder: [0, 1, 2],
+        playlistIndex: 1,
+      }),
+      1,
+    );
+  });
+
+  test('a manual current compares against the last playlist song before it', () => {
+    // Live [A, M(active), B], play order [B, C, A]: the anchor is A (rank 2);
+    // C@2 (rank 1) ranks before it, so it slots before A — ahead of the
+    // manual current, since the floor only binds after-ranked entries.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['m::manual-1', true], ['b', false]),
+        activeIndex: 1,
+        playlistSongIds: ['a', 'b', 'c'],
+        playOrder: [1, 2, 0],
+        playlistIndex: 2,
+      }),
+      0,
+    );
+    // Ranked after the anchor instead: the floor holds past the manual block.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['m::manual-1', true], ['b', false]),
+        activeIndex: 1,
+        playlistSongIds: ['a', 'b', 'c'],
+        playOrder: [0, 1, 2],
+        playlistIndex: 2,
+      }),
+      3,
+    );
+  });
+
+  test('a manual current with no playlist song before it floors everything after', () => {
+    // Live [M(active), A, B]: no anchor, so every entry takes the after-path —
+    // C@2 (rank 0) still lands behind the manual current.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(
+          ['m::manual-1', true],
+          ['a', false],
+          ['b', false],
+        ),
+        activeIndex: 0,
+        playlistSongIds: ['a', 'b', 'c'],
+        playOrder: [2, 0, 1],
+        playlistIndex: 2,
+      }),
+      1,
+    );
+  });
+
+  test('an entry ranked after the current song never lands ahead of it', () => {
+    // Shuffled live [C, A(active), B], play order [A, D, C, B]: the played C
+    // (rank 2) ranks after D@3 (rank 1), so the rank scan finds live index 0
     // — but the floor (right after the active item, no manuals) lifts the
     // insert to 2, behind the current song.
     assert.equal(
@@ -342,7 +415,7 @@ describe('pendingInsertPosition', () => {
         liveItems: liveQueue(['c', false], ['a', false], ['b', false]),
         activeIndex: 1,
         playlistSongIds: ['a', 'b', 'c', 'd'],
-        playOrder: [3, 2, 1, 0],
+        playOrder: [0, 3, 2, 1],
         playlistIndex: 3,
       }),
       2,
