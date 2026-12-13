@@ -215,7 +215,10 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
                         mixes only, as before. */}
                     {!collection.isMix && !collection.isRemote && (
                         <AnimatedPressable
-                            disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}>
+                            disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}
+                            accessibilityRole="button"
+                            accessibilityLabel={shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on"}
+                            accessibilityState={{ selected: shuffleEnabled, disabled: collection.tracks.length === 0 }}>
                             <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
                         </AnimatedPressable>
                     )}

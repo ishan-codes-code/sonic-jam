@@ -34,10 +34,12 @@ function isTrackActive(
     currentTrack: PlaybackTrack | null,
     item: PlaybackTrack,
 ) {
-    // Exact live identity first: manual picks carry unique media ids, so only
-    // the playing copy highlights when the same song is queued twice.
-    if (currentTrack?.mediaId && currentTrack.mediaId === item.mediaId) {
-        return true;
+    // Exact live identity is authoritative: when currentTrack exists, only
+    // the playing copy highlights — a manual pick's unique media id must not
+    // also light up its playlist copy. The song fallbacks below run only when
+    // the track is missing (torn-down player state still holding a song).
+    if (currentTrack?.mediaId) {
+        return currentTrack.mediaId === item.mediaId;
     }
     if (!currentSong) return false;
 

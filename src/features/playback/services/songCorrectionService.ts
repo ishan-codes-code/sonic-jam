@@ -110,12 +110,19 @@ export async function startAudioFix({
 
     if (store.currentSong?.id === song.id) {
       const wasPlaying = store.status === "playing";
-      store.setCurrentSong(
-        song,
+      // No live copy replaced (empty native queue): build the fallback from
+      // the corrected song, keeping the old mediaId and flags so identity
+      // survives the swap.
+      const prev = store.currentTrack;
+      const fallback =
         currentReplacement ??
-          store.currentTrack ??
-          (await createPlaybackTrack(song, playbackToken)),
-      );
+        (await createPlaybackTrack(song, playbackToken, {
+          isManualAdd: prev?.isManualAdd ?? false,
+          source: prev?.source,
+          mediaId: prev?.mediaId ?? song.id,
+        }));
+      if (!currentReplacement) store.addTrackToMap(fallback);
+      store.setCurrentSong(song, fallback);
       store.setDuration(song.duration);
       store.setStream(song.streamUrl);
       store.setPosition(0);

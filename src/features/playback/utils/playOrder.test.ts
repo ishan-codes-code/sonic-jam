@@ -1,7 +1,7 @@
 // --------------------------------------------------------------------------
 // Tests for app-owned playlist shuffle planning: start order, toggle on/off,
-// tap reshuffle, move planning, occurrence resolution, and play-order slot
-// preservation for still-downloading tracks.
+// tap reshuffle, move planning, pending-insert positions, background picks,
+// and play-order slot preservation for still-downloading tracks.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -15,13 +15,12 @@ import assert from 'node:assert/strict';
 import {
   buildStartOrder,
   classifyPlayOrderItems,
-  countEnqueuedBeforeInPlayOrder,
-  countOccurrence,
-  findNthOccurrence,
   firstReadyInPlayOrder,
   isManualSource,
   isPlaylistOrderValid,
   mirrorPlayOrder,
+  nextBackgroundPick,
+  pendingInsertPosition,
   planMoves,
   planTapReshuffle,
   planToggleOff,
@@ -29,6 +28,7 @@ import {
   randomStartIndex,
   resolvePlaylistIndices,
   shuffleArray,
+  type PendingInsertLiveItem,
   type PlayOrderItem,
   type PlayOrderMove,
 } from './playOrder';
@@ -38,9 +38,9 @@ import {
 const randZero = () => 0;
 const randOne = () => 0.9999999;
 
-/** Playlist song: live occurrence k of songId at playlist index. */
-function pl(songId: string, occurrence: number, playlistIndex: number): PlayOrderItem {
-  return { key: `${songId}::${occurrence}`, manual: false, playlistIndex };
+/** Playlist song: songId at playlist index (songs are unique per playlist). */
+function pl(songId: string, playlistIndex: number): PlayOrderItem {
+  return { key: songId, manual: false, playlistIndex };
 }
 
 /** Manual pick (playNext / addToQueue). */
@@ -163,28 +163,6 @@ describe('isManualSource', () => {
   });
 });
 
-describe('countOccurrence and findNthOccurrence', () => {
-  test('counts 1-based occurrences, duplicates included', () => {
-    const ids = ['a', 'b', 'a', 'a'];
-    assert.equal(countOccurrence(ids, 0), 1);
-    assert.equal(countOccurrence(ids, 1), 1);
-    assert.equal(countOccurrence(ids, 2), 2);
-    assert.equal(countOccurrence(ids, 3), 3);
-    assert.equal(countOccurrence(ids, -1), 0);
-    assert.equal(countOccurrence(ids, 4), 0);
-  });
-
-  test('finds the nth match from the head, played songs included', () => {
-    const ids = ['a', 'b', 'a'];
-    assert.equal(findNthOccurrence(ids, 'a', 1), 0);
-    assert.equal(findNthOccurrence(ids, 'a', 2), 2);
-    assert.equal(findNthOccurrence(ids, 'b', 1), 1);
-    assert.equal(findNthOccurrence(ids, 'a', 3), -1);
-    assert.equal(findNthOccurrence(ids, 'gone', 1), -1);
-    assert.equal(findNthOccurrence(ids, 'a', 0), -1);
-  });
-});
-
 describe('resolvePlaylistIndices', () => {
   test('maps unique songs to their playlist index', () => {
     assert.deepEqual(
@@ -197,35 +175,30 @@ describe('resolvePlaylistIndices', () => {
     );
   });
 
-  test('k-th live occurrence maps to k-th playlist occurrence', () => {
-    // Playlist [A, B, A], shuffled live [A, A, B].
-    assert.deepEqual(
-      resolvePlaylistIndices(['a', 'a', 'b'], ['a', 'b', 'a']),
-      [0, 2, 1],
-    );
-  });
-
-  test('unknown or surplus copies yield null', () => {
+  test('unknown or missing ids yield null', () => {
     assert.deepEqual(resolvePlaylistIndices(['x'], ['a']), [null]);
     assert.deepEqual(resolvePlaylistIndices([null], ['a']), [null]);
-    // Two live copies, one playlist copy: the second is unmapped.
-    assert.deepEqual(resolvePlaylistIndices(['a', 'a'], ['a', 'b']), [0, null]);
+    // Manual picks carry unique media ids: never a playlist slot.
+    assert.deepEqual(
+      resolvePlaylistIndices(['a', 'b::manual-1'], ['a', 'b']),
+      [0, null],
+    );
   });
 });
 
 describe('classifyPlayOrderItems', () => {
-  test('builds unique keys and keeps mapped playlist items', () => {
-    const items = classifyPlayOrderItems(['a', 'b', 'a'], [false, false, false], [
-      'a',
-      'b',
-      'a',
-    ]);
+  test('keys are the live media ids; mapped songs keep their slots', () => {
+    const items = classifyPlayOrderItems(
+      ['a', 'b', 'c'],
+      [false, false, false],
+      ['a', 'b', 'c'],
+    );
     assert.deepEqual(
       items.map((item) => [item.key, item.manual, item.playlistIndex]),
       [
-        ['a::1', false, 0],
-        ['b::1', false, 1],
-        ['a::2', false, 2],
+        ['a', false, 0],
+        ['b', false, 1],
+        ['c', false, 2],
       ],
     );
   });
@@ -239,46 +212,174 @@ describe('classifyPlayOrderItems', () => {
     assert.deepEqual(
       items.map((item) => [item.key, item.manual, item.playlistIndex]),
       [
-        ['a::1', false, 0],
-        ['x::1', true, null],
-        ['b::1', true, null],
+        ['a', false, 0],
+        ['x', true, null],
+        ['b', true, null],
+      ],
+    );
+  });
+
+  test('items without an id get a unique positional fallback key', () => {
+    const items = classifyPlayOrderItems(
+      ['a', null, null],
+      [false, false, false],
+      ['a'],
+    );
+    assert.deepEqual(
+      items.map((item) => [item.key, item.manual, item.playlistIndex]),
+      [
+        ['a', false, 0],
+        ['__missing-1', true, null],
+        ['__missing-2', true, null],
       ],
     );
   });
 });
 
-describe('countEnqueuedBeforeInPlayOrder', () => {
-  test('identity order matches playlist-index counting', () => {
-    const enqueued = [true, false, true, false, true];
+/** Live queue shorthand: [songId, manual]. */
+function liveQueue(
+  ...entries: [string | null, boolean][]
+): PendingInsertLiveItem[] {
+  return entries.map(([songId, manual]) => ({ songId, manual }));
+}
+
+describe('pendingInsertPosition', () => {
+  test('inserts before the first live song ranked after it, else at the end', () => {
+    const songs = ['a', 'b', 'c', 'd'];
+    // Live [A(active), B, C], play order [C, A, D, B]: D@3 (rank 2) lands
+    // before B@1 (rank 3).
     assert.equal(
-      countEnqueuedBeforeInPlayOrder(enqueued, [0, 1, 2, 3, 4], 1),
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['b', false], ['c', false]),
+        activeIndex: 0,
+        playlistSongIds: songs,
+        playOrder: [2, 0, 3, 1],
+        playlistIndex: 3,
+      }),
       1,
     );
+    // Nothing ranked after it: at the end.
     assert.equal(
-      countEnqueuedBeforeInPlayOrder(enqueued, [0, 1, 2, 3, 4], 3),
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['b', false]),
+        activeIndex: 0,
+        playlistSongIds: songs,
+        playOrder: [0, 1, 2, 3],
+        playlistIndex: 3,
+      }),
       2,
     );
-    assert.equal(countEnqueuedBeforeInPlayOrder([false, false], [0, 1], 0), 0);
+    // Empty queue: position 0.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: [],
+        activeIndex: null,
+        playlistSongIds: songs,
+        playOrder: [0, 1, 2, 3],
+        playlistIndex: 0,
+      }),
+      0,
+    );
   });
 
-  test('shuffled order counts enqueued entries ranked before', () => {
-    // Play order [C, A, D, B]: D slots after C and A when both are enqueued.
+  test('a removed song cannot shift the position', () => {
+    // Playlist [A, B, C, D]; B was removed from the queue while C@2 was
+    // still downloading. Live [A(active), D], identity order: C lands before
+    // D@3 (rank 3) at position 1 — the removed B is simply not live, so it
+    // cannot inflate the position the way a stale enqueued flag did.
     assert.equal(
-      countEnqueuedBeforeInPlayOrder(
-        [true, false, true, false],
-        [2, 0, 3, 1],
-        3,
-      ),
-      2,
-    );
-    assert.equal(
-      countEnqueuedBeforeInPlayOrder(
-        [false, false, true, false],
-        [2, 0, 3, 1],
-        3,
-      ),
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['d', false]),
+        activeIndex: 0,
+        playlistSongIds: ['a', 'b', 'c', 'd'],
+        playOrder: [0, 1, 2, 3],
+        playlistIndex: 2,
+      }),
       1,
     );
+  });
+
+  test('never lands ahead of the upcoming manual picks', () => {
+    const songs = ['a', 'b', 'c'];
+    // Live [A(active), M, B]: C@2 ranks between A and B, but the manual pick
+    // holds its place — C lands after it.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['m::manual-1', true], ['b', false]),
+        activeIndex: 0,
+        playlistSongIds: songs,
+        playOrder: [0, 2, 1],
+        playlistIndex: 2,
+      }),
+      2,
+    );
+    // Split manual block: after the LAST upcoming manual, not just the
+    // contiguous one.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(
+          ['a', false],
+          ['m1', true],
+          ['b', false],
+          ['m2', true],
+        ),
+        activeIndex: 0,
+        playlistSongIds: songs,
+        playOrder: [2, 0, 1],
+        playlistIndex: 2,
+      }),
+      4,
+    );
+  });
+
+  test('played songs never pull an insert before the current one', () => {
+    // Shuffled live [C, A(active), B], play order [D, C, B, A]: the played C
+    // (rank 1) ranks after D@3 (rank 0), so the rank scan finds live index 0
+    // — but the floor (right after the active item, no manuals) lifts the
+    // insert to 2, behind the current song.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(['c', false], ['a', false], ['b', false]),
+        activeIndex: 1,
+        playlistSongIds: ['a', 'b', 'c', 'd'],
+        playOrder: [3, 2, 1, 0],
+        playlistIndex: 3,
+      }),
+      2,
+    );
+  });
+
+  test('rejects an invalid play order or an out-of-range entry', () => {
+    const base = {
+      liveItems: liveQueue(['a', false]),
+      activeIndex: 0 as number | null,
+      playlistSongIds: ['a', 'b'],
+      playOrder: [0, 1],
+      playlistIndex: 1,
+    };
+    assert.equal(pendingInsertPosition(base), 1);
+    assert.throws(
+      () => pendingInsertPosition({ ...base, playOrder: [0, 0] }),
+      /permutation/,
+    );
+    assert.throws(
+      () => pendingInsertPosition({ ...base, playlistIndex: 2 }),
+      /outside the play order/,
+    );
+  });
+});
+
+describe('nextBackgroundPick', () => {
+  test('picks the lowest-ranked candidate in the current order', () => {
+    assert.equal(nextBackgroundPick([0, 1, 2], [0, 1, 2]), 0);
+    assert.equal(nextBackgroundPick([0, 1, 2], [2, 1, 0]), 2);
+    assert.equal(nextBackgroundPick(new Set([1, 2]), [2, 0, 3, 1]), 2);
+    assert.equal(nextBackgroundPick([], [0, 1]), null);
+  });
+
+  test('unknown indices sort last, ties by smaller index', () => {
+    assert.equal(nextBackgroundPick([5, 1], [0, 1, 2]), 1);
+    assert.equal(nextBackgroundPick([5, 4], [0, 1, 2]), 4);
   });
 });
 
@@ -388,7 +489,7 @@ describe('planMoves', () => {
 
 describe('planToggleOn', () => {
   test('played songs stay; upcoming playlist songs reshuffle', () => {
-    const items = [pl('a', 1, 0), pl('b', 1, 1), pl('c', 1, 2), pl('d', 1, 3)];
+    const items = [pl('a', 0), pl('b', 1), pl('c', 2), pl('d', 3)];
     const plan = planToggleOn({
       items,
       activeIndex: 1,
@@ -401,7 +502,7 @@ describe('planToggleOn', () => {
       1,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['a::1', 'b::1', 'd::1', 'c::1']);
+    assert.deepEqual(final.keys, ['a', 'b', 'd', 'c']);
     assert.equal(final.activeIndex, 1);
     assert.deepEqual(plan.playOrder, [0, 1, 3, 2]);
     for (const move of plan.moves) {
@@ -411,12 +512,12 @@ describe('planToggleOn', () => {
 
   test('upcoming manuals stay first in their order', () => {
     const items = [
-      pl('a', 1, 0),
-      pl('b', 1, 1),
+      pl('a', 0),
+      pl('b', 1),
       man('1'),
-      pl('c', 1, 2),
+      pl('c', 2),
       man('2'),
-      pl('d', 1, 3),
+      pl('d', 3),
     ];
     const plan = planToggleOn({
       items,
@@ -430,18 +531,18 @@ describe('planToggleOn', () => {
       plan.moves,
     );
     assert.deepEqual(final.keys, [
-      'a::1',
-      'b::1',
+      'a',
+      'b',
       'man-1',
       'man-2',
-      'c::1',
-      'd::1',
+      'c',
+      'd',
     ]);
     assert.deepEqual(plan.playOrder, [0, 1, 2, 3]);
   });
 
   test('nothing upcoming means no moves and an untouched order', () => {
-    const items = [pl('a', 1, 0), pl('b', 1, 1)];
+    const items = [pl('a', 0), pl('b', 1)];
     const plan = planToggleOn({
       items,
       activeIndex: 1,
@@ -453,7 +554,7 @@ describe('planToggleOn', () => {
   });
 
   test('single-song playlist toggles on silently', () => {
-    const items = [pl('a', 1, 0)];
+    const items = [pl('a', 0)];
     const plan = planToggleOn({
       items,
       activeIndex: 0,
@@ -466,7 +567,7 @@ describe('planToggleOn', () => {
 
   test('still-downloading songs shuffle with the same rules as ready ones', () => {
     // Live [A(active), B, C], D@3 still downloading at rank 3.
-    const items = [pl('a', 1, 0), pl('b', 1, 1), pl('c', 1, 2)];
+    const items = [pl('a', 0), pl('b', 1), pl('c', 2)];
     const plan = planToggleOn({
       items,
       activeIndex: 0,
@@ -480,18 +581,24 @@ describe('planToggleOn', () => {
       0,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['a::1', 'c::1', 'b::1']);
+    assert.deepEqual(final.keys, ['a', 'c', 'b']);
     assert.deepEqual(plan.playOrder, [0, 2, 3, 1]);
-    // D inserts after the enqueued entries ranked before it.
+    // D@3 (rank 2) inserts before B@1 (rank 3): position 2.
     assert.equal(
-      countEnqueuedBeforeInPlayOrder([true, true, true, false], plan.playOrder, 3),
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['c', false], ['b', false]),
+        activeIndex: 0,
+        playlistSongIds: ['a', 'b', 'c', 'd'],
+        playOrder: plan.playOrder,
+        playlistIndex: 3,
+      }),
       2,
     );
   });
 
   test('toggle on with a manual song playing pins the played prefix ranks', () => {
     // Playlist [A, B, C], live [A, M(active), B, C].
-    const items = [pl('a', 1, 0), man('1'), pl('b', 1, 1), pl('c', 1, 2)];
+    const items = [pl('a', 0), man('1'), pl('b', 1), pl('c', 2)];
     const plan = planToggleOn({
       items,
       activeIndex: 1,
@@ -505,13 +612,13 @@ describe('planToggleOn', () => {
       1,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['a::1', 'man-1', 'c::1', 'b::1']);
+    assert.deepEqual(final.keys, ['a', 'man-1', 'c', 'b']);
     assert.equal(final.activeIndex, 1);
     assert.deepEqual(plan.playOrder, [0, 2, 1]);
   });
 
   test('planners reject a play order that is not a permutation', () => {
-    const items = [pl('a', 1, 0), pl('b', 1, 1)];
+    const items = [pl('a', 0), pl('b', 1)];
     assert.throws(
       () =>
         planToggleOn({
@@ -541,7 +648,7 @@ describe('planToggleOn', () => {
 
 describe('planToggleOff', () => {
   test('shuffled upcoming songs return to original order around current', () => {
-    const items = [pl('a', 1, 0), pl('b', 1, 2), pl('c', 1, 1)];
+    const items = [pl('a', 0), pl('b', 2), pl('c', 1)];
     const plan = planToggleOff({ items, activeIndex: 1, playOrder: [0, 2, 1] });
     assert.deepEqual(plan.moves, [{ from: 2, to: 1 }]);
     const final = applyMoves(
@@ -549,13 +656,13 @@ describe('planToggleOff', () => {
       1,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['a::1', 'c::1', 'b::1']);
+    assert.deepEqual(final.keys, ['a', 'c', 'b']);
     assert.equal(final.activeIndex, 2);
     assert.deepEqual(plan.playOrder, [0, 1, 2]);
   });
 
   test('already-ordered queue toggles off silently', () => {
-    const items = [pl('a', 1, 0), pl('b', 1, 1), pl('c', 1, 2)];
+    const items = [pl('a', 0), pl('b', 1), pl('c', 2)];
     const plan = planToggleOff({ items, activeIndex: 1, playOrder: [0, 1, 2] });
     assert.deepEqual(plan.moves, []);
     assert.deepEqual(plan.playOrder, [0, 1, 2]);
@@ -564,10 +671,10 @@ describe('planToggleOff', () => {
   test('upcoming manuals stay first; played manuals stay ahead of earlier songs', () => {
     const items = [
       man('0'),
-      pl('c', 1, 2),
-      pl('b', 1, 1),
+      pl('c', 2),
+      pl('b', 1),
       man('1'),
-      pl('a', 1, 0),
+      pl('a', 0),
     ];
     const plan = planToggleOff({ items, activeIndex: 2, playOrder: [2, 1, 0] });
     const final = applyMoves(
@@ -577,33 +684,33 @@ describe('planToggleOff', () => {
     );
     // Earlier [A] lands after the played manual (Previous walks the playlist),
     // upcoming manual stays first.
-    assert.deepEqual(final.keys, ['man-0', 'a::1', 'b::1', 'man-1', 'c::1']);
+    assert.deepEqual(final.keys, ['man-0', 'a', 'b', 'man-1', 'c']);
     assert.deepEqual(plan.playOrder, [0, 1, 2]);
   });
 
   test('current manual anchors on the last playlist song before it', () => {
-    const items = [pl('a', 1, 0), man('1'), pl('b', 1, 2), pl('c', 1, 1)];
+    const items = [pl('a', 0), man('1'), pl('b', 2), pl('c', 1)];
     const plan = planToggleOff({ items, activeIndex: 1, playOrder: [0, 2, 1] });
     const final = applyMoves(
       items.map((item) => item.key),
       1,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['a::1', 'man-1', 'c::1', 'b::1']);
+    assert.deepEqual(final.keys, ['a', 'man-1', 'c', 'b']);
     assert.equal(final.activeIndex, 1);
     assert.deepEqual(plan.playOrder, [0, 1, 2]);
   });
 
   test('current manual with no playlist song before it pushes all after', () => {
     // Index 1 is pending (not live); the order still covers all songs.
-    const items = [man('0'), man('1'), pl('b', 1, 2), pl('a', 1, 0)];
+    const items = [man('0'), man('1'), pl('b', 2), pl('a', 0)];
     const plan = planToggleOff({ items, activeIndex: 1, playOrder: [2, 0, 1] });
     const final = applyMoves(
       items.map((item) => item.key),
       1,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['man-0', 'man-1', 'a::1', 'b::1']);
+    assert.deepEqual(final.keys, ['man-0', 'man-1', 'a', 'b']);
     assert.deepEqual(plan.playOrder, [0, 1, 2]);
   });
 
@@ -628,37 +735,30 @@ describe('planToggleOff', () => {
       off.moves,
     );
     // Anchor B@1: earlier [A] before it, later [C] after it.
-    assert.deepEqual(final.keys, ['a::1', 'b::1', 'c::1']);
+    assert.deepEqual(final.keys, ['a', 'b', 'c']);
     assert.deepEqual(off.playOrder, [0, 1, 2, 3]);
-    // D resolves after A, B, C are enqueued: original place.
+    // D@3 (rank 3) resolves after A, B, C: at the end, its original place.
     assert.equal(
-      countEnqueuedBeforeInPlayOrder([true, true, true, false], off.playOrder, 3),
+      pendingInsertPosition({
+        liveItems: liveQueue(['a', false], ['b', false], ['c', false]),
+        activeIndex: final.activeIndex,
+        playlistSongIds: ['a', 'b', 'c', 'd'],
+        playOrder: off.playOrder,
+        playlistIndex: 3,
+      }),
       3,
     );
   });
 
-  test('duplicate songs split around the anchor by playlist index', () => {
-    // Playlist [A, B, A], live [A#1, A#2(active), B#1].
-    const items = [pl('a', 1, 0), pl('a', 2, 2), pl('b', 1, 1)];
-    const plan = planToggleOff({ items, activeIndex: 1, playOrder: [0, 2, 1] });
-    const final = applyMoves(
-      items.map((item) => item.key),
-      1,
-      plan.moves,
-    );
-    assert.deepEqual(final.keys, ['a::1', 'b::1', 'a::2']);
-    assert.deepEqual(plan.playOrder, [0, 1, 2]);
-  });
-
   test('single-song playlist toggles off silently', () => {
-    const items = [pl('a', 1, 0)];
+    const items = [pl('a', 0)];
     const plan = planToggleOff({ items, activeIndex: 0, playOrder: [0] });
     assert.deepEqual(plan.moves, []);
     assert.deepEqual(plan.playOrder, [0]);
   });
 
   test('on-then-off round-trips the live order with a download in flight', () => {
-    const live = [pl('a', 1, 0), pl('b', 1, 1), pl('c', 1, 2)];
+    const live = [pl('a', 0), pl('b', 1), pl('c', 2)];
     const keys = live.map((item) => item.key);
     const on = planToggleOn({
       items: live,
@@ -667,9 +767,9 @@ describe('planToggleOff', () => {
       rand: randZero,
     });
     const shuffled = applyMoves(keys, 0, on.moves);
-    assert.deepEqual(shuffled.keys, ['a::1', 'c::1', 'b::1']);
+    assert.deepEqual(shuffled.keys, ['a', 'c', 'b']);
     assert.deepEqual(on.playOrder, [0, 2, 3, 1]);
-    // Re-resolve occurrences in the shuffled live order (k-th live <-> k-th).
+    // Re-classify from the shuffled live order before toggling off.
     const relived = classifyPlayOrderItems(
       ['a', 'c', 'b'],
       [false, false, false],
@@ -697,9 +797,9 @@ describe('manual copy of a playlist song', () => {
     assert.deepEqual(
       items.map((item) => [item.key, item.manual, item.playlistIndex]),
       [
-        ['a::1', false, 0],
-        ['b::manual-1::1', true, null],
-        ['b::1', false, 1],
+        ['a', false, 0],
+        ['b::manual-1', true, null],
+        ['b', false, 1],
       ],
     );
   });
@@ -723,7 +823,7 @@ describe('manual copy of a playlist song', () => {
       0,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['a::1', 'b::manual-1::1', 'c::1', 'b::1']);
+    assert.deepEqual(final.keys, ['a', 'b::manual-1', 'c', 'b']);
     assert.deepEqual(plan.playOrder, [0, 2, 1]);
   });
 
@@ -746,7 +846,7 @@ describe('manual copy of a playlist song', () => {
       1,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['a::1', 'b::manual-1::1', 'b::1', 'c::1']);
+    assert.deepEqual(final.keys, ['a', 'b::manual-1', 'b', 'c']);
     assert.equal(final.activeIndex, 1);
     assert.deepEqual(plan.playOrder, [0, 1, 2]);
   });
@@ -755,7 +855,7 @@ describe('manual copy of a playlist song', () => {
 describe('planTapReshuffle', () => {
   test('tapped song plays; every other playlist song reshuffles after it', () => {
     // Post-skip live: [A, B(active, tapped), C, D].
-    const items = [pl('a', 1, 0), pl('b', 1, 1), pl('c', 1, 2), pl('d', 1, 3)];
+    const items = [pl('a', 0), pl('b', 1), pl('c', 2), pl('d', 3)];
     const plan = planTapReshuffle({
       items,
       activeIndex: 1,
@@ -768,18 +868,18 @@ describe('planTapReshuffle', () => {
       1,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['b::1', 'c::1', 'd::1', 'a::1']);
+    assert.deepEqual(final.keys, ['b', 'c', 'd', 'a']);
     assert.equal(final.activeIndex, 0);
     assert.deepEqual(plan.playOrder, [1, 2, 3, 0]);
   });
 
   test('upcoming manuals stay right after the tapped song', () => {
     const items = [
-      pl('x', 1, 0),
+      pl('x', 0),
       man('0'),
-      pl('b', 1, 1),
+      pl('b', 1),
       man('1'),
-      pl('c', 1, 2),
+      pl('c', 2),
     ];
     const plan = planTapReshuffle({
       items,
@@ -792,12 +892,12 @@ describe('planTapReshuffle', () => {
       2,
       plan.moves,
     );
-    assert.deepEqual(final.keys, ['man-0', 'b::1', 'man-1', 'c::1', 'x::1']);
+    assert.deepEqual(final.keys, ['man-0', 'b', 'man-1', 'c', 'x']);
     assert.deepEqual(plan.playOrder, [1, 2, 0]);
   });
 
   test('tapping the current song only reshuffles the upcoming list', () => {
-    const items = [pl('a', 1, 0), pl('b', 1, 1), pl('c', 1, 2)];
+    const items = [pl('a', 0), pl('b', 1), pl('c', 2)];
     const tap = planTapReshuffle({
       items,
       activeIndex: 0,
@@ -813,21 +913,4 @@ describe('planTapReshuffle', () => {
     assert.deepEqual(tap, toggle);
   });
 
-  test('duplicate taps keep both copies, one current', () => {
-    // Playlist [A, B, A], tapped the second A (post-skip active).
-    const items = [pl('a', 1, 0), pl('a', 2, 2), pl('b', 1, 1)];
-    const plan = planTapReshuffle({
-      items,
-      activeIndex: 1,
-      playOrder: [0, 1, 2],
-      rand: randOne,
-    });
-    const final = applyMoves(
-      items.map((item) => item.key),
-      1,
-      plan.moves,
-    );
-    assert.equal(final.keys[final.activeIndex], 'a::2');
-    assert.deepEqual([...final.keys].sort(), ['a::1', 'a::2', 'b::1']);
-  });
 });

@@ -35,13 +35,13 @@ export interface PlayOrderMove {
 }
 
 /**
- * One live native queue item, occurrence-disambiguated by the caller. Manual
- * = a playNext/addToQueue pick (or a playlist song with no playlist slot —
- * e.g. a track appended outside the playlist run — which must stay put with
- * the manuals rather than join a permutation it has no slot in).
+ * One live native queue item. Manual = a playNext/addToQueue pick (or a
+ * playlist song with no playlist slot — e.g. a track appended outside the
+ * playlist run — which must stay put with the manuals rather than join a
+ * permutation it has no slot in).
  */
 export interface PlayOrderItem {
-  /** Unique within the queue (caller: song identity + occurrence). */
+  /** Unique within the queue (the live media id, or a missing-id fallback). */
   key: string;
   manual: boolean;
   /** Playlist position for playlist songs; null for manual items. */
@@ -133,80 +133,34 @@ export function firstReadyInPlayOrder(
 }
 
 /**
- * 1-based occurrence of `ids[index]` within `ids[0..index]`: the first A is 1,
- * the second A is 2. Returns 0 for an out-of-range index. Same counting as
- * getOccurrenceInList, over plain id arrays.
- */
-export function countOccurrence(
-  ids: readonly (string | null)[],
-  index: number,
-): number {
-  if (index < 0 || index >= ids.length) return 0;
-  const id = ids[index];
-  let count = 0;
-  for (let i = 0; i <= index; i++) {
-    if (ids[i] === id) count++;
-  }
-  return count;
-}
-
-/**
- * Live index of the `occurrence`-th (1-based) match of `id`, searched from
- * the head — playlist taps can target already-played songs, not just the
- * upcoming list. Returns -1 when that occurrence is gone (removed from the
- * queue): the caller rebuilds instead of acting on a stale position.
- */
-export function findNthOccurrence(
-  ids: readonly (string | null)[],
-  id: string,
-  occurrence: number,
-): number {
-  if (occurrence < 1) return -1;
-  let seen = 0;
-  for (let i = 0; i < ids.length; i++) {
-    if (ids[i] === id) {
-      seen++;
-      if (seen === occurrence) return i;
-    }
-  }
-  return -1;
-}
-
-/**
- * Maps each live queue item to its playlist index by occurrence: the k-th
- * live occurrence of a song maps to the k-th playlist occurrence, so the same
- * song appearing twice resolves deterministically on both sides. Yields null
- * for items with no unmatched playlist occurrence (unknown ids, or more live
- * copies than playlist copies after an edit) — callers treat those as manual.
+ * Maps each live queue item to its playlist index. Playlist songs are unique
+ * (backend unique index), so this is a direct lookup — no occurrence
+ * matching. Yields null for items with no playlist slot (unknown ids,
+ * including manual picks' unique media ids) — callers treat those as manual.
  */
 export function resolvePlaylistIndices(
   liveSongIds: readonly (string | null)[],
   playlistSongIds: readonly string[],
 ): (number | null)[] {
-  const positionsBySong = new Map<string, number[]>();
+  const slotBySong = new Map<string, number>();
   for (let i = 0; i < playlistSongIds.length; i++) {
-    const songId = playlistSongIds[i]!;
-    const positions = positionsBySong.get(songId);
-    if (positions) positions.push(i);
-    else positionsBySong.set(songId, [i]);
+    if (!slotBySong.has(playlistSongIds[i]!)) {
+      slotBySong.set(playlistSongIds[i]!, i);
+    }
   }
-  const usedBySong = new Map<string, number>();
-  return liveSongIds.map((songId) => {
-    if (songId === null) return null;
-    const positions = positionsBySong.get(songId);
-    if (!positions) return null;
-    const used = usedBySong.get(songId) ?? 0;
-    if (used >= positions.length) return null;
-    usedBySong.set(songId, used + 1);
-    return positions[used]!;
-  });
+  return liveSongIds.map((songId) =>
+    songId === null ? null : (slotBySong.get(songId) ?? null),
+  );
 }
 
 /**
- * Builds planner items from a live queue snapshot: occurrence-suffixed keys
- * plus the manual rule (flagged manual, or unmapped — see above — which stays
- * put with the manuals). `liveSongIds` and `manualFlags` align with the live
- * queue by index.
+ * Builds planner items from a live queue snapshot: keys are the live media
+ * ids — unique within the queue, since manual picks carry unique ids and
+ * playlist songs are unique by backend index — plus the manual rule (flagged
+ * manual, or unmapped — see above — which stays put with the manuals). Items
+ * without any id get a positional fallback key: they match nothing across
+ * snapshots but never collide within one. `liveSongIds` and `manualFlags`
+ * align with the live queue by index.
  */
 export function classifyPlayOrderItems(
   liveSongIds: readonly (string | null)[],
@@ -215,13 +169,9 @@ export function classifyPlayOrderItems(
 ): PlayOrderItem[] {
   const resolved = resolvePlaylistIndices(liveSongIds, playlistSongIds);
   return liveSongIds.map((songId, i) => {
-    const id = songId ?? '';
     const manual = manualFlags[i] === true || resolved[i] === null;
     return {
-      key: `${id}::${countOccurrence(
-        liveSongIds,
-        i,
-      )}`,
+      key: songId || `__missing-${i}`,
       manual,
       playlistIndex: manual ? null : resolved[i],
     };
@@ -229,22 +179,95 @@ export function classifyPlayOrderItems(
 }
 
 /**
- * Native insert position for a resolving pending entry under the current play
- * order: after however many playlist entries ranked before it are already
- * enqueued. Identity order reduces exactly to playlist-index counting.
- * Callers clamp to the live native queue length (manual picks shift it).
+ * One live native queue item for pending-insert planning: the media id as the
+ * song id (manual picks carry unique ids, so they never match a playlist
+ * slot) plus whether the copy is a manual pick.
  */
-export function countEnqueuedBeforeInPlayOrder(
-  enqueued: readonly boolean[],
-  playOrder: readonly number[],
-  playlistIndex: number,
-): number {
-  let count = 0;
-  for (const ranked of playOrder) {
-    if (ranked === playlistIndex) break;
-    if (enqueued[ranked]) count++;
+export interface PendingInsertLiveItem {
+  songId: string | null;
+  manual: boolean;
+}
+
+/**
+ * Native insert position for a resolving pending entry, derived from the LIVE
+ * queue: before the first live playlist item ranked after it in play order,
+ * else at the end — and never ahead of the upcoming manual picks. Removed
+ * songs simply are not live, so they cannot shift the position the way stale
+ * enqueued flags did. Callers hold the run's insert chain, so each position
+ * derives from a queue no other insert is shifting.
+ */
+export function pendingInsertPosition(args: {
+  liveItems: readonly PendingInsertLiveItem[];
+  activeIndex: number | null;
+  playlistSongIds: readonly string[];
+  playOrder: readonly number[];
+  playlistIndex: number;
+}): number {
+  const { liveItems, activeIndex, playlistSongIds, playOrder, playlistIndex } =
+    args;
+  assertValidPlayOrder(playOrder);
+  if (playlistIndex < 0 || playlistIndex >= playOrder.length) {
+    throw new Error('[playOrder] pending entry outside the play order');
   }
-  return count;
+  const ranks = rankArrayOf(playOrder);
+  const entryRank = ranks[playlistIndex]!;
+  const resolved = resolvePlaylistIndices(
+    liveItems.map((item) => item.songId),
+    playlistSongIds,
+  );
+  let position = liveItems.length;
+  for (let i = 0; i < liveItems.length; i++) {
+    if (liveItems[i]!.manual) continue;
+    const slot = resolved[i];
+    if (slot === null || slot >= ranks.length) continue;
+    if (ranks[slot]! > entryRank) {
+      position = i;
+      break;
+    }
+  }
+  // Floor: never ahead of the upcoming manual picks — anything manual after
+  // the active item is an explicit user choice that must play first. A null
+  // active index (nothing playing) treats the whole queue as upcoming.
+  const base = activeIndex ?? -1;
+  let floor = base + 1;
+  for (let i = liveItems.length - 1; i > base; i--) {
+    if (liveItems[i]!.manual) {
+      floor = i + 1;
+      break;
+    }
+  }
+  return Math.max(position, floor);
+}
+
+/**
+ * Next background-download pick: the candidate with the lowest rank in the
+ * CURRENT play order. Unknown indices sort last (never starve known ones);
+ * ties — only possible among unknowns, ranks being unique — break by smaller
+ * index. Null when no candidates remain. Callers re-pick after every entry
+ * settles so a mid-download toggle redirects the rest of the queue.
+ */
+export function nextBackgroundPick(
+  candidates: Iterable<number>,
+  playOrder: readonly number[],
+): number | null {
+  const ranks = new Map<number, number>();
+  playOrder.forEach((playlistIndex, rank) => {
+    if (!ranks.has(playlistIndex)) ranks.set(playlistIndex, rank);
+  });
+  let best: number | null = null;
+  let bestRank = Number.MAX_SAFE_INTEGER;
+  for (const candidate of candidates) {
+    const rank = ranks.get(candidate) ?? Number.MAX_SAFE_INTEGER;
+    if (
+      best === null ||
+      rank < bestRank ||
+      (rank === bestRank && candidate < best)
+    ) {
+      best = candidate;
+      bestRank = rank;
+    }
+  }
+  return best;
 }
 
 /** True when `playOrder` is a permutation of [0, total). */
@@ -542,8 +565,8 @@ export function planTapReshuffle(args: {
   }
   assertValidPlayOrder(playOrder);
   const active = items[activeIndex];
-  // Taps always land on a playlist song (callers skip to a playlist
-  // occurrence first); a manual active item is a caller bug, loud here.
+  // Taps always land on a playlist song (callers skip to its playlist copy
+  // first); a manual active item is a caller bug, loud here.
   const tapped = requiredPlaylistIndex(active);
   const nextOrder = [
     tapped,

@@ -620,6 +620,25 @@
   taps stay mediaId-strict by design). Suites 682 green, `tsc --noEmit`
   clean, lint untouched per task. Playback 77/13,870. Working tree: **327
   files, 46,155 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, review round on `a1b8cf7`):
+  playlist duplicates unhandled (backend unique index: occurrence helpers
+  deleted, direct slot lookup, keys are live media ids); pending inserts
+  derive positions from the live queue, never ahead of upcoming manuals
+  (`pendingInsertPosition`; stale `enqueued` flags + `markEnqueued` deleted,
+  `markPlaylistEntryReady` keeps the start-track state flip); background
+  downloads re-pick from the current play order (`nextBackgroundPick`);
+  reorder core re-arms track sleep timers and publishes queue+index together;
+  row highlight is exact-identity when tracked; resume keeps the live manual
+  copy's track; nothing-ready starts rebuild the order from the current
+  setting; correction fallback keeps the old mediaId/flags; header shuffle
+  gains a11y label + selected/disabled (`playOrder` 573→596 + test 833→916
+  (54→55), service 500→507 + test 789→906 (20→23), `usePlayer` 1509→1581,
+  correction 155→162, row 254→256, header 243→246). Suites 686 green,
+  `tsc --noEmit` clean, lint untouched per task. Playback 77/14,181,
+  collections 8/1,597. Working tree: **328 files, 46,528 lines** (file count
+  corrects the 327 recorded since `77a1674`; drifted `_layout`/home/collection
+  route/`serverSwitch`/lyrics rows refreshed to the tree). Re-baseline on
+  commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -929,14 +948,14 @@ layout constants (import-free leaf).
 | `src/features/app-validations` | 7 | 1,053 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 22 | 2,080 |
-| `src/features/collections` | 8 | 1,594 |
+| `src/features/collections` | 8 | 1,597 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,915 |
 | `src/features/library` | 15 | 1,231 |
-| `src/features/lyrics` | 18 | 1,308 |
+| `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 77 | 13,870 |
+| `src/features/playback` | 77 | 14,181 |
 | `src/features/processing` | 9 | 585 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 25 | 1,554 |
@@ -947,8 +966,9 @@ layout constants (import-free leaf).
 | `src/global.css` | 1 | 59 |
 | **Total** | **322** | **43,049** |
 
-Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,509),
-`server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (833),
+Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,581),
+`server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (916),
+`playback/services/playlistPendingService.test.ts` (906),
 `server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
 `server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
 `server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643).

@@ -41,7 +41,7 @@ import {
   getPlaylistEntryState,
   isPlaylistRunCurrent,
   isPlaylistRunJoinable,
-  markPlaylistEntryEnqueued,
+  markPlaylistEntryReady,
   markPlaylistRunJoinable,
   resolvePlaylistEntry,
   resolvePlaylistEntriesInBackground,
@@ -54,8 +54,6 @@ import {
 import {
   buildStartOrder,
   classifyPlayOrderItems,
-  countOccurrence,
-  findNthOccurrence,
   firstReadyInPlayOrder,
   isManualSource,
   planTapReshuffle,
@@ -67,7 +65,7 @@ import {
 import { resolveJob } from "../services/jobResolver";
 import {
   clearCachedQueueSnapshot,
-  patchCachedSnapshotIndex,
+  setCachedQueueSnapshot,
 } from "../utils/queueSnapshotCache";
 import { ensureFreshToken } from "@/features/auth/utils/tokenManager";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
@@ -78,7 +76,7 @@ import {
 
 // Production effects for playlist pending-track pipelines: the shared job
 // poller, job registration, track building, track-map mirror + queue
-// revision, and the native queue length/insert calls.
+// revision, and the live queue snapshot/insert calls.
 const playlistPendingDeps: PlaylistPendingDeps<Song, PlaybackTrack> = {
   pollJob: (jobId, shouldAbort) => resolveJob(jobId, undefined, shouldAbort),
   registerJob: (jobId, songId) =>
@@ -86,7 +84,22 @@ const playlistPendingDeps: PlaylistPendingDeps<Song, PlaybackTrack> = {
   createTrack: (song, playbackToken) =>
     createPlaybackTrack(song, playbackToken),
   addTrackToMap: (track) => usePlaybackStore.getState().addTrackToMap(track),
-  getNativeQueueLength: async () => (await TrackPlayer.getQueue()).length,
+  getLiveQueueSnapshot: async () => {
+    const [queue, activeIndex] = await Promise.all([
+      TrackPlayer.getQueue(),
+      TrackPlayer.getActiveMediaItemIndex(),
+    ]);
+    const { trackMap } = usePlaybackStore.getState();
+    return {
+      items: (queue as PlaybackTrack[]).map((item) => ({
+        songId: item.mediaId ?? item.song?.id ?? null,
+        manual: isManualSource(
+          item.mediaId ? trackMap[item.mediaId]?.source : undefined,
+        ),
+      })),
+      activeIndex: activeIndex ?? null,
+    };
+  },
   insertNativeTrack: async (position, track) => {
     await TrackPlayer.insertMediaItem(position, track as any);
   },
@@ -197,17 +210,42 @@ async function applyPlaylistReorder<S, T>(
       // slot drift by re-deriving live slots from the live queue.
       setPlaylistPlayOrder(run, reorder.playOrder);
       if (!isPlaylistRunCurrent(run)) return;
-      // Publish the new live index: iOS emits no transition for reorders
-      // (Android may), so skip availability, the drawer seed, and the list
-      // follow from here, not from an event.
+      // Publish the new live queue and index together: iOS emits no
+      // transition for reorders (Android may), so skip availability, the
+      // drawer seed, and the list follow from here, not from an event.
+      let liveActive: number | null = null;
       try {
-        const liveActive = await TrackPlayer.getActiveMediaItemIndex();
-        if (typeof liveActive === "number") {
-          store.setActiveIndex(liveActive);
-          patchCachedSnapshotIndex(liveActive);
+        const [freshQueue, rawActive] = await Promise.all([
+          TrackPlayer.getQueue(),
+          TrackPlayer.getActiveMediaItemIndex(),
+        ]);
+        if (typeof rawActive === "number") {
+          liveActive = rawActive;
+          store.setActiveIndex(rawActive);
+          setCachedQueueSnapshot({
+            queue: freshQueue,
+            activeIndex: rawActive,
+          });
         }
       } catch {
         // Best-effort: the drawer re-reads the live queue on open.
+      }
+      // A track sleep timer targets an absolute index, and moves across the
+      // active item (toggle-off reordering earlier songs before it) shift
+      // which item that index points at — re-arm on the settled current
+      // item. Time timers are unaffected. The timer type reads fresh: the
+      // trigger event may have cleared it mid-reorder.
+      if (usePlaybackStore.getState().sleepTimer?.type === "track") {
+        try {
+          TrackPlayer.sleepAfterMediaItemAtIndex(
+            liveActive === null ? undefined : liveActive,
+          );
+        } catch (error) {
+          console.warn(
+            `[usePlayer] ${label}: failed to re-arm track sleep timer:`,
+            error,
+          );
+        }
       }
       store.notifyQueueUpdate();
     });
@@ -699,8 +737,10 @@ export function usePlayer() {
 
         // Set by loadTrack when the tapped song is already the active item:
         // assigned (not just set) on every run so a recreate retry, which
-        // reloads into an empty queue, observably unsets it.
+        // reloads into an empty queue, observably unsets it. resumeMediaId
+        // carries the live active copy's media id for currentTrack below.
         let tappedActiveSong = false;
+        let resumeMediaId: string | null = null;
 
         // Re-runnable: on retry after a recreate the queue is empty, so
         // the insert path degrades to setMediaItems by itself. A stale run
@@ -720,6 +760,12 @@ export function usePlayer() {
               const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
               const target = freshTapTarget(queue, activeIndex, song.id);
               tappedActiveSong = target.action === "resume";
+              resumeMediaId =
+                tappedActiveSong &&
+                activeIndex !== null &&
+                activeIndex !== undefined
+                  ? (queue[activeIndex]?.mediaId ?? null)
+                  : null;
               // Publish here, right before the native load, so retries
               // republish the entry (nothing between the resolve and this
               // load reads it).
@@ -781,7 +827,16 @@ export function usePlayer() {
         }
 
         if (isCurrent()) {
-          store.setCurrentSong(song, track);
+          // Resume path with a manual copy playing: keep ITS track (unique
+          // media id) as currentTrack, not the freshly built one carrying
+          // the plain song id — exact-identity highlight and transitions
+          // follow currentTrack. The map reads fresh: store writes since the
+          // top captured a newer state object than the one held there.
+          const currentTrack =
+            tappedActiveSong && resumeMediaId
+              ? (usePlaybackStore.getState().trackMap[resumeMediaId] ?? track)
+              : track;
+          store.setCurrentSong(song, currentTrack);
           store.setDuration(song.duration);
         }
         store.notifyQueueUpdate();
@@ -956,8 +1011,20 @@ export function usePlayer() {
               : nearestReadyIndex(readyAt, effectiveStart + 1);
             if (fallback === -1) {
               // Nothing will load: publish so taps join the background work
-              // instead of rebuilding into the same state.
+              // instead of rebuilding into the same state. A toggle that
+              // landed mid-load only flipped the setting, so rebuild the play
+              // order from the current setting before the background queue
+              // starts resolving in it.
               markPlaylistRunJoinable(run);
+              setPlaylistPlayOrder(
+                run,
+                buildStartOrder(
+                  songs.length,
+                  effectiveStart,
+                  getStore().shuffleEnabled,
+                  Math.random,
+                ),
+              );
               resolveRestInBackground();
               store.setError(
                 "This playlist has no playable tracks right now.",
@@ -982,7 +1049,7 @@ export function usePlayer() {
               );
               if (!isRunCurrent()) return;
               store.addTrackToMap(startTrack);
-              // The entry marks enqueued only after the initial queue lands
+              // The entry marks ready only after the initial queue lands
               // (see below): until setMediaItems succeeds it is still
               // resolving, never ready.
             } catch (e) {
@@ -1008,8 +1075,21 @@ export function usePlayer() {
                   text1: "Couldn't download this track.",
                 });
                 // The rest keep resolving in the background; the user can tap
-                // them once they land.
+                // them once they land. A toggle that landed while the start
+                // track was downloading only flipped the setting, so rebuild
+                // the play order from the current setting before the
+                // background queue starts resolving in it. The failed start
+                // keeps rank 0 — on retry it still lands first.
                 markPlaylistRunJoinable(run);
+                setPlaylistPlayOrder(
+                  run,
+                  buildStartOrder(
+                    songs.length,
+                    effectiveStart,
+                    getStore().shuffleEnabled,
+                    Math.random,
+                  ),
+                );
                 resolveRestInBackground();
                 return;
               }
@@ -1044,7 +1124,6 @@ export function usePlayer() {
           const track = await createPlaybackTrack(entry.track, token);
           if (!isRunCurrent()) return;
           store.addTrackToMap(track);
-          markPlaylistEntryEnqueued(run, entry.index);
           ordered.push({ playlistIndex: entry.index, track });
         }
         if (startTrack) {
@@ -1088,10 +1167,10 @@ export function usePlayer() {
           // The actual backend stream URL — never a guessed path.
           store.setStream(startSong.streamUrl);
         }
-        // The initial queue landed: a resolved start track is truly enqueued
+        // The initial queue landed: a resolved start track is truly ready
         // now, and taps may join entry pipelines instead of rebuilding.
         // Both calls no-op on a superseded run.
-        if (startTrack) markPlaylistEntryEnqueued(run, effectiveStart);
+        if (startTrack) markPlaylistEntryReady(run, effectiveStart);
         markPlaylistRunJoinable(run);
         store.notifyQueueUpdate();
 
@@ -1282,12 +1361,6 @@ export function usePlayer() {
       const store = getStore();
       const target = songs[playlistIndex];
       if (!target) return;
-      // Occurrence of the tapped row among same-song playlist rows
-      // (1-based): the same song appearing twice taps its own copy.
-      const occurrence = countOccurrence(
-        songs.map((song) => song.id),
-        playlistIndex,
-      );
 
       const run = getActivePlaylistRun<Song, PlaybackTrack>();
       if (
@@ -1299,15 +1372,14 @@ export function usePlayer() {
         return;
       }
 
-      const skipToSongOccurrence = async (
-        songId: string,
-      ): Promise<boolean> => {
+      // Playlist songs are unique (backend unique index): the tapped song
+      // has exactly one playlist copy in the queue. Manual copies carry
+      // unique media ids, so they never match this lookup.
+      const skipToLiveSong = async (songId: string): Promise<boolean> => {
         try {
           const queue = (await TrackPlayer.getQueue()) as PlaybackTrack[];
-          const nativeIndex = findNthOccurrence(
-            liveQueueSongIds(queue),
-            songId,
-            occurrence,
+          const nativeIndex = liveQueueSongIds(queue).findIndex(
+            (id) => id === songId,
           );
           if (nativeIndex === -1) return false;
           await ensureSetup();
@@ -1351,7 +1423,7 @@ export function usePlayer() {
         if (hasUsableStreamUrl(target.streamUrl) || entryState === "ready") {
           // Ready now (or resolved since): skip by identity. A miss means
           // the queue drifted (manual removal) — rebuild from here.
-          if (await skipToSongOccurrence(target.id)) {
+          if (await skipToLiveSong(target.id)) {
             await reshuffleAfterTap();
             return;
           }
@@ -1381,7 +1453,7 @@ export function usePlayer() {
         try {
           const track = await ensurePlaylistEntryInserted(run, playlistIndex);
           if (!isPlaylistRunCurrent(run)) return;
-          if (!(await skipToSongOccurrence(track.song.id))) {
+          if (!(await skipToLiveSong(track.song.id))) {
             await playPlaylist(songs, playlistIndex, playlistId, playbackToken);
           } else {
             await reshuffleAfterTap();

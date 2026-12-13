@@ -7,7 +7,7 @@ export {
   getPlaylistEntryState,
   isPlaylistRunCurrent,
   isPlaylistRunJoinable,
-  markPlaylistEntryEnqueued,
+  markPlaylistEntryReady,
   markPlaylistRunJoinable,
   resolvePlaylistEntry,
   resolvePlaylistEntriesInBackground,
