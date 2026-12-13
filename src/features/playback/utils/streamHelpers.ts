@@ -1,13 +1,15 @@
 // --------------------------------------------------------------------------
-// Pure stream-URL, playlist-pending + queue-planning helpers (zero imports).
+// Pure stream-URL, playlist-pending, queue-planning + manual media-id helpers
+// (zero imports).
 //
 // Single source of truth for "is this track playable right now": a track is
 // playable only with a non-blank stream URL. A Local backend returns playlist
 // tracks whose file is missing as `streamUrl: ''` plus the `jobId` to poll —
 // those must resolve through the job endpoint before they may enter the
 // native queue. Also plans song-tap inserts and stale-tail trims from queue
-// snapshots. This module stays dependency-free so the node:test suite next
-// to it executes the EXACT predicates the player runs.
+// snapshots, and owns the manual media-id format (mint + parse in one place,
+// so the marker is defined once). This module stays dependency-free so the
+// node:test suite next to it executes the EXACT predicates the player runs.
 // --------------------------------------------------------------------------
 
 /** Minimal shape the predicates need — Song and PlaylistSong both satisfy it. */
@@ -106,6 +108,43 @@ export function countEnqueuedBefore(
   return count;
 }
 
+/**
+ * Manual media-id format, defined once: Play Next / Add to Queue copies
+ * carry `<songId>::manual-<seq>` so they never share a trackMap entry with
+ * another copy of the same song. `formatManualMediaId` mints (callers supply
+ * the per-app-start sequence); `songIdFromMediaId` strips back to the song
+ * id for song-id comparisons. Ids without the marker pass through untouched.
+ */
+const MANUAL_MEDIA_ID_MARKER = "::manual-";
+
+export function formatManualMediaId(songId: string, seq: number): string {
+  return `${songId}${MANUAL_MEDIA_ID_MARKER}${seq}`;
+}
+
+export function songIdFromMediaId(
+  mediaId: string | null | undefined,
+): string | null {
+  if (!mediaId) return null;
+  const at = mediaId.lastIndexOf(MANUAL_MEDIA_ID_MARKER);
+  if (at === -1) return mediaId;
+  return mediaId.slice(0, at);
+}
+
+/**
+ * True when a live media-id set already holds the song — manual picks match
+ * by their song id, so radio never commits a song the user queued manually.
+ */
+export function queuedMediaIdsIncludeSong(
+  queuedMediaIds: ReadonlySet<string | null | undefined>,
+  songId: string,
+): boolean {
+  if (queuedMediaIds.has(songId)) return true;
+  for (const mediaId of queuedMediaIds) {
+    if (songIdFromMediaId(mediaId) === songId) return true;
+  }
+  return false;
+}
+
 /** Minimal shape the queue planners need — RNTP `MediaItem` satisfies it. */
 export interface QueuePlanItem {
   mediaId?: string | null;
@@ -125,7 +164,8 @@ export type FreshTapTarget =
  * Where a tapped song lands in the live native queue: after the active item
  * so the previous song stays behind it ("Previous" returns to it), never at
  * the active index (which would replay the previous song next). Tapping the
- * active song resumes without touching the queue.
+ * active song resumes without touching the queue; a playing manual copy
+ * counts (media ids compare by song id).
  */
 export function freshTapTarget(
   items: readonly QueuePlanItem[],
@@ -137,7 +177,11 @@ export function freshTapTarget(
     activeIndex === null || activeIndex === undefined
       ? undefined
       : items[activeIndex]?.mediaId;
-  if (activeMediaId === songId) return { action: "resume" };
+  // Song-id comparison: a playing manual copy (unique media id) resumes
+  // instead of inserting and restarting.
+  if (songIdFromMediaId(activeMediaId) === songId) {
+    return { action: "resume" };
+  }
   const insertIndex =
     activeIndex === null || activeIndex === undefined
       ? items.length

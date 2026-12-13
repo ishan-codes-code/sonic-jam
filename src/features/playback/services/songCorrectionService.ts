@@ -7,6 +7,7 @@ import {
   isJobPollingCancelled,
 } from "./pollingResolver";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
+import type { PlaybackTrack } from "../types";
 import {
   invalidateFixedSongCaches,
   type InvalidationClient,
@@ -80,19 +81,27 @@ export async function startAudioFix({
 
     const { song, playbackToken } = resolved;
     const store = usePlaybackStore.getState();
-    const prevTrack = store.trackMap[song.id] ?? store.currentTrack;
-    const newTrack = await createPlaybackTrack(song, playbackToken, {
-      isManualAdd: prevTrack?.isManualAdd ?? false,
-      source: prevTrack?.source,
-    });
-    store.addTrackToMap(newTrack);
 
     // Replace every queued copy (active + upcoming) in place: same mediaId,
-    // new audio. Queue order and radio state are untouched.
+    // new audio. Copies match by mediaId or by mapped song id — manual picks
+    // carry unique media ids — and each copy keeps its own mediaId, flags,
+    // and source, so a manual copy stays manual. Queue order, radio state,
+    // and play-order slots are untouched.
     const queue = await TrackPlayer.getQueue();
+    let currentReplacement: PlaybackTrack | null = null;
     for (let i = 0; i < queue.length; i++) {
-      if (queue[i]?.mediaId === song.id) {
-        await TrackPlayer.replaceMediaItem(i, newTrack);
+      const liveId = queue[i]?.mediaId ?? null;
+      const prev = liveId ? store.trackMap[liveId] : undefined;
+      if (liveId !== song.id && prev?.song?.id !== song.id) continue;
+      const replacement = await createPlaybackTrack(song, playbackToken, {
+        isManualAdd: prev?.isManualAdd ?? false,
+        source: prev?.source,
+        mediaId: liveId ?? song.id,
+      });
+      store.addTrackToMap(replacement);
+      await TrackPlayer.replaceMediaItem(i, replacement);
+      if (liveId !== null && liveId === store.currentTrack?.mediaId) {
+        currentReplacement = replacement;
       }
     }
 
@@ -101,7 +110,19 @@ export async function startAudioFix({
 
     if (store.currentSong?.id === song.id) {
       const wasPlaying = store.status === "playing";
-      store.setCurrentSong(song, newTrack);
+      // No live copy replaced (empty native queue): build the fallback from
+      // the corrected song, keeping the old mediaId and flags so identity
+      // survives the swap.
+      const prev = store.currentTrack;
+      const fallback =
+        currentReplacement ??
+        (await createPlaybackTrack(song, playbackToken, {
+          isManualAdd: prev?.isManualAdd ?? false,
+          source: prev?.source,
+          mediaId: prev?.mediaId ?? song.id,
+        }));
+      if (!currentReplacement) store.addTrackToMap(fallback);
+      store.setCurrentSong(song, fallback);
       store.setDuration(song.duration);
       store.setStream(song.streamUrl);
       store.setPosition(0);

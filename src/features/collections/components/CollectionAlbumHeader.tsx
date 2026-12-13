@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { PlaylistArtwork } from '@/features/library';
 import { usePlaybackStore } from '@/features/playback/store/usePlaybackStore';
+import { usePlayer } from '@/features/playback';
 import { MEDIA_URL } from '@/api/apiClient';
 import { Share } from 'react-native';
 import { useToast } from '@/features/Toast/hooks/useToast';
@@ -127,6 +128,10 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
     const isThisPlaying = playlistMeta?.playlistId === collection.id
         && (status === 'playing' || status === 'loading' || status === 'paused');
 
+    // Shared shuffle setting (same toggle as the queue drawer button).
+    const shuffleEnabled = usePlaybackStore(s => s.shuffleEnabled);
+    const { toggleShuffle } = usePlayer();
+
 
 
 
@@ -205,14 +210,21 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
                         </AnimatedPressable>
                     )}
 
-                    {/* Icon row — mixes are read-only: no shuffle/share/more */}
+                    {/* Shuffle is local-playlist only for now (mixes and
+                        albums shuffle in the next PR); share/more hide for
+                        mixes only, as before. */}
+                    {!collection.isMix && !collection.isRemote && (
+                        <AnimatedPressable
+                            disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}
+                            accessibilityRole="button"
+                            accessibilityLabel={shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on"}
+                            accessibilityState={{ selected: shuffleEnabled, disabled: collection.tracks.length === 0 }}>
+                            <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
+                        </AnimatedPressable>
+                    )}
+
                     {!collection.isMix && (
                         <>
-                            <AnimatedPressable
-                                disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => { }}>
-                                <Icon as={Shuffle} size={20} className="text-foreground" />
-                            </AnimatedPressable>
-
                             <AnimatedPressable disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => shareCollection()}>
                                 <Icon as={Share2} size={20} className="text-foreground" />
                             </AnimatedPressable>

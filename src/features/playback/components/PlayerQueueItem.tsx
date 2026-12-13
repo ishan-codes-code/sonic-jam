@@ -16,8 +16,6 @@ import { getListArtworkUrl } from "@/features/search/utils/artwork";
 const FOREGROUND_COLOR = "#ffffff";
 const SECTION_LABEL_CLASS =
     "text-xs font-extrabold tracking-widest text-white/40";
-const SHUFFLE_LABEL_CLASS =
-    "text-xs font-extrabold tracking-widest italic text-white/60";
 
 // Row press layout as style objects: AnimatedPressable drops className, so
 // the flex row (min-w-0 flex-1 flex-row items-center py-1) rides on styles.
@@ -31,7 +29,18 @@ const ROW_PRESSABLE_STYLE = {
     paddingVertical: 4,
 } as const;
 
-function isTrackActive(currentSong: Song | null, item: PlaybackTrack) {
+function isTrackActive(
+    currentSong: Song | null,
+    currentTrack: PlaybackTrack | null,
+    item: PlaybackTrack,
+) {
+    // Exact live identity is authoritative: when currentTrack exists, only
+    // the playing copy highlights — a manual pick's unique media id must not
+    // also light up its playlist copy. The song fallbacks below run only when
+    // the track is missing (torn-down player state still holding a song).
+    if (currentTrack?.mediaId) {
+        return currentTrack.mediaId === item.mediaId;
+    }
     if (!currentSong) return false;
 
     const song = item.song;
@@ -93,7 +102,6 @@ function ActiveQueueControl() {
 
 type RNTPQueueItemProps = {
     model: UpcomingRowModel<PlaybackTrack>;
-    shuffleLabel: boolean;
     onPressTrack: (mediaId: string, occurrence: number) => void;
     onRemoveTrack?: (mediaId: string, occurrence: number) => void;
 };
@@ -111,7 +119,6 @@ function areEqual(
     return (
         prev.model.key === next.model.key &&
         prev.model.sectionLabel === next.model.sectionLabel &&
-        prev.shuffleLabel === next.shuffleLabel &&
         prevItem.title === nextItem.title &&
         rowArtist(prevItem) === rowArtist(nextItem) &&
         prevItem.song?.id === nextItem.song?.id &&
@@ -126,7 +133,6 @@ function areEqual(
 
 export const RNTPQueueItem = React.memo(function RNTPQueueItem({
     model,
-    shuffleLabel,
     onPressTrack,
     onRemoveTrack,
 }: RNTPQueueItemProps) {
@@ -150,7 +156,9 @@ export const RNTPQueueItem = React.memo(function RNTPQueueItem({
         return undefined;
     }, [artwork]);
 
-    const active = usePlaybackStore((s) => isTrackActive(s.currentSong, item));
+    const active = usePlaybackStore((s) =>
+        isTrackActive(s.currentSong, s.currentTrack, item),
+    );
     const isPlaying = usePlaybackStore((s) => s.status === "playing");
 
     const handlePress = useCallback(() => {
@@ -165,11 +173,7 @@ export const RNTPQueueItem = React.memo(function RNTPQueueItem({
         <View>
             {sectionLabel && (
                 <View className="pt-3 pb-1">
-                    <Text
-                        className={
-                            shuffleLabel ? SHUFFLE_LABEL_CLASS : SECTION_LABEL_CLASS
-                        }
-                    >
+                    <Text className={SECTION_LABEL_CLASS}>
                         {sectionLabel}
                     </Text>
                 </View>

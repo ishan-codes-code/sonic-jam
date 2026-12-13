@@ -27,6 +27,7 @@ import type {
 } from "../types";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
 import {
+  formatManualMediaId,
   freshTapTarget,
   hasUsableStreamUrl,
   nearestReadyIndex,
@@ -40,15 +41,33 @@ import {
   getPlaylistEntryState,
   isPlaylistRunCurrent,
   isPlaylistRunJoinable,
-  markPlaylistEntryEnqueued,
+  markPlaylistEntryReady,
   markPlaylistRunJoinable,
   resolvePlaylistEntry,
   resolvePlaylistEntriesInBackground,
+  setPlaylistPlayOrder,
   startPlaylistRun,
+  withPlaylistInsertChain,
   type PlaylistPendingDeps,
+  type PlaylistRun,
 } from "../services/playlistPendingService";
+import {
+  buildStartOrder,
+  classifyPlayOrderItems,
+  firstReadyInPlayOrder,
+  isManualSource,
+  planTapReshuffle,
+  planToggleOff,
+  planToggleOn,
+  shuffleArray,
+  type PlayOrderItem,
+  type PlayOrderPlan,
+} from "../utils/playOrder";
 import { resolveJob } from "../services/jobResolver";
-import { clearCachedQueueSnapshot } from "../utils/queueSnapshotCache";
+import {
+  clearCachedQueueSnapshot,
+  setCachedQueueSnapshot,
+} from "../utils/queueSnapshotCache";
 import { ensureFreshToken } from "@/features/auth/utils/tokenManager";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 import {
@@ -58,7 +77,7 @@ import {
 
 // Production effects for playlist pending-track pipelines: the shared job
 // poller, job registration, track building, track-map mirror + queue
-// revision, and the native queue length/insert calls.
+// revision, and the live queue snapshot/insert calls.
 const playlistPendingDeps: PlaylistPendingDeps<Song, PlaybackTrack> = {
   pollJob: (jobId, shouldAbort) => resolveJob(jobId, undefined, shouldAbort),
   registerJob: (jobId, songId) =>
@@ -66,7 +85,22 @@ const playlistPendingDeps: PlaylistPendingDeps<Song, PlaybackTrack> = {
   createTrack: (song, playbackToken) =>
     createPlaybackTrack(song, playbackToken),
   addTrackToMap: (track) => usePlaybackStore.getState().addTrackToMap(track),
-  getNativeQueueLength: async () => (await TrackPlayer.getQueue()).length,
+  getLiveQueueSnapshot: async () => {
+    const [queue, activeIndex] = await Promise.all([
+      TrackPlayer.getQueue(),
+      TrackPlayer.getActiveMediaItemIndex(),
+    ]);
+    const { trackMap } = usePlaybackStore.getState();
+    return {
+      items: (queue as PlaybackTrack[]).map((item) => ({
+        songId: item.mediaId ?? item.song?.id ?? null,
+        manual: isManualSource(
+          item.mediaId ? trackMap[item.mediaId]?.source : undefined,
+        ),
+      })),
+      activeIndex: activeIndex ?? null,
+    };
+  },
   insertNativeTrack: async (position, track) => {
     await TrackPlayer.insertMediaItem(position, track as any);
   },
@@ -85,6 +119,172 @@ const queueOpLock = { current: Promise.resolve() };
 // resolving, then awaits it after resolving, so inserts run in tap order
 // even when a later tap resolves first. Resolves stay parallel.
 const manualTicketTail = { current: Promise.resolve() };
+
+// ── Manual media ids ────────────────────────────────────────────
+// Play Next / Add to Queue copies carry unique media ids (format owned by
+// streamHelpers, defined once), so a manual copy never shares its trackMap
+// entry with a playlist copy of the same song: only the added copy reads
+// manual, and the playlist copy keeps its play-order slot. The queue is
+// in-memory per app start, so a module counter is unique enough.
+let manualMediaIdSeq = 0;
+
+function nextManualMediaId(songId: string): string {
+  manualMediaIdSeq += 1;
+  return formatManualMediaId(songId, manualMediaIdSeq);
+}
+
+// ── Play order: live-queue snapshot for the shuffle planners ────────
+// Song identity mirrors the drawer's live lookup (mediaId, then the attached
+// song id); manuals are playNext/addToQueue picks by trackMap source. Songs
+// the run never listed (appended outside the playlist, or manual picks under
+// unique ids) classify as manual through classifyPlayOrderItems, so they
+// stay put instead of joining a permutation they have no slot in.
+function liveQueueSongIds(queue: readonly PlaybackTrack[]): (string | null)[] {
+  return queue.map((item) => item.mediaId ?? item.song?.id ?? null);
+}
+
+function classifyLiveQueue(
+  queue: readonly PlaybackTrack[],
+  trackMap: Record<string, PlaybackTrack>,
+  songIds: readonly string[],
+): PlayOrderItem[] {
+  const manualFlags = queue.map((item) => {
+    const source = item.mediaId ? trackMap[item.mediaId]?.source : undefined;
+    return isManualSource(source);
+  });
+  return classifyPlayOrderItems(liveQueueSongIds(queue), manualFlags, songIds);
+}
+
+// Module-scope lock runner so the reorder core below (not a hook) serializes
+// with the manual ops: same chain, same never-rejects guarantee.
+async function runWithQueueOpLock(op: () => Promise<void>): Promise<void> {
+  const run = queueOpLock.current.then(op);
+  queueOpLock.current = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  await run;
+}
+
+// ── Play order: apply a reorder plan to the live native queue ───────
+// Shared core for shuffle toggles and tap reshuffles. Holds the queue-op
+// lock AND the run's insert chain (strictly in that order — entry pipelines
+// take the insert chain only, manual ops the queue lock only — so no cycle),
+// re-reads the live queue inside both, plans from that snapshot, and applies
+// moveMediaItem steps only. The active item is never selected (its index may
+// shift as other items move around it); a superseding play/stop/switch aborts
+// via the per-move currency check before any step can land in a replaced
+// queue. A null plan (shuffle flipped back while queued) bails silently. An
+// empty native queue republishes the run's order with no moves when the
+// caller passes an empty-queue plan (toggles).
+async function applyPlaylistReorder<S, T>(
+  run: PlaylistRun<S, T>,
+  plan: (
+    items: PlayOrderItem[],
+    activeIndex: number,
+    playOrder: readonly number[],
+  ) => PlayOrderPlan | null,
+  label: string,
+  emptyQueuePlan?: () => number[] | null,
+): Promise<void> {
+  await runWithQueueOpLock(async () => {
+    await withPlaylistInsertChain(run, async () => {
+      const queue = (await TrackPlayer.getQueue()) as PlaybackTrack[];
+      const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
+      if (!isPlaylistRunCurrent(run)) return;
+      if (
+        queue.length === 0 ||
+        activeIndex === null ||
+        activeIndex === undefined
+      ) {
+        // Empty native queue on a joinable run (toggled before anything
+        // resolved, or everything removed): no moves possible, but the
+        // run's order still follows the setting so pending inserts and
+        // background picks resolve in the order asked for. Only callers
+        // passing an empty-queue plan (toggles) republish here; anything
+        // else bails silently, as before.
+        if (
+          queue.length === 0 &&
+          emptyQueuePlan &&
+          isPlaylistRunJoinable(run) &&
+          usePlaybackStore.getState().queueType === "playlist"
+        ) {
+          let next: number[] | null;
+          try {
+            next = emptyQueuePlan();
+          } catch (error) {
+            console.warn(
+              `[usePlayer] ${label}: cannot plan empty-queue order:`,
+              error,
+            );
+            return;
+          }
+          if (next && !setPlaylistPlayOrder(run, next)) {
+            console.warn(`[usePlayer] ${label}: rejected empty-queue order`);
+          }
+        }
+        return;
+      }
+      const store = usePlaybackStore.getState();
+      if (store.queueType !== "playlist") return;
+      const items = classifyLiveQueue(queue, store.trackMap, run.songIds);
+      let reorder: PlayOrderPlan | null;
+      try {
+        reorder = plan(items, activeIndex, run.playOrder);
+      } catch (error) {
+        console.warn(`[usePlayer] ${label}: cannot plan reorder:`, error);
+        return;
+      }
+      if (!reorder) return;
+      for (const move of reorder.moves) {
+        if (!isPlaylistRunCurrent(run)) return;
+        await TrackPlayer.moveMediaItem(move.from, move.to);
+      }
+      // Always mirrored (even with no moves): a no-op toggle still heals any
+      // slot drift by re-deriving live slots from the live queue.
+      setPlaylistPlayOrder(run, reorder.playOrder);
+      if (!isPlaylistRunCurrent(run)) return;
+      // Publish the new live queue and index together: iOS emits no
+      // transition for reorders (Android may), so skip availability, the
+      // drawer seed, and the list follow from here, not from an event.
+      let liveActive: number | null = null;
+      try {
+        const [freshQueue, rawActive] = await Promise.all([
+          TrackPlayer.getQueue(),
+          TrackPlayer.getActiveMediaItemIndex(),
+        ]);
+        if (typeof rawActive === "number") {
+          liveActive = rawActive;
+          store.setActiveIndex(rawActive);
+          setCachedQueueSnapshot({
+            queue: freshQueue,
+            activeIndex: rawActive,
+          });
+        }
+      } catch {
+        // Best-effort: the drawer re-reads the live queue on open.
+      }
+      // A track sleep timer targets an absolute index, and moves across the
+      // active item (toggle-off reordering earlier songs before it) shift
+      // which item that index points at — re-arm on the settled current
+      // item. Time timers are unaffected. The timer type reads fresh: the
+      // trigger event may have cleared it mid-reorder.
+      if (usePlaybackStore.getState().sleepTimer?.type === "track") {
+        try {
+          TrackPlayer.sleepAfterMediaItemAtIndex(
+            liveActive === null ? undefined : liveActive,
+          );
+        } catch (error) {
+          console.warn(
+            `[usePlayer] ${label}: failed to re-arm track sleep timer:`,
+            error,
+          );
+        }
+      }
+      store.notifyQueueUpdate();
+    });
+  });
+}
 
 export function usePlayer() {
   const isSettingUp = useRef(false);
@@ -203,6 +403,9 @@ export function usePlayer() {
   );
 
   // ── Helper: Resolve & Create Track ──────────────────────────────
+  // Both callers are manual ops (Play Next / Add to Queue): their copies
+  // carry unique media ids so they never share a trackMap entry with a
+  // playlist copy of the same song. Any other source keeps the song id.
   const resolveAndCreateTrack = useCallback(
     async (payload: PlaySongDto, source?: TrackSource) => {
       const store = getStore();
@@ -210,6 +413,9 @@ export function usePlayer() {
       const track = await createPlaybackTrack(song, playbackToken, {
         isManualAdd: true,
         source,
+        mediaId: isManualSource(source)
+          ? nextManualMediaId(song.id)
+          : undefined,
       });
       store.addTrackToMap(track);
       return { song, track };
@@ -226,12 +432,7 @@ export function usePlayer() {
   // must not wedge later ops (the caller still sees its own error).
   const withQueueLock = useCallback(
     async (op: () => Promise<void>): Promise<void> => {
-      const run = queueOpLock.current.then(op);
-      queueOpLock.current = run.then(
-        () => undefined,
-        () => undefined,
-      );
-      await run;
+      await runWithQueueOpLock(op);
     },
     [],
   );
@@ -468,7 +669,8 @@ export function usePlayer() {
   // Identity-based removal so playlist edits (which shift positions) can sync
   // the native queue without trusting a stale index. Reads the live queue at
   // call time. Never removes the active item — dropping what is playing would
-  // stop/break playback.
+  // stop/break playback. Manual picks carry unique media ids, so they never
+  // match: only the playlist copy goes.
   const removeFromQueueBySongId = useCallback(
     async (songId: string) => {
       try {
@@ -569,8 +771,10 @@ export function usePlayer() {
 
         // Set by loadTrack when the tapped song is already the active item:
         // assigned (not just set) on every run so a recreate retry, which
-        // reloads into an empty queue, observably unsets it.
+        // reloads into an empty queue, observably unsets it. resumeMediaId
+        // carries the live active copy's media id for currentTrack below.
         let tappedActiveSong = false;
+        let resumeMediaId: string | null = null;
 
         // Re-runnable: on retry after a recreate the queue is empty, so
         // the insert path degrades to setMediaItems by itself. A stale run
@@ -590,6 +794,12 @@ export function usePlayer() {
               const activeIndex = await TrackPlayer.getActiveMediaItemIndex();
               const target = freshTapTarget(queue, activeIndex, song.id);
               tappedActiveSong = target.action === "resume";
+              resumeMediaId =
+                tappedActiveSong &&
+                activeIndex !== null &&
+                activeIndex !== undefined
+                  ? (queue[activeIndex]?.mediaId ?? null)
+                  : null;
               // Publish here, right before the native load, so retries
               // republish the entry (nothing between the resolve and this
               // load reads it).
@@ -651,7 +861,16 @@ export function usePlayer() {
         }
 
         if (isCurrent()) {
-          store.setCurrentSong(song, track);
+          // Resume path with a manual copy playing: keep ITS track (unique
+          // media id) as currentTrack, not the freshly built one carrying
+          // the plain song id — exact-identity highlight and transitions
+          // follow currentTrack. The map reads fresh: store writes since the
+          // top captured a newer state object than the one held there.
+          const currentTrack =
+            tappedActiveSong && resumeMediaId
+              ? (usePlaybackStore.getState().trackMap[resumeMediaId] ?? track)
+              : track;
+          store.setCurrentSong(song, currentTrack);
           store.setDuration(song.duration);
         }
         store.notifyQueueUpdate();
@@ -692,12 +911,14 @@ export function usePlayer() {
   );
 
   // ── Playlist: Play ───────────────────────────────────────────
-  // Pending-track aware: ready tracks enqueue immediately in playlist order
-  // while missing-file tracks (streamUrl '' + jobId) resolve through the
-  // shared job poller — the start track awaited, the rest in the background —
-  // and slot into the native queue at their playlist-order positions as they
-  // complete. Empty URLs never enter the native queue. Playlists without
-  // pending tracks (all R2 playlists) follow the pre-existing path exactly.
+  // Pending-track aware: ready tracks enqueue immediately in play order
+  // (playlist order, or tapped/random first + shuffled rest when shuffle
+  // started on) while missing-file tracks (streamUrl '' + jobId) resolve
+  // through the shared job poller — the start track awaited, the rest in the
+  // background — and slot into the native queue at their play-order positions
+  // as they complete. Empty URLs never enter the native queue. Playlists
+  // without pending tracks (all R2 playlists) follow the pre-existing path
+  // exactly.
   const playPlaylist = useCallback(
     async (
       songs: PlaylistTrack[],
@@ -711,6 +932,10 @@ export function usePlayer() {
       const opId = ++playOpRef.current;
       const isCurrent = () => playOpRef.current === opId;
       const clampedIndex = Math.max(0, Math.min(startIndex, songs.length - 1));
+      // Shuffle is read once, up front: a toggle landing mid-load only flips
+      // the setting (the incoming queue is not playing yet) and is applied
+      // once the run is joinable below.
+      const shuffleStart = store.shuffleEnabled;
 
       // Partition once: playlist positions stay stable for the whole run.
       const partition = partitionPlaylistTracks(songs);
@@ -757,6 +982,18 @@ export function usePlayer() {
             songId: entry.track.id,
           })),
           playlistPendingDeps,
+          {
+            songIds: songs.map((song) => song.id),
+            // Provisional: tapped start first, the rest shuffled when shuffle
+            // started on. Republished from the settled start below (a failed
+            // start track falls back to another song).
+            playOrder: buildStartOrder(
+              songs.length,
+              clampedIndex,
+              shuffleStart,
+              Math.random,
+            ),
+          },
         );
         const isRunCurrent = () => isPlaylistRunCurrent(run) && isCurrent();
 
@@ -801,11 +1038,27 @@ export function usePlayer() {
           const startJobId = normalizeJobId(songs[effectiveStart].jobId);
           if (!startJobId) {
             // Unplayable (no URL, no job): fall back without polling.
-            const fallback = nearestReadyIndex(readyAt, effectiveStart + 1);
+            // Shuffled starts fall back in play order (past the failed
+            // rank-0 start); unshuffled starts keep today's fallback exactly.
+            const fallback = shuffleStart
+              ? firstReadyInPlayOrder(run.playOrder, readyAt, 1)
+              : nearestReadyIndex(readyAt, effectiveStart + 1);
             if (fallback === -1) {
               // Nothing will load: publish so taps join the background work
-              // instead of rebuilding into the same state.
+              // instead of rebuilding into the same state. A toggle that
+              // landed mid-load only flipped the setting, so rebuild the play
+              // order from the current setting before the background queue
+              // starts resolving in it.
               markPlaylistRunJoinable(run);
+              setPlaylistPlayOrder(
+                run,
+                buildStartOrder(
+                  songs.length,
+                  effectiveStart,
+                  getStore().shuffleEnabled,
+                  Math.random,
+                ),
+              );
               resolveRestInBackground();
               store.setError(
                 "This playlist has no playable tracks right now.",
@@ -830,7 +1083,7 @@ export function usePlayer() {
               );
               if (!isRunCurrent()) return;
               store.addTrackToMap(startTrack);
-              // The entry marks enqueued only after the initial queue lands
+              // The entry marks ready only after the initial queue lands
               // (see below): until setMediaItems succeeds it is still
               // resolving, never ready.
             } catch (e) {
@@ -841,7 +1094,11 @@ export function usePlayer() {
                 "[playPlaylist] Start track failed, falling back:",
                 e,
               );
-              const fallback = nearestReadyIndex(readyAt, effectiveStart + 1);
+              // Shuffled starts fall back in play order (past the failed
+              // rank-0 start); unshuffled starts keep today's fallback exactly.
+              const fallback = shuffleStart
+                ? firstReadyInPlayOrder(run.playOrder, readyAt, 1)
+                : nearestReadyIndex(readyAt, effectiveStart + 1);
               if (fallback === -1) {
                 store.setPendingJobId(null);
                 store.setError(
@@ -852,8 +1109,21 @@ export function usePlayer() {
                   text1: "Couldn't download this track.",
                 });
                 // The rest keep resolving in the background; the user can tap
-                // them once they land.
+                // them once they land. A toggle that landed while the start
+                // track was downloading only flipped the setting, so rebuild
+                // the play order from the current setting before the
+                // background queue starts resolving in it. The failed start
+                // keeps rank 0 — on retry it still lands first.
                 markPlaylistRunJoinable(run);
+                setPlaylistPlayOrder(
+                  run,
+                  buildStartOrder(
+                    songs.length,
+                    effectiveStart,
+                    getStore().shuffleEnabled,
+                    Math.random,
+                  ),
+                );
                 resolveRestInBackground();
                 return;
               }
@@ -871,20 +1141,39 @@ export function usePlayer() {
         }
         if (!isRunCurrent()) return;
 
-        // Assemble the native queue in playlist order: ready tracks plus the
+        // The start settled (tapped, random, or fallback): publish the final
+        // play order — settled start first, the rest shuffled when shuffle
+        // started on. Identity otherwise, so the order below is today's.
+        if (shuffleStart) {
+          setPlaylistPlayOrder(
+            run,
+            buildStartOrder(songs.length, effectiveStart, true, Math.random),
+          );
+        }
+
+        // Assemble the native queue in play order: ready tracks plus the
         // resolved start track. Unplayable and still-pending tracks stay out.
         const ordered: { playlistIndex: number; track: PlaybackTrack }[] = [];
         for (const entry of partition.ready) {
           const track = await createPlaybackTrack(entry.track, token);
           if (!isRunCurrent()) return;
           store.addTrackToMap(track);
-          markPlaylistEntryEnqueued(run, entry.index);
           ordered.push({ playlistIndex: entry.index, track });
         }
         if (startTrack) {
           ordered.push({ playlistIndex: effectiveStart, track: startTrack });
         }
-        ordered.sort((a, b) => a.playlistIndex - b.playlistIndex);
+        const playRank = new Map<number, number>(
+          run.playOrder.map((playlistIndex, rank) => [playlistIndex, rank]),
+        );
+        ordered.sort((a, b) => {
+          const rankA = playRank.get(a.playlistIndex);
+          const rankB = playRank.get(b.playlistIndex);
+          return (
+            (rankA === undefined ? a.playlistIndex : rankA) -
+            (rankB === undefined ? b.playlistIndex : rankB)
+          );
+        });
         const tracks = ordered.map((item) => item.track);
         const nativeStartIndex = ordered.findIndex(
           (item) => item.playlistIndex === effectiveStart,
@@ -912,16 +1201,45 @@ export function usePlayer() {
           // The actual backend stream URL — never a guessed path.
           store.setStream(startSong.streamUrl);
         }
-        // The initial queue landed: a resolved start track is truly enqueued
+        // The initial queue landed: a resolved start track is truly ready
         // now, and taps may join entry pipelines instead of rebuilding.
         // Both calls no-op on a superseded run.
-        if (startTrack) markPlaylistEntryEnqueued(run, effectiveStart);
+        if (startTrack) markPlaylistEntryReady(run, effectiveStart);
         markPlaylistRunJoinable(run);
         store.notifyQueueUpdate();
 
         // Pending tracks resolve without blocking playback; each one slots
         // into the native queue (and queue traversal) as it completes.
         resolveRestInBackground();
+
+        // A toggle that landed mid-load — including while the start track was
+        // downloading — only flipped the setting (the incoming queue was not
+        // playing yet). Apply it now that the run is joinable and the queue
+        // has settled. The setting is re-checked inside the reorder locks so
+        // a toggle racing this apply wins deterministically instead of
+        // diverging setting from order.
+        if (isRunCurrent() && getStore().shuffleEnabled !== shuffleStart) {
+          try {
+            await applyPlaylistReorder(
+              run,
+              (items, activeIndex, playOrder) => {
+                const enabled = getStore().shuffleEnabled;
+                if (enabled === shuffleStart) return null;
+                return enabled
+                  ? planToggleOn({
+                      items,
+                      activeIndex,
+                      playOrder,
+                      rand: Math.random,
+                    })
+                  : planToggleOff({ items, activeIndex, playOrder });
+              },
+              "delayed shuffle",
+            );
+          } catch (error) {
+            console.error("[playPlaylist] delayed shuffle error:", error);
+          }
+        }
       } catch (error) {
         if (isJobPollingCancelled(error)) return;
         console.error("[playPlaylist]", error);
@@ -974,6 +1292,9 @@ export function usePlayer() {
     // Invalidate in-flight play retry loops so they bail silently instead
     // of writing stale state after the reset.
     playOpRef.current++;
+    // The shuffle setting outlives the session: kept until turned off or the
+    // app restarts — the next playlist starts shuffled when it is on.
+    const shuffleEnabled = getStore().shuffleEnabled;
     cancelPlaylistResolution();
     // Session end (logout calls stop via AuthGuard): invalidate in-flight
     // smart-queue work and clear its store (tracks, consumedIds) together
@@ -995,6 +1316,7 @@ export function usePlayer() {
       TrackPlayer.stop();
       TrackPlayer.clear();
       getStore().reset();
+      if (shuffleEnabled) getStore().setShuffleEnabled(true);
     } catch { }
   }, []);
 
@@ -1054,13 +1376,15 @@ export function usePlayer() {
   );
 
   // ── Playlist: Skip to a playlist position ──────────────────────
-  // Resolution-aware skip for playlists with pending tracks, where playlist
-  // positions and native queue indices diverge. Ready tracks skip by song
-  // identity (live queue read — robust against shifts); pending tracks join
+  // Resolution-aware skip for playlists with pending tracks (and shuffled
+  // playlists generally), where playlist positions and native queue indices
+  // diverge. Ready tracks skip by song identity + occurrence (live queue
+  // read — robust against shifts and duplicate songs); pending tracks join
   // the entry's in-flight pipeline (never a duplicate poll or insertion) and
-  // skip once it lands; failed tracks retry. Falls back to a full playlist
-  // rebuild when the live queue no longer belongs to this playlist run, or
-  // the run's initial queue has not settled yet.
+  // skip once it lands; failed tracks retry. With shuffle on, the tapped
+  // song plays and every other playlist song is reshuffled after it. Falls
+  // back to a full playlist rebuild when the live queue no longer belongs to
+  // this playlist run, or the run's initial queue has not settled yet.
   const skipToPlaylistIndex = useCallback(
     async (
       songs: PlaylistTrack[],
@@ -1082,13 +1406,14 @@ export function usePlayer() {
         return;
       }
 
-      const skipToSongId = async (songId: string): Promise<boolean> => {
+      // Playlist songs are unique (backend unique index): the tapped song
+      // has exactly one playlist copy in the queue. Manual copies carry
+      // unique media ids, so they never match this lookup.
+      const skipToLiveSong = async (songId: string): Promise<boolean> => {
         try {
-          const queue = await TrackPlayer.getQueue();
-          const nativeIndex = queue.findIndex(
-            (item) =>
-              (item as PlaybackTrack).mediaId === songId ||
-              (item as PlaybackTrack).song?.id === songId,
+          const queue = (await TrackPlayer.getQueue()) as PlaybackTrack[];
+          const nativeIndex = liveQueueSongIds(queue).findIndex(
+            (id) => id === songId,
           );
           if (nativeIndex === -1) return false;
           await ensureSetup();
@@ -1101,12 +1426,44 @@ export function usePlayer() {
         }
       };
 
+      // Shuffle-on tap follow-up: the tapped song is current now — reshuffle
+      // every other playlist song after it (manuals stay right after it).
+      // Shuffle-off taps keep today's order untouched. The setting is
+      // re-checked inside the reorder locks so a toggle racing the tap wins
+      // deterministically instead of diverging setting from order.
+      const reshuffleAfterTap = async () => {
+        // Fresh read: `store` was captured at tap entry, before the awaits
+        // above — a toggle racing the tap must not be missed here (the
+        // callback below re-checks inside the locks as the final word).
+        if (!usePlaybackStore.getState().shuffleEnabled) return;
+        try {
+          await applyPlaylistReorder(
+            run,
+            (items, activeIndex, playOrder) =>
+              usePlaybackStore.getState().shuffleEnabled
+                ? planTapReshuffle({
+                    items,
+                    activeIndex,
+                    playOrder,
+                    rand: Math.random,
+                  })
+                : null,
+            "tap reshuffle",
+          );
+        } catch (error) {
+          console.error("[skipToPlaylistIndex] reshuffle error:", error);
+        }
+      };
+
       try {
         const entryState = getPlaylistEntryState(run, playlistIndex);
         if (hasUsableStreamUrl(target.streamUrl) || entryState === "ready") {
           // Ready now (or resolved since): skip by identity. A miss means
           // the queue drifted (manual removal) — rebuild from here.
-          if (await skipToSongId(target.id)) return;
+          if (await skipToLiveSong(target.id)) {
+            await reshuffleAfterTap();
+            return;
+          }
           await playPlaylist(songs, playlistIndex, playlistId, playbackToken);
           return;
         }
@@ -1133,8 +1490,10 @@ export function usePlayer() {
         try {
           const track = await ensurePlaylistEntryInserted(run, playlistIndex);
           if (!isPlaylistRunCurrent(run)) return;
-          if (!(await skipToSongId(track.song.id))) {
+          if (!(await skipToLiveSong(track.song.id))) {
             await playPlaylist(songs, playlistIndex, playlistId, playbackToken);
+          } else {
+            await reshuffleAfterTap();
           }
         } finally {
           // Ours to clear only while the run still owns the store — a
@@ -1154,17 +1513,57 @@ export function usePlayer() {
     [ensureSetup, playPlaylist],
   );
 
+  // ── Shuffle: app-owned play order ──────────────────────────────
+  // One setting (shuffleEnabled) shared by the playlist header button and the
+  // queue drawer button; kept until turned off or the app restarts (stop()
+  // preserves it). Native shuffle is never used: the app decides the order
+  // and the native queue is kept in that order, so the drawer shows what
+  // really plays next. Toggling with no playlist playing only flips the
+  // setting; mid-playlist it reorders the items already queued (moveMediaItem
+  // steps only — the active item is never touched) and mirrors the result
+  // into the run's play order for pending inserts.
   const toggleShuffle = useCallback(async () => {
     const store = getStore();
-    try {
-      const nextState = !store.shuffleEnabled;
-      await ensureSetup();
-      await TrackPlayer.setShuffleEnabled(nextState);
-      store.setShuffleEnabled(nextState);
-    } catch (error) {
-      console.error("[usePlayer] toggleShuffle error:", error);
+    const nextState = !store.shuffleEnabled;
+    store.setShuffleEnabled(nextState);
+    if (store.queueType !== "playlist" || !store.playlistMeta) return;
+    const run = getActivePlaylistRun<Song, PlaybackTrack>();
+    if (
+      !run ||
+      run.playlistId !== store.playlistMeta.playlistId ||
+      !isPlaylistRunJoinable(run)
+    ) {
+      return;
     }
-  }, [ensureSetup]);
+    try {
+      await applyPlaylistReorder(
+        run,
+        (items, activeIndex, playOrder) =>
+          nextState
+            ? planToggleOn({
+                items,
+                activeIndex,
+                playOrder,
+                rand: Math.random,
+              })
+            : planToggleOff({ items, activeIndex, playOrder }),
+        nextState ? "shuffle on" : "shuffle off",
+        // Empty native queue: no moves — but the order still follows the
+        // flip (a full shuffle, with nothing to anchor on, or identity) so
+        // pending inserts and background picks resolve in the order asked
+        // for. Serialized with the moves above: last toggle wins.
+        () => {
+          const identity = Array.from(
+            { length: run.playOrder.length },
+            (_, i) => i,
+          );
+          return nextState ? shuffleArray(identity, Math.random) : identity;
+        },
+      );
+    } catch (error) {
+      console.error("[usePlayer] toggleShuffle reorder error:", error);
+    }
+  }, []);
 
   const toggleRepeatMode = useCallback(async () => {
     await RepeatManager.toggleRepeatMode();

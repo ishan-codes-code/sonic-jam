@@ -574,6 +574,87 @@
   search rows refreshed to the tree. Baseline hash untouched (full
   re-baseline stays due as its own commit). Working tree: **325 files,
   43,992 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, from `release/4.0` `5eeb2a5`,
+  merged with `494e3db`): app-owned playlist shuffle replaces native
+  `setShuffleEnabled` (last call site removed; `moveMediaItem(from, to)`
+  lands at final index `to` on iOS/Android/web with active-item tracking,
+  verified in the vendored 5.13.0 sources + Media3 docs).
+  +`playback/utils/playOrder.ts` (506, pure start/toggle/tap planning, move
+  sequencing, occurrence resolution, play-order slots/ranks, manual-source
+  rule) + test (685, 48); the playlist run gains `songIds` + `playOrder`
+  (pending inserts + background resolution follow play ranks;
+  `setPlaylistPlayOrder` + `withPlaylistInsertChain` serialize reorders with
+  inserts — toggles never cancel/restart downloads); `usePlayer` 1230→1459
+  (shuffle-aware `playPlaylist` start, occurrence taps + tap reshuffle,
+  move-only `toggleShuffle` reorder core, `stop()` preserves the setting);
+  `playlistPendingService` 409→500 + test 574→789 (12→20); drawer 411→457
+  (playlist-only shuffle button, drawer taps mirror the play order) with the
+  "SHUFFLING FROM" header + flag/label plumbing deleted (helpers 236→233 +
+  test 426→424, item 252→243, header 42→40); `CollectionScreen` 621→612
+  (identity taps always, random header-Play starts when shuffled) +
+  `CollectionAlbumHeader` 234→240 (wired shuffle toggle, local non-mix
+  playlists). Suites 668 green, `tsc --noEmit` clean, lint untouched per
+  task. Playback tree (§4) + inventory reconciled (76 files, 13,407 lines,
+  incl. previously unrecorded rows); collections 8/1,591. Working tree:
+  **326 files, 45,689 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, follow-up on `e2671cc`): pending
+  tracks follow the live order rules (toggle-on shuffles everything ranked
+  after current, toggle-off restores the original order, taps put tapped
+  first — all over every song, pending included; `playOrder` 506→573 + test
+  685→833 (48→54)); Play Next / Add to Queue copies carry unique media ids
+  so only the added copy reads manual (`usePlayer` 1459→1508,
+  `playbackHelpers` 47→50 + test (58, 3), row highlight by exact live
+  identity 243→254, per-copy song correction 141→155); header share/more
+  show for remote playlists again (shuffle stays local-only, 240→243);
+  mid-load toggles apply once the run is joinable. Suites 677 green,
+  `tsc --noEmit` clean, lint untouched per task. Playback 77/13,757 (new
+  `playbackHelpers.test.ts` row); collections 8/1,594. Working tree: **327
+  files, 46,042 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, media-id round on `77a1674`):
+  manual media-id format moved to `streamHelpers` (mint + parse + queued
+  membership, defined once; 190→234 + test 308→368 (20→25)); radio fill
+  dedups by song id so it never commits a manually queued song
+  (`smartQueueService` 787→795); tapping a playing manual copy resumes
+  instead of inserting + restarting (`usePlayer` 1508→1509 mints via the
+  shared format); remaining mediaId↔songId comparisons audited (removals +
+  taps stay mediaId-strict by design). Suites 682 green, `tsc --noEmit`
+  clean, lint untouched per task. Playback 77/13,870. Working tree: **327
+  files, 46,155 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, review round on `a1b8cf7`):
+  playlist duplicates unhandled (backend unique index: occurrence helpers
+  deleted, direct slot lookup, keys are live media ids); pending inserts
+  derive positions from the live queue, never ahead of upcoming manuals
+  (`pendingInsertPosition`; stale `enqueued` flags + `markEnqueued` deleted,
+  `markPlaylistEntryReady` keeps the start-track state flip); background
+  downloads re-pick from the current play order (`nextBackgroundPick`);
+  reorder core re-arms track sleep timers and publishes queue+index together;
+  row highlight is exact-identity when tracked; resume keeps the live manual
+  copy's track; nothing-ready starts rebuild the order from the current
+  setting; correction fallback keeps the old mediaId/flags; header shuffle
+  gains a11y label + selected/disabled (`playOrder` 573→596 + test 833→916
+  (54→55), service 500→507 + test 789→906 (20→23), `usePlayer` 1509→1581,
+  correction 155→162, row 254→256, header 243→246). Suites 686 green,
+  `tsc --noEmit` clean, lint untouched per task. Playback 77/14,181,
+  collections 8/1,597. Working tree: **328 files, 46,528 lines** (file count
+  corrects the 327 recorded since `77a1674`; drifted `_layout`/home/collection
+  route/`serverSwitch`/lyrics rows refreshed to the tree). Re-baseline on
+  commit.
+- Structural delta (feat/playlist-shuffle, insert-floor fix on `b5f09b9`):
+  before-ranked pending entries slot before the current song with no floor
+  (manual current anchors on the last playlist song before it); after-ranked
+  entries keep the manual-floor rule (`playOrder` 596→635 + test 916→989
+  (55→58), service test 906→1031 (23→27): late-start both resolution
+  orders + toggle-off). Suites 693 green, `tsc --noEmit` clean, lint
+  untouched per task. Playback 77/14,418. Working tree: **328 files,
+  46,765 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-shuffle, review fixes on `5d5d6ed`):
+  after-ranked inserts search the rank boundary from the manual floor
+  (`playOrder` 635→636 + test 989→1038 (58→59), service test 1031→1111
+  (27→29)); tap reshuffle reads the setting fresh; empty-queue toggles
+  republish the run order with no moves (`usePlayer` 1581→1629). Suites
+  696 green, `tsc --noEmit` clean, lint untouched per task. Playback
+  77/14,596. Working tree: **328 files, 46,943 lines**. Re-baseline on
+  commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -758,18 +839,21 @@ src/features/
 │   ├── constants.ts              # layout metrics leaf (tab-bar offset, card height, list padding)
 │   ├── hooks/useMiniplayerSwipe.ts  # UI-thread text-block swipe (next/previous)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (66 files, largest slice)
+├── playback/                     # audio engine + queue + radio (77 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
 │   ├── utils/queueSnapshotCache.ts (+ .test.ts)  utils/seekHold.ts (+ .test.ts)
+│   ├── utils/playerGradient.ts (+ .test.ts)  utils/songArtworkUri.ts
+│   ├── utils/playOrder.ts (+ .test.ts)  # app-owned shuffle planning
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
-│   ├── utils/*.test.ts (skipAvailability)
+│   ├── utils/*.test.ts (skipAvailability, playbackHelpers)
 │   ├── api/index.ts  api/playback.api.ts  api/playbackApi.ts  api/recommendationApi.ts
 │   ├── api/recommendParams.ts  api/recommendParams.test.ts
 │   ├── hooks/index.ts  hooks/usePlayer.ts  hooks/useProgressSyncAuth.ts  hooks/useSmartQueue.ts
-│   ├── hooks/useSkipNextState.ts  hooks/useQueueSnapshotPrewarm.ts
+│   ├── hooks/useSkipNextState.ts  hooks/useSkipPreviousState.ts
+│   ├── hooks/useQueueSnapshotPrewarm.ts  hooks/useColorPrewarm.ts
 │   ├── screens/PlayerScreen.tsx
 │   ├── services/index.ts  services/jobResolver.ts  services/jobCancellation.ts
 │   ├── services/nativeSync.ts (+ .test.ts)  services/playlistPendingService.ts (+ .test.ts)
@@ -778,9 +862,10 @@ src/features/
 │   ├── services/smartQueueService.ts  services/songCorrectionService.ts
 │   ├── services/trackPlayerService.ts
 │   ├── store/index.ts  store/useJobStore.ts  store/usePlaybackStore.ts  store/useSmartQueueStore.ts
-│   └── components/index.ts  components/FixSongDrawer.tsx  components/PlaybackSync.tsx
-│       components/PlaybackLoadingIndicator.tsx  components/PlayerArtwork.tsx
-│       components/PlayerBackground.tsx  components/PlayerControls.tsx  components/PlayerHeader.tsx
+│   └── components/index.ts  components/BlurredBackdrop.tsx  components/FixSongDrawer.tsx
+│       components/PlaybackSync.tsx  components/PlaybackLoadingIndicator.tsx
+│       components/PlayerArtwork.tsx  components/PlayerBackground.tsx
+│       components/PlayerControls.tsx  components/PlayerHeader.tsx
 │       components/PlayerQueueDrawer.tsx  components/PlayerQueueFooter.tsx
 │       components/PlayerQueueHeader.tsx  components/PlayerQueueItem.tsx  components/PlayerSeek.tsx
 │       components/SleepTimerDrawer.tsx  components/SongInfoDrawer.tsx
@@ -879,14 +964,14 @@ layout constants (import-free leaf).
 | `src/features/app-validations` | 7 | 1,053 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 22 | 2,080 |
-| `src/features/collections` | 8 | 1,594 |
+| `src/features/collections` | 8 | 1,597 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,915 |
 | `src/features/library` | 15 | 1,231 |
-| `src/features/lyrics` | 18 | 1,308 |
+| `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 74 | 11,648 |
+| `src/features/playback` | 77 | 14,596 |
 | `src/features/processing` | 9 | 585 |
 | `src/features/profile` | 3 | 197 |
 | `src/features/search` | 25 | 1,554 |
@@ -897,11 +982,13 @@ layout constants (import-free leaf).
 | `src/global.css` | 1 | 59 |
 | **Total** | **322** | **43,049** |
 
-Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
-`playback/hooks/usePlayer.ts` (1,226), `server/api/adminSongsApi.test.ts` (806),
-`playback/services/smartQueueService.ts` (787), `server/api/adminStorageApi.test.ts` (773),
-`server/api/setupApi.test.ts` (767), `server/api/setupApi.ts` (702),
-`server/api/adminSongsApi.ts` (643).
+Largest files (watch for growth): `playback/hooks/usePlayer.ts` (1,629),
+`server/utils/setupNavigation.test.ts` (1,287),
+`playback/services/playlistPendingService.test.ts` (1,111),
+`playback/utils/playOrder.test.ts` (1,038),
+`server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
+`server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
+`server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643).
 
 ## 8. Reference maintenance
 

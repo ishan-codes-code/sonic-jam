@@ -7,7 +7,10 @@ import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
 import type { SmartQueueTrack } from "../types";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
-import { collectStaleTailMediaIds } from "../utils/streamHelpers";
+import {
+  collectStaleTailMediaIds,
+  queuedMediaIdsIncludeSong,
+} from "../utils/streamHelpers";
 import {
   buildResolvePayload,
   isSoftTrackMatch,
@@ -245,8 +248,13 @@ async function tryFillRNTPQueue() {
       ) {
         continue;
       }
-      if (queuedMediaIds.has(t.song.id)) staleIds.push(t.id);
-      else readyTracks.push(t);
+      // Song-id membership: a manual pick of the same song (unique media id)
+      // already covers it, so radio must not commit a duplicate.
+      if (queuedMediaIdsIncludeSong(queuedMediaIds, t.song.id)) {
+        staleIds.push(t.id);
+      } else {
+        readyTracks.push(t);
+      }
     }
     if (staleIds.length > 0) storeState.removeTracks(staleIds);
 

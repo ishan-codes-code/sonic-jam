@@ -5,7 +5,6 @@ import { RNTPQueueItem } from './PlayerQueueItem';
 import { buildUpcomingRowModels } from '../utils/queueDrawerHelpers';
 
 const NO_HEADERS = {
-    showShuffleHeader: false,
     showManualHeader: false,
     showRadioHeader: false,
     showUpNextHeader: false,
@@ -34,7 +33,6 @@ export const RNTPQueueHeader = React.memo(({
             <Text className="mb-2 text-xs font-extrabold tracking-widest text-white/40">NOW PLAYING</Text>
             <RNTPQueueItem
                 model={model}
-                shuffleLabel={false}
                 onPressTrack={noopTrackPress}
             />
         </View>

@@ -1,4 +1,9 @@
-import { countEnqueuedBefore } from "../utils/streamHelpers";
+import {
+  isPlaylistOrderValid,
+  nextBackgroundPick,
+  pendingInsertPosition,
+  type PendingInsertLiveItem,
+} from "../utils/playOrder";
 import {
   isJobPollingCancelled,
   JobPollingCancelledError,
@@ -9,7 +14,7 @@ import {
 //
 // A playlist track with `streamUrl: ''` + `jobId` resolves through the SAME
 // single-song job poller (`resolveJob`), then slots into the native queue at
-// its playlist-order position. Module-level run state (not per-hook): a
+// its play-order position. Module-level run state (not per-hook): a
 // playPlaylist()/play()/stop() from ANY component — or a server switch —
 // invalidates in-flight resolutions before they can touch a replaced queue.
 //
@@ -21,11 +26,20 @@ import {
 // rebuilding the playlist. Terminal failure releases ownership so a retry
 // starts fresh.
 //
-// Background entries resolve one at a time in playlist order (taps still
-// start immediately and join/share in-flight work). Native insertions are
-// additionally serialized per run: positions derive from the live enqueued
-// flags, so a tap racing the background queue cannot compute from a stale
-// snapshot and misorder the queue.
+// Background entries resolve one at a time in current play order — re-picked
+// after every entry settles, so a mid-download toggle redirects the rest of
+// the queue (taps still start immediately and join/share in-flight work).
+// Native insertions are additionally serialized per run: positions derive
+// from a live queue snapshot, so a tap racing the background queue cannot
+// compute from a stale snapshot and misorder the queue.
+//
+// Play order: the run owns the playlist indices in current play order
+// (identity when unshuffled) plus the song id per playlist index. Shuffle
+// toggles, tap reshuffles, and drawer moves reassign the slots of the
+// affected LIVE items only (see playOrder.ts); still-downloading entries keep
+// their slots and insert there. A reorder runs inside withPlaylistInsertChain
+// so it can never race a background insert mid-computation — downloads are
+// neither cancelled nor restarted by a toggle.
 //
 // This module stays dependency-light (relative-only imports, no native
 // modules, no stores, no song/track types) so node:test executes this EXACT
@@ -71,7 +85,15 @@ export interface PlaylistPendingDeps<S = unknown, T = unknown> {
   registerJob(jobId: string, songId: string): void;
   createTrack(song: S, playbackToken: string): Promise<T>;
   addTrackToMap(track: T): void;
-  getNativeQueueLength(): Promise<number>;
+  /**
+   * Live native queue snapshot for insert positioning: items in live order
+   * with their manual flags, plus the active index (null when nothing is
+   * playing).
+   */
+  getLiveQueueSnapshot(): Promise<{
+    items: PendingInsertLiveItem[];
+    activeIndex: number | null;
+  }>;
   insertNativeTrack(position: number, track: T): Promise<void>;
   notifyQueueUpdate(): void;
 }
@@ -79,8 +101,14 @@ export interface PlaylistPendingDeps<S = unknown, T = unknown> {
 export interface PlaylistRun<S = unknown, T = unknown> {
   runId: number;
   playlistId: string;
-  /** Per playlist index: already in the native queue. */
-  enqueued: boolean[];
+  /** Song id per playlist index (length total) for live→playlist mapping. */
+  songIds: string[];
+  /**
+   * Playlist indices in current play order (length total; identity when
+   * unshuffled). Pending inserts and background resolution follow these
+   * ranks; reorders reassign live slots through setPlaylistPlayOrder.
+   */
+  playOrder: number[];
   /** Pending entries by playlist index. */
   entries: Map<number, PlaylistPendingEntry<T>>;
   /** In-flight polls by jobId — one poll per job, however many entries (or taps) share it. */
@@ -95,9 +123,9 @@ export interface PlaylistRun<S = unknown, T = unknown> {
   joinable: boolean;
   /**
    * Tail of the per-run insertion chain. Each insert phase awaits the
-   * previous one, so positions always derive from up-to-date enqueued flags
-   * and concurrent completions (a tap racing the background queue) cannot
-   * misorder the queue.
+   * previous one, so positions always derive from a live snapshot no other
+   * insert is shifting, and concurrent completions (a tap racing the
+   * background queue) cannot misorder the queue.
    */
   insertChain: Promise<void>;
 }
@@ -106,6 +134,13 @@ export interface PlaylistPendingInput {
   playlistIndex: number;
   jobId: string;
   songId: string;
+}
+
+export interface StartPlaylistRunOptions {
+  /** Song id per playlist index; length mismatch reads as unknown everywhere. */
+  songIds?: readonly string[];
+  /** Initial play order; anything but a permutation reads as identity. */
+  playOrder?: readonly number[];
 }
 
 let playlistRunId = 0;
@@ -123,11 +158,16 @@ export function startPlaylistRun<S, T>(
   total: number,
   pending: PlaylistPendingInput[],
   deps: PlaylistPendingDeps<S, T>,
+  options?: StartPlaylistRunOptions,
 ): PlaylistRun<S, T> {
+  const initialOrder = options?.playOrder;
   const run: PlaylistRun<S, T> = {
     runId: ++playlistRunId,
     playlistId,
-    enqueued: new Array(total).fill(false),
+    songIds: options?.songIds?.length === total ? [...options.songIds] : [],
+    playOrder: isPlaylistOrderValid(initialOrder, total)
+      ? [...initialOrder]
+      : Array.from({ length: total }, (_, i) => i),
     entries: new Map(
       pending.map((entry) => [
         entry.playlistIndex,
@@ -192,15 +232,64 @@ export function getPlaylistEntryState<S, T>(
   return run.entries.get(playlistIndex)?.state ?? null;
 }
 
-/** Mark a playlist index enqueued without polling (ready tracks, resolved start track). */
-export function markPlaylistEntryEnqueued<S, T>(
+/**
+ * Mark a playlist entry ready without polling: the start-track path calls this
+ * once the initial queue lands (its track is already in the queue), so a tap
+ * joins nothing and ensure() rejects loudly instead of inserting a duplicate.
+ * No-op on a superseded run or an unknown index.
+ */
+export function markPlaylistEntryReady<S, T>(
   run: PlaylistRun<S, T>,
   playlistIndex: number,
 ): void {
   if (!isPlaylistRunCurrent(run)) return;
-  run.enqueued[playlistIndex] = true;
   const entry = run.entries.get(playlistIndex);
   if (entry) entry.state = "ready";
+}
+
+/**
+ * Reassign the run's play order after a reorder (shuffle toggle, tap
+ * reshuffle, drawer move). Anything but a permutation of the run's indices,
+ * or a superseded run, is rejected — the previous order stays. Returns
+ * whether the order was taken.
+ */
+export function setPlaylistPlayOrder<S, T>(
+  run: PlaylistRun<S, T>,
+  playOrder: readonly number[],
+): boolean {
+  if (!isPlaylistRunCurrent(run)) return false;
+  if (!isPlaylistOrderValid(playOrder, run.playOrder.length)) return false;
+  run.playOrder = [...playOrder];
+  return true;
+}
+
+/**
+ * Run a native-queue reorder (or any queue-shape read+write) serialized with
+ * the run's background inserts: same link handoff as the entry pipelines, so
+ * a toggle can never compute moves against a queue an insert is shifting, and
+ * an insert can never land mid-reorder at a stale position. In-flight
+ * downloads are neither cancelled nor restarted — they simply wait their
+ * turn. Resolves false when the run went stale before acquiring (the caller
+ * then does nothing: its playlist is gone); an op throw propagates after
+ * releasing. Never blocks across runs (each run owns a fresh chain).
+ */
+export async function withPlaylistInsertChain<S, T>(
+  run: PlaylistRun<S, T>,
+  op: () => Promise<void>,
+): Promise<boolean> {
+  const previousInsert = run.insertChain;
+  let releaseInsert!: () => void;
+  run.insertChain = new Promise<void>((resolve) => {
+    releaseInsert = resolve;
+  });
+  await previousInsert;
+  try {
+    if (!isPlaylistRunCurrent(run)) return false;
+    await op();
+    return true;
+  } finally {
+    releaseInsert();
+  }
 }
 
 function getOrPollJob<S, T>(
@@ -313,7 +402,7 @@ async function runEntryPipeline<S, T>(
     }
     // Serialize the insert phase per run: the link handoff is synchronous,
     // so exactly one pipeline inserts at a time and each position derives
-    // from enqueued flags that already include every earlier insertion.
+    // from a live snapshot that already includes every earlier insertion.
     // Stale waiters pass through, then throw at the currency check below.
     const previousInsert = run.insertChain;
     let releaseInsert!: () => void;
@@ -334,21 +423,24 @@ async function runEntryPipeline<S, T>(
         throw new JobPollingCancelledError();
       }
       run.deps.addTrackToMap(track);
-      const queueLength = await run.deps.getNativeQueueLength();
+      const snapshot = await run.deps.getLiveQueueSnapshot();
       if (!isPlaylistRunCurrent(run)) {
         throw new JobPollingCancelledError();
       }
-      // Manual adds/removals shift the native queue after the load, so the
-      // playlist-order position clamps to the live length.
-      const position = Math.min(
-        countEnqueuedBefore(run.enqueued, entry.playlistIndex),
-        queueLength,
-      );
+      // Live-derived position: before the first live playlist item ranked
+      // after this entry in play order (else at the end), never ahead of
+      // the upcoming manual picks. Removed songs are simply not live.
+      const position = pendingInsertPosition({
+        liveItems: snapshot.items,
+        activeIndex: snapshot.activeIndex,
+        playlistSongIds: run.songIds,
+        playOrder: run.playOrder,
+        playlistIndex: entry.playlistIndex,
+      });
       await run.deps.insertNativeTrack(position, track);
       if (!isPlaylistRunCurrent(run)) {
         throw new JobPollingCancelledError();
       }
-      run.enqueued[entry.playlistIndex] = true;
       entry.state = "ready";
       run.deps.notifyQueueUpdate();
       return track;
@@ -383,23 +475,29 @@ export function resolvePlaylistEntryInBackground<S, T>(
 
 /**
  * Fire-and-forget background resolution of several entries, strictly one at
- * a time in playlist order: each entry's poll starts only after the previous
- * entry has fully landed (or terminally failed), so queued entries never
- * burn their poll timeout while waiting, and one failed download never
- * starves the rest of the playlist. Taps bypass the queue — ensure() starts
- * (or joins) immediately — and the chain simply joins tap-owned pipelines
- * when it reaches them. Stops silently on a superseded run. Never throws.
+ * a time in current play order: each entry's poll starts only after the
+ * previous entry has fully landed (or terminally failed), so queued entries
+ * never burn their poll timeout while waiting, and one failed download never
+ * starves the rest of the playlist. The next entry is re-picked from the
+ * CURRENT play order after every entry settles, so a toggle that lands
+ * mid-download redirects the rest of the queue; the in-flight entry is never
+ * cancelled. Taps bypass the queue — ensure() starts (or joins) immediately
+ * — and the chain simply joins tap-owned pipelines when it reaches them.
+ * Stops silently on a superseded run. Never throws.
  */
 export function resolvePlaylistEntriesInBackground<S, T>(
   run: PlaylistRun<S, T>,
   playlistIndices: readonly number[],
 ): void {
-  const ordered = [...new Set(playlistIndices)].sort((a, b) => a - b);
+  const remaining = new Set(playlistIndices);
   void (async () => {
-    for (const playlistIndex of ordered) {
+    while (remaining.size > 0) {
       if (!isPlaylistRunCurrent(run)) return;
+      const next = nextBackgroundPick(remaining, run.playOrder);
+      if (next === null) return;
+      remaining.delete(next);
       try {
-        await ensurePlaylistEntryInserted(run, playlistIndex);
+        await ensurePlaylistEntryInserted(run, next);
       } catch (error) {
         if (!isPlaylistRunCurrent(run) || isJobPollingCancelled(error)) return;
         // Recorded on the entry (tap retries); continue with the next one.

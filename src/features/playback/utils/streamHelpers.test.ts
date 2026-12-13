@@ -1,7 +1,7 @@
 // --------------------------------------------------------------------------
 // Tests for the pure stream-URL + playlist-pending predicates the player
 // runs (playability, pending detection, RNTP header shape, queue positions,
-// song-tap targets, stale-tail collection).
+// song-tap targets, stale-tail collection, manual media ids).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -16,12 +16,15 @@ import {
   buildPlaybackHeaders,
   collectStaleTailMediaIds,
   countEnqueuedBefore,
+  formatManualMediaId,
   freshTapTarget,
   hasUsableStreamUrl,
   isPendingPlaylistTrack,
   nearestReadyIndex,
   normalizeJobId,
   partitionPlaylistTracks,
+  queuedMediaIdsIncludeSong,
+  songIdFromMediaId,
 } from './streamHelpers';
 
 describe('hasUsableStreamUrl', () => {
@@ -238,6 +241,63 @@ describe('freshTapTarget', () => {
     assert.deepEqual(
       freshTapTarget([item('tapped'), item('b'), item('c')], 1, 'tapped'),
       { action: 'insert', index: 2 },
+    );
+  });
+
+  test('resumes when the active copy is a manual pick of the tapped song', () => {
+    // Without the song-id comparison the tap would insert a duplicate and
+    // restart the song instead of resuming it.
+    assert.deepEqual(
+      freshTapTarget([item('a'), item('tapped::manual-1')], 1, 'tapped'),
+      { action: 'resume' },
+    );
+    // A manual copy that is not active still inserts after active.
+    assert.deepEqual(
+      freshTapTarget(
+        [item('tapped::manual-1'), item('b'), item('c')],
+        1,
+        'tapped',
+      ),
+      { action: 'insert', index: 2 },
+    );
+  });
+});
+
+describe('manual media ids', () => {
+  test('format mints unique ids and parse strips back to the song id', () => {
+    assert.equal(formatManualMediaId('song-1', 1), 'song-1::manual-1');
+    assert.equal(formatManualMediaId('song-1', 2), 'song-1::manual-2');
+    assert.equal(songIdFromMediaId('song-1::manual-1'), 'song-1');
+    assert.equal(songIdFromMediaId('song-1::manual-12'), 'song-1');
+  });
+
+  test('plain media ids pass through; missing ids read null', () => {
+    assert.equal(songIdFromMediaId('song-1'), 'song-1');
+    assert.equal(songIdFromMediaId(null), null);
+    assert.equal(songIdFromMediaId(undefined), null);
+  });
+});
+
+describe('queuedMediaIdsIncludeSong', () => {
+  test('matches direct queued songs', () => {
+    assert.equal(
+      queuedMediaIdsIncludeSong(new Set(['a', 'b']), 'b'),
+      true,
+    );
+    assert.equal(queuedMediaIdsIncludeSong(new Set(['a', 'b']), 'c'), false);
+    assert.equal(queuedMediaIdsIncludeSong(new Set([]), 'a'), false);
+  });
+
+  test('matches manual picks by their song id so radio skips them', () => {
+    // A Play Next / Add to Queue copy already covers the song: without the
+    // song-id comparison radio would commit a duplicate.
+    assert.equal(
+      queuedMediaIdsIncludeSong(new Set(['a', 'b::manual-3']), 'b'),
+      true,
+    );
+    assert.equal(
+      queuedMediaIdsIncludeSong(new Set(['a::manual-1']), 'b'),
+      false,
     );
   });
 });

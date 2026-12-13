@@ -7,7 +7,7 @@ import {
 export async function createPlaybackTrack(
   song: Song,
   playbackToken: string,
-  options?: { isManualAdd?: boolean; source?: TrackSource },
+  options?: { isManualAdd?: boolean; source?: TrackSource; mediaId?: string },
 ): Promise<PlaybackTrack> {
   if (!song.id) {
     throw new Error("Song is missing id");
@@ -26,7 +26,10 @@ export async function createPlaybackTrack(
   const headers = buildPlaybackHeaders(playbackToken);
   return {
     url: { uri: song.streamUrl, headers },
-    mediaId: song.id,
+    // Manual picks carry caller-issued unique ids so a Play Next / Add to
+    // Queue copy never shares its trackMap entry with a playlist copy of the
+    // same song; every other track keeps the song id.
+    mediaId: options?.mediaId ?? song.id,
     title: song.trackName,
     artist: song.artists?.map((a: any) => a.name).join(", "),
     artworkUrl:

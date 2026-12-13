@@ -1,6 +1,7 @@
 // --------------------------------------------------------------------------
 // Tests for playlist pending-track pipelines: per-entry ownership, lifecycle
-// states, tap-joining, retry, and stale-run cancellation.
+// states, tap-joining, retry, stale-run cancellation, play-order inserts,
+// and insert-chain exclusion for reorders.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -16,11 +17,12 @@ import {
   ensurePlaylistEntryInserted,
   getPlaylistEntryState,
   isPlaylistRunJoinable,
-  markPlaylistEntryEnqueued,
   markPlaylistRunJoinable,
   resolvePlaylistEntriesInBackground,
   resolvePlaylistEntryInBackground,
+  setPlaylistPlayOrder,
   startPlaylistRun,
+  withPlaylistInsertChain,
   type PlaylistPendingDeps,
   type PlaylistPendingResolved,
   type PlaylistRun,
@@ -47,6 +49,12 @@ interface MockHarness {
   deps: FakeDeps;
   /** Fake native queue (song ids in order). */
   nativeQueue: string[];
+  /** Manual flags parallel to nativeQueue (missing entries read false). */
+  nativeManual: boolean[];
+  /** Fake active index (null = nothing playing). Tests assign directly. */
+  activeIndex: number | null;
+  /** Flag a live item as a manual pick. */
+  markNativeManual: (index: number) => void;
   /** Completed inserts, in completion order. */
   inserts: { position: number; songId: string }[];
   /** Insert calls in call order; each stays pending until released/failed. */
@@ -65,6 +73,7 @@ interface MockHarness {
 
 function makeHarness(): MockHarness {
   const nativeQueue: string[] = [];
+  const nativeManual: boolean[] = [];
   const inserts: MockHarness['inserts'] = [];
   const insertCalls: MockHarness['insertCalls'] = [];
   const pollCalls: MockHarness['pollCalls'] = [];
@@ -88,18 +97,22 @@ function makeHarness(): MockHarness {
     },
     createTrack: async (song) => ({ mediaId: song.id, song }),
     addTrackToMap: () => {},
-    getNativeQueueLength: async () => nativeQueue.length,
+    getLiveQueueSnapshot: async () => ({
+      items: nativeQueue.map((songId, i) => ({
+        songId,
+        manual: nativeManual[i] ?? false,
+      })),
+      activeIndex: harness.activeIndex,
+    }),
     insertNativeTrack: (position, track) =>
       new Promise<void>((resolve, reject) => {
         insertCalls.push({
           position,
           songId: track.song.id,
           release: () => {
-            nativeQueue.splice(
-              Math.min(position, nativeQueue.length),
-              0,
-              track.song.id,
-            );
+            const at = Math.min(position, nativeQueue.length);
+            nativeQueue.splice(at, 0, track.song.id);
+            nativeManual.splice(at, 0, false);
             inserts.push({ position, songId: track.song.id });
             resolve();
           },
@@ -111,9 +124,14 @@ function makeHarness(): MockHarness {
     },
   };
 
-  return {
+  const harness: MockHarness = {
     deps,
     nativeQueue,
+    nativeManual,
+    activeIndex: null,
+    markNativeManual: (index: number) => {
+      nativeManual[index] = true;
+    },
     inserts,
     insertCalls,
     pollCalls,
@@ -128,6 +146,7 @@ function makeHarness(): MockHarness {
       pendingPolls.get(jobId)?.reject(error);
     },
   };
+  return harness;
 }
 
 function isCancelled(error: unknown): boolean {
@@ -301,7 +320,6 @@ describe('playlist replacement', () => {
 
     // The new run is untouched and starts clean.
     assert.equal(getPlaylistEntryState(runB, 0), 'pending');
-    assert.deepEqual(runB.enqueued, [false]);
     assert.equal(getPlaylistEntryState(runA, 0), null);
   });
 
@@ -335,7 +353,6 @@ describe('playlist replacement', () => {
     assert.equal(h.notifications.count, 0);
 
     // The new run's state is untouched by the old completion.
-    assert.deepEqual(runB.enqueued, [false]);
     assert.equal(getPlaylistEntryState(runB, 0), 'pending');
     assert.equal(getPlaylistEntryState(runA, 0), null);
   });
@@ -352,10 +369,10 @@ describe('playlist order', () => {
         { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
       ],
       h.deps,
+      { songIds: ['song-0', 'song-1', 'song-2'] },
     );
     // Index 1 is a ready track already in the queue.
     h.nativeQueue.push('song-1');
-    markPlaylistEntryEnqueued(run, 1);
     markPlaylistRunJoinable(run);
 
     // Resolve out of order: later entry first.
@@ -376,7 +393,6 @@ describe('playlist order', () => {
     await first;
 
     assert.deepEqual(h.nativeQueue, ['song-0', 'song-1', 'song-2']);
-    assert.deepEqual(run.enqueued, [true, true, true]);
     assert.equal(getPlaylistEntryState(run, 0), 'ready');
     assert.equal(getPlaylistEntryState(run, 2), 'ready');
   });
@@ -415,6 +431,7 @@ describe('sequential background resolution', () => {
         { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
       ],
       h.deps,
+      { songIds: ['song-0', 'song-1', 'song-2'] },
     );
     markPlaylistRunJoinable(run);
     return run;
@@ -512,7 +529,6 @@ describe('sequential background resolution', () => {
 
     // Out-of-order completion still lands in playlist order.
     assert.deepEqual(h.nativeQueue, ['song-0', 'song-1', 'song-2']);
-    assert.deepEqual(run.enqueued, [true, true, true]);
   });
 
   test('a failed entry does not starve the rest of the queue', async () => {
@@ -570,5 +586,526 @@ describe('sequential background resolution', () => {
     );
     assert.equal(h.insertCalls.length, 0);
     assert.equal(h.notifications.count, 0);
+  });
+});
+
+describe('play order', () => {
+  function startShuffled(h: MockHarness): PlaylistRun<FakeSong, FakeTrack> {
+    const run = startPlaylistRun(
+      'pl',
+      3,
+      [
+        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
+        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
+        { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
+      ],
+      h.deps,
+      {
+        songIds: ['song-0', 'song-1', 'song-2'],
+        playOrder: [2, 0, 1],
+      },
+    );
+    markPlaylistRunJoinable(run);
+    return run;
+  }
+
+  function startLateStart(
+    h: MockHarness,
+    playOrder: readonly number[] = [0, 1, 2],
+  ): PlaylistRun<FakeSong, FakeTrack> {
+    const run = startPlaylistRun(
+      'pl',
+      3,
+      [
+        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
+        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
+      ],
+      h.deps,
+      { songIds: ['song-0', 'song-1', 'song-2'], playOrder },
+    );
+    // Started at song-2: it is live and playing, 0 and 1 pending.
+    h.nativeQueue.push('song-2');
+    h.activeIndex = 0;
+    markPlaylistRunJoinable(run);
+    return run;
+  }
+
+  function startFloorSearch(h: MockHarness): PlaylistRun<FakeSong, FakeTrack> {
+    const run = startPlaylistRun(
+      'pl',
+      4,
+      [
+        { playlistIndex: 2, jobId: 'job-c', songId: 'song-c' },
+        { playlistIndex: 3, jobId: 'job-d', songId: 'song-d' },
+      ],
+      h.deps,
+      {
+        songIds: ['song-a', 'song-b', 'song-c', 'song-d'],
+        playOrder: [0, 2, 3, 1],
+      },
+    );
+    // Play order [A, C, D, B]; live [A(playing), B, manual pick].
+    h.nativeQueue.push('song-a', 'song-b', 'song-m::manual-1');
+    h.markNativeManual(2);
+    h.activeIndex = 0;
+    markPlaylistRunJoinable(run);
+    return run;
+  }
+
+  test('run options carry song ids and the initial play order', () => {
+    const h = makeHarness();
+    const run = startShuffled(h);
+    assert.deepEqual(run.songIds, ['song-0', 'song-1', 'song-2']);
+    assert.deepEqual(run.playOrder, [2, 0, 1]);
+  });
+
+  test('invalid options fall back to unknown songs and identity order', () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 2, [], h.deps, {
+      songIds: ['only-one'],
+      playOrder: [0, 0],
+    });
+    assert.deepEqual(run.songIds, []);
+    assert.deepEqual(run.playOrder, [0, 1]);
+  });
+
+  test('setPlaylistPlayOrder takes permutations and rejects the rest', () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 2, [], h.deps);
+    assert.deepEqual(run.playOrder, [0, 1]);
+    assert.equal(setPlaylistPlayOrder(run, [1, 0]), true);
+    assert.deepEqual(run.playOrder, [1, 0]);
+    assert.equal(setPlaylistPlayOrder(run, [0, 0]), false);
+    assert.equal(setPlaylistPlayOrder(run, [0]), false);
+    assert.deepEqual(run.playOrder, [1, 0]);
+
+    startPlaylistRun('pl-next', 0, [], h.deps);
+    assert.equal(setPlaylistPlayOrder(run, [0, 1]), false);
+    assert.deepEqual(run.playOrder, [1, 0]);
+  });
+
+  test('pending inserts follow play ranks, not playlist indices', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun(
+      'pl',
+      3,
+      [
+        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
+        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
+      ],
+      h.deps,
+      {
+        songIds: ['song-0', 'song-1', 'song-2'],
+        playOrder: [2, 0, 1],
+      },
+    );
+    // Index 2 is a ready track already in the queue (rank 0).
+    h.nativeQueue.push('song-2');
+    markPlaylistRunJoinable(run);
+
+    // Resolve out of rank order: entry 1 (rank 2) first.
+    const second = ensurePlaylistEntryInserted(run, 1);
+    const first = ensurePlaylistEntryInserted(run, 0);
+    h.releasePoll('job-1', 'song-1');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    // Nothing live ranks after it (idx 2 is rank 0): at the end, position 1.
+    assert.equal(h.insertCalls[0].position, 1);
+    h.insertCalls[0].release();
+    await second;
+
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    // First live song ranked after it (rank 1): idx 1 at live 1.
+    assert.equal(h.insertCalls[1].position, 1);
+    h.insertCalls[1].release();
+    await first;
+
+    assert.deepEqual(h.nativeQueue, ['song-2', 'song-0', 'song-1']);
+  });
+
+  test('a removed song cannot shift the insert position', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun(
+      'pl',
+      4,
+      [{ playlistIndex: 2, jobId: 'job-2', songId: 'song-2' }],
+      h.deps,
+      { songIds: ['song-0', 'song-1', 'song-2', 'song-3'] },
+    );
+    // Index 1 was removed from the queue; 0 and 3 are live, 0 playing.
+    h.nativeQueue.push('song-0', 'song-3');
+    h.activeIndex = 0;
+    markPlaylistRunJoinable(run);
+
+    const inserted = ensurePlaylistEntryInserted(run, 2);
+    h.releasePoll('job-2', 'song-2');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    // Ranked after it: only idx 3 — before it, at position 1. The removed
+    // idx 1 is simply not live.
+    assert.equal(h.insertCalls[0].position, 1);
+    h.insertCalls[0].release();
+    await inserted;
+    assert.deepEqual(h.nativeQueue, ['song-0', 'song-2', 'song-3']);
+  });
+
+  test('starting at a later song slots earlier pending tracks before it', async () => {
+    const h = makeHarness();
+    const run = startLateStart(h);
+
+    const first = ensurePlaylistEntryInserted(run, 0);
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 0);
+    h.insertCalls[0].release();
+    await first;
+
+    // The head insert shifted the live active index 0 -> 1.
+    h.activeIndex = 1;
+    const second = ensurePlaylistEntryInserted(run, 1);
+    h.releasePoll('job-1', 'song-1');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 1);
+    h.insertCalls[1].release();
+    await second;
+
+    assert.deepEqual(h.nativeQueue, ['song-0', 'song-1', 'song-2']);
+  });
+
+  test('starting at a later song resolves out of order into playlist order', async () => {
+    const h = makeHarness();
+    const run = startLateStart(h);
+
+    const second = ensurePlaylistEntryInserted(run, 1);
+    h.releasePoll('job-1', 'song-1');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 0);
+    h.insertCalls[0].release();
+    await second;
+
+    // The head insert shifted the live active index 0 -> 1.
+    h.activeIndex = 1;
+    const first = ensurePlaylistEntryInserted(run, 0);
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 0);
+    h.insertCalls[1].release();
+    await first;
+
+    assert.deepEqual(h.nativeQueue, ['song-0', 'song-1', 'song-2']);
+  });
+
+  test('toggle off before earlier pending tracks resolve keeps playlist order', async () => {
+    const h = makeHarness();
+    const run = startLateStart(h, [2, 0, 1]);
+
+    // Shuffle toggles off: identity again before anything lands.
+    assert.equal(setPlaylistPlayOrder(run, [0, 1, 2]), true);
+
+    const first = ensurePlaylistEntryInserted(run, 0);
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 0);
+    h.insertCalls[0].release();
+    await first;
+
+    h.activeIndex = 1;
+    const second = ensurePlaylistEntryInserted(run, 1);
+    h.releasePoll('job-1', 'song-1');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 1);
+    h.insertCalls[1].release();
+    await second;
+
+    assert.deepEqual(h.nativeQueue, ['song-0', 'song-1', 'song-2']);
+  });
+
+  test('toggle off before earlier pending tracks resolve, out of order', async () => {
+    const h = makeHarness();
+    const run = startLateStart(h, [2, 0, 1]);
+
+    // Shuffle toggles off: identity again before anything lands.
+    assert.equal(setPlaylistPlayOrder(run, [0, 1, 2]), true);
+
+    const second = ensurePlaylistEntryInserted(run, 1);
+    h.releasePoll('job-1', 'song-1');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 0);
+    h.insertCalls[0].release();
+    await second;
+
+    h.activeIndex = 1;
+    const first = ensurePlaylistEntryInserted(run, 0);
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 0);
+    h.insertCalls[1].release();
+    await first;
+
+    assert.deepEqual(h.nativeQueue, ['song-0', 'song-1', 'song-2']);
+  });
+
+  test('ranked-after inserts search from the floor, in order', async () => {
+    const h = makeHarness();
+    const run = startFloorSearch(h);
+
+    const c = ensurePlaylistEntryInserted(run, 2);
+    h.releasePoll('job-c', 'song-c');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 3);
+    h.insertCalls[0].release();
+    await c;
+
+    const d = ensurePlaylistEntryInserted(run, 3);
+    h.releasePoll('job-d', 'song-d');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 4);
+    h.insertCalls[1].release();
+    await d;
+
+    assert.deepEqual(h.nativeQueue, [
+      'song-a',
+      'song-b',
+      'song-m::manual-1',
+      'song-c',
+      'song-d',
+    ]);
+  });
+
+  test('ranked-after inserts search from the floor, out of order', async () => {
+    const h = makeHarness();
+    const run = startFloorSearch(h);
+
+    const d = ensurePlaylistEntryInserted(run, 3);
+    h.releasePoll('job-d', 'song-d');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 3);
+    h.insertCalls[0].release();
+    await d;
+
+    const c = ensurePlaylistEntryInserted(run, 2);
+    h.releasePoll('job-c', 'song-c');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 3);
+    h.insertCalls[1].release();
+    await c;
+
+    assert.deepEqual(h.nativeQueue, [
+      'song-a',
+      'song-b',
+      'song-m::manual-1',
+      'song-c',
+      'song-d',
+    ]);
+  });
+
+  test('an insert never lands ahead of a queued Play Next song', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun(
+      'pl',
+      3,
+      [{ playlistIndex: 1, jobId: 'job-1', songId: 'song-1' }],
+      h.deps,
+      {
+        songIds: ['song-0', 'song-1', 'song-2'],
+        playOrder: [0, 1, 2],
+      },
+    );
+    // Live [song-0(playing), manual pick, song-2]: entry 1 ranks between
+    // 0 and 2, but the manual pick holds its place.
+    h.nativeQueue.push('song-0', 'song-9::manual-1', 'song-2');
+    h.markNativeManual(1);
+    h.activeIndex = 0;
+    markPlaylistRunJoinable(run);
+
+    const inserted = ensurePlaylistEntryInserted(run, 1);
+    h.releasePoll('job-1', 'song-1');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 2);
+    h.insertCalls[0].release();
+    await inserted;
+    assert.deepEqual(h.nativeQueue, [
+      'song-0',
+      'song-9::manual-1',
+      'song-1',
+      'song-2',
+    ]);
+  });
+
+  test('background entries resolve one at a time in play-rank order', async () => {
+    const h = makeHarness();
+    const run = startShuffled(h);
+
+    resolvePlaylistEntriesInBackground(run, [0, 1, 2]);
+    await tick();
+    assert.deepEqual(
+      h.pollCalls.map((call) => call.jobId),
+      ['job-2'],
+    );
+
+    h.releasePoll('job-2', 'song-2');
+    await tick();
+    assert.equal(h.insertCalls[0].position, 0);
+    h.insertCalls[0].release();
+    await tick();
+    assert.deepEqual(
+      h.pollCalls.map((call) => call.jobId),
+      ['job-2', 'job-0'],
+    );
+
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    h.insertCalls[1].release();
+    await tick();
+    assert.deepEqual(
+      h.pollCalls.map((call) => call.jobId),
+      ['job-2', 'job-0', 'job-1'],
+    );
+
+    h.releasePoll('job-1', 'song-1');
+    await tick();
+    h.insertCalls[2].release();
+    await tick();
+    assert.deepEqual(h.nativeQueue, ['song-2', 'song-0', 'song-1']);
+  });
+
+  test('background picks follow the current order, not the start order', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun(
+      'pl',
+      3,
+      [
+        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
+        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
+        { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
+      ],
+      h.deps,
+      { songIds: ['song-0', 'song-1', 'song-2'] },
+    );
+    markPlaylistRunJoinable(run);
+
+    resolvePlaylistEntriesInBackground(run, [0, 1, 2]);
+    await tick();
+    assert.deepEqual(
+      h.pollCalls.map((call) => call.jobId),
+      ['job-0'],
+    );
+
+    // A toggle lands mid-download: the in-flight entry keeps polling, but
+    // the rest of the queue redirects to the new order [2, 1, 0].
+    setPlaylistPlayOrder(run, [2, 1, 0]);
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    h.insertCalls[0].release();
+    await tick();
+    assert.equal(getPlaylistEntryState(run, 0), 'ready');
+
+    assert.deepEqual(
+      h.pollCalls.map((call) => call.jobId),
+      ['job-0', 'job-2'],
+    );
+    h.releasePoll('job-2', 'song-2');
+    await tick();
+    h.insertCalls[1].release();
+    await tick();
+    assert.deepEqual(
+      h.pollCalls.map((call) => call.jobId),
+      ['job-0', 'job-2', 'job-1'],
+    );
+  });
+});
+
+describe('insert-chain exclusion', () => {
+  test('a reorder waits for a held insert without cancelling it', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun(
+      'pl',
+      1,
+      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      h.deps,
+    );
+    markPlaylistRunJoinable(run);
+
+    const events: string[] = [];
+    const inserted = ensurePlaylistEntryInserted(run, 0);
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+
+    // The insert call is held: the reorder must wait behind it.
+    const excluded = withPlaylistInsertChain(run, async () => {
+      events.push('reorder');
+    });
+    await tick();
+    assert.deepEqual(events, []);
+
+    h.insertCalls[0].release();
+    await inserted;
+    assert.equal(await excluded, true);
+    assert.deepEqual(events, ['reorder']);
+    // One poll, one insert: the download was neither cancelled nor restarted.
+    assert.equal(h.pollCalls.length, 1);
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(getPlaylistEntryState(run, 0), 'ready');
+  });
+
+  test('exclusion on a stale run resolves false without running', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun(
+      'pl',
+      1,
+      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      h.deps,
+    );
+    startPlaylistRun('pl-next', 0, [], h.deps);
+
+    let ran = false;
+    const applied = await withPlaylistInsertChain(run, async () => {
+      ran = true;
+    });
+    assert.equal(applied, false);
+    assert.equal(ran, false);
+  });
+
+  test('a throwing reorder still releases the chain', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun(
+      'pl',
+      1,
+      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      h.deps,
+    );
+    markPlaylistRunJoinable(run);
+
+    await assert.rejects(
+      withPlaylistInsertChain(run, async () => {
+        throw new Error('reorder boom');
+      }),
+      /reorder boom/,
+    );
+
+    const inserted = ensurePlaylistEntryInserted(run, 0);
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    h.insertCalls[0].release();
+    await inserted;
+    assert.equal(getPlaylistEntryState(run, 0), 'ready');
   });
 });
