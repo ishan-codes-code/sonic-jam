@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { THEME } from '@/lib/theme';
-import { resolveSettingsBackHref } from '@/lib/settingsBack';
+import { settingsBackRoute } from '@/lib/settingsBack';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useServerSwitch } from '../hooks/useServerSwitch';
 
@@ -36,13 +36,14 @@ export const ServerManagementScreen = () => {
 
   const isBusy = phase === 'validating' || phase === 'switching';
 
-  // Back returns to Settings (the only entry point; it passes
-  // from='settings'). Plain router.back() lands on Home under the (tabs)
-  // default backBehavior. See lib/settingsBack. Hardware back cancels a
-  // pending switch confirmation instead of leaving the screen.
+  // Back returns to Settings, handing back Settings' origin tab (passed
+  // down as `from`) so Settings' own Back still lands on that tab instead
+  // of dropping to Home. Plain router.back() lands on Home under the
+  // (tabs) default backBehavior. See lib/settingsBack. Hardware back
+  // cancels a pending switch confirmation instead of leaving the screen.
   const { from } = useLocalSearchParams<{ from: string }>();
   const goBack = useCallback(() => {
-    router.navigate(resolveSettingsBackHref(from, '/settings'));
+    router.navigate(settingsBackRoute(from));
   }, [from, router]);
   const hardwareBackRef = useRef<() => void>(() => {});
   hardwareBackRef.current = () => {

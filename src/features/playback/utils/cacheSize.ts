@@ -49,18 +49,3 @@ export function formatCacheSize(bytes: number): string {
   const mb = bytes / MB;
   return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
 }
-
-export type CacheSizeApplyAction = 'apply' | 'confirm';
-
-/**
- * Decides how a cache-size change applies: silently when nothing is queued
- * or loading, otherwise behind a confirmation (applying stops playback and
- * clears the queue). `queueLength` is the native queue length; `isLoading`
- * covers a stream still resolving/loading.
- */
-export function cacheSizeApplyAction(state: {
-  queueLength: number;
-  isLoading: boolean;
-}): CacheSizeApplyAction {
-  return state.queueLength > 0 || state.isLoading ? 'confirm' : 'apply';
-}

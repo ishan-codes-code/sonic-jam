@@ -2,7 +2,7 @@ import React, { useCallback, useRef } from 'react';
 import { ScrollView, View, Pressable, Linking, TouchableOpacity, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { resolveSettingsBackHref } from '@/lib/settingsBack';
+import { settingsBackRoute } from '@/lib/settingsBack';
 // import { ChevronLeft, Github, Twitter, Linkedin, Mail } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { ArrowLeft, Mail } from 'lucide-react-native';
@@ -15,12 +15,13 @@ import { Icon } from '@/components/ui/icon';
 export default function DeveloperScreen() {
     const router = useRouter();
 
-    // Back returns to the opening screen (Account passes from='account',
-    // Settings passes from='settings'); plain router.back() lands on Home
-    // under the (tabs) default backBehavior. See lib/settingsBack.
+    // Back returns to Settings, handing back Settings' origin tab (passed
+    // down as `from`) so Settings' own Back still lands on that tab; plain
+    // router.back() lands on Home under the (tabs) default backBehavior.
+    // See lib/settingsBack.
     const { from } = useLocalSearchParams<{ from: string }>();
     const goBack = useCallback(() => {
-        router.navigate(resolveSettingsBackHref(from));
+        router.navigate(settingsBackRoute(from));
     }, [from, router]);
     const goBackRef = useRef(goBack);
     goBackRef.current = goBack;

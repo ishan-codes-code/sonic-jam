@@ -17,7 +17,7 @@ export function ProfileScreen() {
   const router = useRouter();
 
   // Back returns to wherever Account was opened from: the header menu
-  // passes the origin tab as `from`, Settings passes 'settings'. Plain
+  // passes the origin tab as `from`. Plain
   // router.back() lands on Home under the (tabs) default backBehavior.
   // See lib/settingsBack. Hardware back shares the handler.
   const { from } = useLocalSearchParams<{ from: string }>();

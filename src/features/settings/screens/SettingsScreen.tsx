@@ -14,7 +14,10 @@ import {
   Users,
 } from 'lucide-react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { resolveSettingsBackHref } from '@/lib/settingsBack';
+import {
+  parseSettingsOriginTab,
+  resolveSettingsBackHref,
+} from '@/lib/settingsBack';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { apiClient } from '@/api/apiClient';
@@ -28,14 +31,12 @@ import {
 } from '@/features/server';
 import { usePlayer } from '@/features/playback/hooks/usePlayer';
 import { usePlaybackStore } from '@/features/playback/store/usePlaybackStore';
-import { recreatePlayer } from '@/features/playback/services/playerSetup';
 import {
   getStoredCacheSizeBytes,
   setStoredCacheSizeBytes,
 } from '@/features/playback/services/cacheSizeStorage';
 import {
   DEFAULT_CACHE_SIZE_BYTES,
-  cacheSizeApplyAction,
   formatCacheSize,
   type CacheSizeBytes,
 } from '@/features/playback/utils/cacheSize';
@@ -62,9 +63,6 @@ export function SettingsScreen() {
   const [cacheSize, setCacheSize] = useState<CacheSizeBytes>(
     DEFAULT_CACHE_SIZE_BYTES,
   );
-  // Picked size awaiting the stop-playback confirmation (null = no dialog).
-  const [pendingCacheSize, setPendingCacheSize] =
-    useState<CacheSizeBytes | null>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   // Back returns to the tab this screen was opened from (the header menu
@@ -78,6 +76,10 @@ export function SettingsScreen() {
   }, [from, router]);
   const goBackRef = useRef(goBack);
   goBackRef.current = goBack;
+  // This screen's origin tab, handed down to child screens (Server, Meet
+  // the dev) so their Back restores it as this screen's `from` instead of
+  // dropping it (see lib/settingsBack).
+  const originTab = parseSettingsOriginTab(from) ?? 'home';
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -128,9 +130,9 @@ export function SettingsScreen() {
     void getStoredCacheSizeBytes().then(setCacheSize);
   }, []);
 
-  // stop() resets the UI repeat mode to off; after a recreate the native
-  // player's mode is the truth, so mirror it back into the store (same
-  // mapping PlaybackSync uses).
+  // stop() resets the UI repeat mode to off; the native player's mode is
+  // the truth, so mirror it back into the store (same mapping
+  // PlaybackSync uses).
   const syncRepeatModeFromNative = useCallback(async () => {
     try {
       const nativeMode = await TrackPlayer.getRepeatMode();
@@ -146,49 +148,31 @@ export function SettingsScreen() {
     }
   }, []);
 
-  // Applies a picked size through the full stop() session reset, then
-  // recreatePlayer() (which re-reads the persisted size). Native note:
-  // @rntp/player 5.13 (Android) builds its SimpleCache once in the playback
-  // service's onCreate from the stored PlayerConfig, and destroy() only
-  // releases the controller — the service, with its old cache size, may
-  // survive the recreate in the same process. A new size is therefore not
-  // guaranteed live until the app is fully closed, and the toast says so
-  // instead of claiming it applied.
-  const applyCacheSize = useCallback(
+  // Selecting a size only saves the per-device preference; the native
+  // player is not rebuilt here. @rntp/player 5.13 (Android) builds its
+  // SimpleCache once in the playback service's onCreate from the stored
+  // PlayerConfig, and destroy() + setupPlayer() does not guarantee the
+  // service (or its old cache size) is replaced in-process, so the toast
+  // says the size applies after the app is fully closed instead of
+  // claiming it applied live. playerSetup reads the saved size on the
+  // next cold setup.
+  const handleSelectCacheSize = useCallback(
     async (next: CacheSizeBytes) => {
-      await setStoredCacheSizeBytes(next);
+      close();
+      if (next === cacheSize) return;
+      try {
+        await setStoredCacheSizeBytes(next);
+      } catch {
+        toast.error('Could not save cache size');
+        return;
+      }
       setCacheSize(next);
-      stop();
-      await recreatePlayer();
-      await syncRepeatModeFromNative();
       toast.show(
         'Cache size saved. Applies after the app is fully closed.',
         'info',
       );
     },
-    [stop, syncRepeatModeFromNative, toast],
-  );
-
-  const handleSelectCacheSize = useCallback(
-    async (next: CacheSizeBytes) => {
-      close();
-      if (next === cacheSize) return;
-      let queueLength = 0;
-      try {
-        queueLength = (await TrackPlayer.getQueue()).length;
-      } catch {
-        queueLength = 0;
-      }
-      const playback = usePlaybackStore.getState();
-      const isLoading =
-        playback.status === 'loading' || playback.pendingJobId !== null;
-      if (cacheSizeApplyAction({ queueLength, isLoading }) === 'confirm') {
-        setPendingCacheSize(next);
-        return;
-      }
-      await applyCacheSize(next);
-    },
-    [cacheSize, close, applyCacheSize],
+    [cacheSize, close, toast],
   );
 
   const openCacheSizePicker = useCallback(() => {
@@ -201,14 +185,6 @@ export function SettingsScreen() {
       />,
     );
   }, [open, cacheSize, handleSelectCacheSize]);
-
-  const handleConfirmCacheSize = useCallback(() => {
-    const next = pendingCacheSize;
-    setPendingCacheSize(null);
-    if (next) {
-      void applyCacheSize(next);
-    }
-  }, [pendingCacheSize, applyCacheSize]);
 
   const handleClearCache = useCallback(() => {
     setClearConfirmOpen(false);
@@ -269,7 +245,7 @@ export function SettingsScreen() {
             onPress={() =>
               router.push({
                 pathname: '/settings/server',
-                params: { from: 'settings' },
+                params: { from: originTab },
               })
             }
           />
@@ -307,7 +283,7 @@ export function SettingsScreen() {
             onPress={() =>
               router.push({
                 pathname: '/about/developers',
-                params: { from: 'settings' },
+                params: { from: originTab },
               })
             }
           />
@@ -318,18 +294,6 @@ export function SettingsScreen() {
           />
         </SettingsSection>
       </ScrollView>
-
-      {/* Cache-size change confirmation (only when playback is active) */}
-      <ConfirmDialog
-        open={pendingCacheSize !== null}
-        title="Change cache size"
-        description="This stops playback and clears the queue."
-        confirmLabel="Change"
-        onOpenChange={(dialogOpen) => {
-          if (!dialogOpen) setPendingCacheSize(null);
-        }}
-        onConfirm={handleConfirmCacheSize}
-      />
 
       {/* Clear-cache confirmation */}
       <ConfirmDialog

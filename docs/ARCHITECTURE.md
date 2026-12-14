@@ -235,6 +235,24 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign follow-up, dropdown/popover/cache/back):
+  +`components/ui/dropdown-menu.tsx` (182, react-native-reusables-style wrapper over
+  `@rn-primitives/dropdown-menu` in the alert-dialog pattern; `Content` renders
+  inside a full-screen `Overlay` so an outside tap closes it); `header-menu.tsx`
+  rebuilt on the wrapper with no direct primitive imports (items, end alignment,
+  and `from` behaviour unchanged). Dark `popover` token raised to 9% lightness
+  (`global.css` + `lib/theme.ts`); dropdown content and the `SettingsSection`
+  card surface use `bg-popover` (`background`/`card` untouched). Cache-size
+  selection now only saves the preference (info toast "Cache size saved. Applies
+  after the app is fully closed.", error toast on save failure): the
+  stop/recreate/confirm apply path and `cacheSizeApplyAction` (+ its tests) are
+  deleted; the shared in-flight `setupPlayer()` and the stop-first Clear cache
+  flow are unchanged. Back chain: Settings passes its origin tab to Server and
+  Meet the dev, and both hand it back as `from` when returning to Settings
+  (`lib/settingsBack` gains `parseSettingsOriginTab`/`settingsBackRoute`, loses
+  the unused 'account' origin; Server hardware back still cancels a pending
+  switch confirmation first; tab backBehavior unchanged). Working tree:
+  **338 files, 50,081 lines**. Suites 760 green, `tsc --noEmit` clean.
 - Structural delta (feat/settings-redesign commit 3, remove Downloads):
   Tabs are now Home/Search/Library. Deleted the `(tabs)/processing` route +
   tab and the screen-only processing code (`ProcessingScreen`,
@@ -892,15 +910,15 @@ src/
 │   ├── marqueeDecision.ts        # marquee overflow decision (+ .test.ts)
 │   ├── RemoteSongListCard.tsx    # swipeable song row (gesture-handler + haptics)
 │   ├── SectionTabs.tsx           # generic segmented tab switcher
-│   └── ui/                       # shadcn-style primitives over @rn-primitives (14 files)
+│   └── ui/                       # shadcn-style primitives over @rn-primitives (15 files)
 │       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx  confirm-dialog.tsx
-│       ├── dialog.tsx  header-menu.tsx  icon.tsx  input.tsx
+│       ├── dialog.tsx  dropdown-menu.tsx  header-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
 ├── lib/                          # cross-cutting helpers (5 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   ├── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
-│   └── settingsBack.ts           # origin-tab back resolution for settings-flow screens
+│   └── settingsBack.ts           # origin-tab back resolution + hand-back chain for settings-flow screens
 ├── global.css                    # NativeWind entry (59 lines)
 └── features/                     # vertical feature slices (19 features, 277 files)
 ```

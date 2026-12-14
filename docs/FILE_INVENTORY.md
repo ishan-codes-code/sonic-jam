@@ -616,6 +616,22 @@
 > (player loading indicator). Processing/Downloads-tab comments updated to the
 > shared job store. Working tree: **337 files, 49,956 lines**.
 
+> Structural delta (uncommitted, feat/settings-redesign follow-up: dropdown/popover/cache/back):
+> +`components/ui/dropdown-menu.tsx` (182, reusables-style wrapper; content inside a
+> full-screen overlay so outside taps close it); `header-menu.tsx` 66→64 rebuilt on the
+> wrapper (no direct primitive imports). Dark `popover` token 3.9%→9% lightness in
+> `global.css` + `lib/theme.ts`; dropdown content + `SettingsSection` card use
+> `bg-popover` (`background`/`card` unchanged). Cache-size selection now only saves
+> (+ error toast on failure; "Applies after the app is fully closed"): `stop()`/
+> `recreatePlayer()`/confirm removed from the picker path, `cacheSizeApplyAction` +
+> its 4 tests deleted (`cacheSize.ts` 66→51, test 101→66/7 tests); shared in-flight
+> `setupPlayer()` and the stop-first Clear cache flow unchanged. Back chain fixed:
+> Settings passes its origin tab to Server/Meet-the-dev and they hand it back as
+> `from` on return (`settingsBack.ts` 57→86: +`parseSettingsOriginTab`/
+> `settingsBackRoute`, -'account' origin); tab backBehavior unchanged. Picker copy:
+> "Streamed audio kept on this device". Working tree: **338 files, 50,081 lines**.
+> Suites 760 green, `tsc --noEmit` clean.
+
 ## `src/api` — 3 files, 637 lines
 
 | File | Lines | Responsibility |
@@ -655,7 +671,7 @@
 | `src/app/(tabs)/search/index.tsx` | 5 | Route wrapper rendering `SearchScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 23 files, 2,389 lines
+## `src/components` — 24 files, 2,571 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -674,7 +690,8 @@
 | `src/components/ui/card.tsx` | 52 | Card + header/title/description/content/footer † |
 | `src/components/ui/confirm-dialog.tsx` | 66 | Shared centered confirm dialog (Cancel outline + destructive/primary confirm) over `@rn-primitives/alert-dialog` |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
-| `src/components/ui/header-menu.tsx` | 66 | Shared far-right header ellipsis dropdown (Account/Settings entries, `from` origin param) over `@rn-primitives/dropdown-menu` |
+| `src/components/ui/dropdown-menu.tsx` | 182 | Dropdown-menu primitives over `@rn-primitives/dropdown-menu` (full-screen overlay content; outside tap closes) |
+| `src/components/ui/header-menu.tsx` | 64 | Shared far-right header ellipsis dropdown (Account/Settings entries, `from` origin param) on the dropdown-menu wrapper |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
 | `src/components/ui/input.tsx` | 29 | Styled `TextInput` wrapper † |
 | `src/components/ui/native-only-animated-view.tsx` | 23 | Reanimated view for native-only animation † |
@@ -683,16 +700,16 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 6 files, 350 lines
+## `src/lib` + `src/global.css` — 6 files, 379 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/lib/theme.ts` | 80 | `THEME` + `NAV_THEME` color tokens |
+| `src/lib/theme.ts` | 80 | `THEME` + `NAV_THEME` color tokens (dark popover 9% lightness) |
 | `src/lib/utils.ts` | 5 | `cn()` class-name merger |
 | `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
 | `src/lib/tabTransitions.test.ts` | 82 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
-| `src/lib/settingsBack.ts` | 57 | Origin-tab back resolution for the settings flow (`from` param → navigate href; fixes tabs `initialRoute` backBehavior landing on Home) |
-| `src/global.css` | 59 | NativeWind global stylesheet entry |
+| `src/lib/settingsBack.ts` | 86 | Origin-tab back resolution for the settings flow (`from` param → navigate href; Settings hands its origin tab to Server/Developers and they hand it back, preserving the chain) |
+| `src/global.css` | 59 | NativeWind global stylesheet entry (dark `--popover` 9% lightness) |
 
 ## `src/features/Toast` — 3 files, 314 lines
 
@@ -706,7 +723,7 @@
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/about/screens/DeveloperScreens.tsx` | 127 | Developer/about screen with contact + social links; origin back via `from` param † |
+| `src/features/about/screens/DeveloperScreens.tsx` | 128 | Developer/about screen with contact + social links; origin back via `from` param † |
 | `src/features/about/utils/developersSocials.tsx` | 36 | `SOCIALS` link list (LinkedIn/X/Instagram/GitHub) † |
 
 ## `src/features/app-validations` — 7 files, 1,051 lines
@@ -863,7 +880,7 @@
 | `src/features/miniplayer/hooks/useMiniplayerSwipe.ts` | 378 | UI-thread text-block swipe (next/previous; text-only follow + commit choreography, marquee pause, haptics) † |
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 317 | Persistent mini player (artwork crossfade + extracted-color background, marquee title/artist, toggle, playlist shortcut, swipe prev/next; progress bar owns its own position/duration subscription; geometry from `constants.ts`) |
 
-## `src/features/playback` — 92 files, 18,102 lines
+## `src/features/playback` — 92 files, 18,052 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -889,8 +906,8 @@
 | `src/features/playback/utils/skipAvailability.test.ts` | 213 | `node:test` (16): mid-queue, end+repeat variants, wrap needs a tail, radio states, list states, empty, null active |
 | `src/features/playback/utils/playerGradient.ts` | 338 | Palette→wash/gradient/tint derivation (vivid accent `controlTintFor`: s≥0.75, l≈0.6, grey→white, 3:1 guard against the mid-bright `#8c8c8c` worst case) |
 | `src/features/playback/utils/playerGradient.test.ts` | 462 | `node:test`: derived-wash/tint sweeps + vivid-accent cases (exact pins, grey-neutral, guard) |
-| `src/features/playback/utils/cacheSize.ts` | 66 | Pure cache-size rules: picker options (200 MB default–2 GB), stored-value parsing (missing/invalid → default), labels, apply-or-confirm decision |
-| `src/features/playback/utils/cacheSize.test.ts` | 101 | `node:test` (11): option round-trips, missing/malformed/off-list → default, whitespace, labels, apply-vs-confirm (idle/queued/loading) |
+| `src/features/playback/utils/cacheSize.ts` | 51 | Pure cache-size rules: picker options (200 MB default–2 GB), stored-value parsing (missing/invalid → default), labels |
+| `src/features/playback/utils/cacheSize.test.ts` | 66 | `node:test` (7): option round-trips, missing/malformed/off-list → default, whitespace, labels |
 | `src/features/playback/utils/seekHold.ts` | 18 | Pure post-release seek-hold release rule (1.5s tolerance / 1500ms timeout) |
 | `src/features/playback/utils/seekHold.test.ts` | 61 | `node:test` (4): within tolerance, pre-seek poll holds, timeout releases, null target |
 | `src/features/playback/utils/playOrder.ts` | 685 | Pure app-owned shuffle planning (zero imports): start order, toggle on/off + tap-reshuffle plans rebuilt over all songs (pending included), move sequencing, live-queue pending-insert positions (before-current unfloored, after-current floor-first rank search, manual-current anchor, armed-radio cap), current-order background picks, play-order ranks, drawer slot refill, manual-source rule, armed-radio tail pinning |
@@ -1030,7 +1047,7 @@
 | `src/features/server/hooks/useAdminSongs.ts` | 263 | Admin songs state: mount + pull-to-refresh load (memory-only list, failures clear it), local search/sort, one-at-a-time confirmed deletes with row progress and repeat-tap guards, refresh blocked during delete, local totals update + narrow cache invalidation on success, invalidate + reload on unknown results, leaving always allowed |
 | `src/features/server/hooks/useAdminStorage.ts` | 605 | Admin storage state machine: load + mode/R2/playback form (wizard validation) → inline confirm → POST → same-server playback reset (session kept) → 3s wait → mode-verified /health poll → 10s worker wait → success + back to Settings; busy-only Back block (dead sessions exempt), repeat-tap guards, unknown-POST reset + server check + resubmit, poll-timeout check-again, memory-only secrets, stale-async guards |
 | `src/features/server/hooks/useAdminUsers.ts` | 275 | Admin users state: mount + pull-to-refresh load (memory-only list, failures clear it), Pending/Members tabs, immediate approve + confirmed reject/role actions one at a time with repeat-tap guards, refetch after every action incl. failures, inline feedback, 403 → admin-required state + quiet user refresh, leaving always allowed |
-| `src/features/server/screens/ServerManagementScreen.tsx` | 270 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder; origin back to Settings (`from` param, hardware cancels pending confirm) |
+| `src/features/server/screens/ServerManagementScreen.tsx` | 271 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder; origin back to Settings handing back Settings' origin tab (`from` param, hardware cancels pending confirm) |
 | `src/features/server/screens/ServerSetupScreen.tsx` | 177 | "Connect your server" screen (Sonic dark/amber idiom); green verified check + Continue/Connect CTA + dynamic keyboard padding/scroll wiring; theme muted placeholder |
 | `src/features/server/screens/SetupWizardScreen.tsx` | 166 | Wizard shell: back button, mode-aware step progress (playback hidden in local mode), per-step content wiring |
 | `src/features/server/screens/AdminSongsScreen.tsx` | 360 | Admin songs screen: storage header with totals, local search + shared `SectionTabs` sort toggle, delete feedback, FlatList rows (artwork, title/artists, size + last played, guarded delete with row progress, handled taps with keyboard open) with pull-to-refresh and mini-player end clearance, delete confirm dialog |
@@ -1046,7 +1063,7 @@
 | `src/features/server/utils/sessionGeneration.ts` | 53 | Dependency-free session generation: `getSessionGeneration()` / `invalidateSession()` for refresh guards + `onSessionInvalidated()` settle hook |
 | `src/features/server/utils/adminStorageReset.ts` | 53 | `resetPlaybackForStorageChange()`: same-server playback/data reset (mirrors the playback half of `performServerSwitch`, incl. list-work cancel) while keeping tokens, auth state, and server URL |
 
-## `src/features/settings` — 5 files, 560 lines
+## `src/features/settings` — 5 files, 524 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1054,7 +1071,7 @@
 | `src/features/settings/components/SettingsRow.tsx` | 117 | Row inside a section card (no own border/divider): icon tile, label, description, optional count badge, chevron (optional; static when no `onPress`) |
 | `src/features/settings/components/SettingsSection.tsx` | 26 | Labelled group card (small section label above one rounded card; spacing only, no dividers) |
 | `src/features/settings/components/CacheSizePicker.tsx` | 63 | Bottom-sheet cache-size options (200 MB–2 GB, check on saved size) |
-| `src/features/settings/screens/SettingsScreen.tsx` | 348 | Settings hub: Playback (Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; origin-tab back via `from` param |
+| `src/features/settings/screens/SettingsScreen.tsx` | 312 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; origin tab handed to child screens and restored on return |
 
 ## `src/features/song` — 4 files, 432 lines
 

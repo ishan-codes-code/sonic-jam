@@ -27,7 +27,7 @@ export function CacheSizePicker({ value, onSelect }: CacheSizePickerProps) {
       <View className="px-5 pb-3 pt-1">
         <Text className="text-lg font-display text-foreground">Cache size</Text>
         <Text className="mt-0.5 text-[12px] text-muted-foreground">
-          Downloaded audio kept on this device
+          Streamed audio kept on this device
         </Text>
       </View>
       {CACHE_SIZE_OPTIONS.map((option) => {

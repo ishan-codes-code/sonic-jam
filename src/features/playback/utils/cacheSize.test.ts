@@ -1,6 +1,5 @@
 // --------------------------------------------------------------------------
-// Tests for the cache-size rules (parse/defaulting, labels, and the
-// apply-or-confirm decision).
+// Tests for the cache-size rules (parse/defaulting and labels).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -14,7 +13,6 @@ import assert from 'node:assert/strict';
 import {
   CACHE_SIZE_OPTIONS,
   DEFAULT_CACHE_SIZE_BYTES,
-  cacheSizeApplyAction,
   formatCacheSize,
   parseCacheSizeBytes,
 } from './cacheSize';
@@ -66,36 +64,3 @@ describe('formatCacheSize', () => {
   });
 });
 
-describe('cacheSizeApplyAction', () => {
-  test('nothing queued or loading applies silently', () => {
-    assert.equal(
-      cacheSizeApplyAction({ queueLength: 0, isLoading: false }),
-      'apply',
-    );
-  });
-
-  test('a queued item requires confirmation', () => {
-    assert.equal(
-      cacheSizeApplyAction({ queueLength: 1, isLoading: false }),
-      'confirm',
-    );
-    assert.equal(
-      cacheSizeApplyAction({ queueLength: 12, isLoading: false }),
-      'confirm',
-    );
-  });
-
-  test('loading requires confirmation even with an empty queue', () => {
-    assert.equal(
-      cacheSizeApplyAction({ queueLength: 0, isLoading: true }),
-      'confirm',
-    );
-  });
-
-  test('queued and loading requires confirmation', () => {
-    assert.equal(
-      cacheSizeApplyAction({ queueLength: 3, isLoading: true }),
-      'confirm',
-    );
-  });
-});
