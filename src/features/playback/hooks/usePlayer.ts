@@ -175,6 +175,10 @@ export function usePlayer() {
         const forceQueueReplacement = !shouldPreserveQueue || isPlaylistActive;
 
         if (forceQueueReplacement) {
+          // Both calls: reset alone does not bump the radio generation, so
+          // an in-flight handoff fetch could otherwise commit stale tracks
+          // into this new play's queue.
+          cancelSmartQueueWork();
           resetSmartQueueRadio();
           store.setQueueType("radio");
           store.clearPlaylistMeta();

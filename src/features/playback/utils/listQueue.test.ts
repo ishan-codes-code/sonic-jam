@@ -16,11 +16,14 @@ import {
   countRemainingListSongs,
   handoffExcludedTrackKeys,
   handoffSeedSongId,
+  LIST_RESOLVE_WINDOW,
+  planListResolveWindow,
   planListTap,
   RADIO_HANDOFF_ARM_REMAINING,
   shouldArmRadioHandoff,
   shouldFlipToRadio,
   type ListQueueTrack,
+  type ListTapEntryStatus,
 } from './listQueue';
 
 function makeTrack(overrides: Partial<ListQueueTrack> = {}): ListQueueTrack {
@@ -365,5 +368,151 @@ describe('handoffExcludedTrackKeys', () => {
       handoffExcludedTrackKeys({ recs, knownSongs: [] }),
       [],
     );
+  });
+});
+
+describe('planListResolveWindow', () => {
+  const ids = ['s0', 's1', 's2', 's3', 's4', 's5'];
+  const entry = (listIndex: number, status: ListTapEntryStatus) => ({
+    listIndex,
+    status,
+  });
+  const waiting = (indices: number[]) => indices.map((i) => entry(i, 'waiting'));
+
+  function plan(overrides: {
+    liveSongIds?: readonly (string | null)[];
+    manualFlags?: readonly boolean[];
+    activeIndex?: number | null;
+    listSongIds?: readonly string[];
+    playOrder?: readonly number[];
+    entries?: readonly { listIndex: number; status: ListTapEntryStatus }[];
+    windowSize?: number;
+  }): number[] {
+    return planListResolveWindow({
+      liveSongIds: ['s0'],
+      manualFlags: [false],
+      activeIndex: 0,
+      listSongIds: ids,
+      playOrder: [0, 1, 2, 3, 4, 5],
+      entries: waiting([1, 2, 3, 4, 5]),
+      ...overrides,
+    });
+  }
+
+  test('picks the next 3 unplayed in play order (named constant)', () => {
+    assert.equal(LIST_RESOLVE_WINDOW, 3);
+    assert.deepEqual(plan({}), [1, 2, 3]);
+  });
+
+  test('ready-live and resolving/inserting occupy slots; only waiting picks', () => {
+    assert.deepEqual(
+      plan({
+        liveSongIds: ['s0', 's1'],
+        manualFlags: [false, false],
+        entries: [
+          entry(1, 'ready'),
+          entry(2, 'resolving'),
+          entry(3, 'waiting'),
+          entry(4, 'waiting'),
+        ],
+      }),
+      [3],
+    );
+    assert.deepEqual(
+      plan({
+        liveSongIds: ['s0', 's1'],
+        manualFlags: [false, false],
+        entries: [
+          entry(1, 'ready'),
+          entry(2, 'inserting'),
+          entry(3, 'waiting'),
+          entry(4, 'waiting'),
+        ],
+      }),
+      [3],
+    );
+  });
+
+  test('failed entries do not count against the window', () => {
+    assert.deepEqual(
+      plan({
+        entries: [
+          entry(1, 'failed'),
+          entry(2, 'waiting'),
+          entry(3, 'waiting'),
+          entry(4, 'waiting'),
+          entry(5, 'waiting'),
+        ],
+      }),
+      [2, 3, 4],
+    );
+  });
+
+  test('ready-but-removed entries slide past instead of blocking', () => {
+    // s1 resolved but was removed from the queue: the window covers s2..s4.
+    assert.deepEqual(
+      plan({
+        entries: [
+          entry(1, 'ready'),
+          entry(2, 'waiting'),
+          entry(3, 'waiting'),
+          entry(4, 'waiting'),
+          entry(5, 'waiting'),
+        ],
+      }),
+      [2, 3, 4],
+    );
+  });
+
+  test('shuffled play order drives the picks', () => {
+    assert.deepEqual(
+      plan({
+        liveSongIds: ['s2'],
+        listSongIds: ids,
+        playOrder: [2, 5, 0, 3, 1, 4],
+        entries: waiting([0, 1, 3, 4, 5]),
+      }),
+      [5, 0, 3],
+    );
+  });
+
+  test('entries at or before the current rank are ignored', () => {
+    assert.deepEqual(
+      plan({
+        liveSongIds: ['s0', 's1', 's2'],
+        manualFlags: [false, false, false],
+        activeIndex: 2,
+        entries: waiting([0, 1, 3, 4, 5]),
+      }),
+      [3, 4, 5],
+    );
+  });
+
+  test('a manual current anchors on the last list song before it', () => {
+    assert.deepEqual(
+      plan({
+        liveSongIds: ['s0', 'm1'],
+        manualFlags: [false, true],
+        activeIndex: 1,
+        entries: waiting([1, 2, 3, 4]),
+      }),
+      [1, 2, 3],
+    );
+  });
+
+  test('no anchor counts from the head; uncovered indices are skipped', () => {
+    assert.deepEqual(
+      plan({
+        liveSongIds: [null],
+        manualFlags: [false],
+        activeIndex: 0,
+        entries: waiting([0, 1, 2, 3]),
+      }),
+      [0, 1, 2],
+    );
+  });
+
+  test('window size zero picks nothing', () => {
+    assert.deepEqual(plan({ windowSize: 0 }), []);
   });
 });

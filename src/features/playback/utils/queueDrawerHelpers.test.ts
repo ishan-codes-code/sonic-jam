@@ -152,13 +152,22 @@ describe('shouldShowAddingMore', () => {
     );
   });
 
-  test('shows in list mode while entries are still uncommitted', () => {
+  test('shows in list mode only while resolving or inserting', () => {
     assert.equal(
       shouldShowAddingMore({
         queueType: 'list',
         upcomingCount: 1,
         smartTracks: [],
         listEntries: [track('waiting'), track('ready')],
+      }),
+      false,
+    );
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 0,
+        smartTracks: [],
+        listEntries: [track('resolving'), track('waiting')],
       }),
       true,
     );
@@ -171,7 +180,7 @@ describe('shouldShowAddingMore', () => {
       }),
       true,
     );
-    // Ready list entries are already committed — only uncommitted ones count.
+    // Ready list entries are already committed — only live work counts.
     assert.equal(
       shouldShowAddingMore({
         queueType: 'list',

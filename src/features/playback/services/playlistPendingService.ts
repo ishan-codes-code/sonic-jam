@@ -96,6 +96,14 @@ export interface PlaylistPendingDeps<S = unknown, T = unknown> {
   }>;
   insertNativeTrack(position: number, track: T): Promise<void>;
   notifyQueueUpdate(): void;
+  /**
+   * Optional lifecycle notifications (production wires the radio-handoff
+   * re-check through these — this module stays free of that import to
+   * avoid a cycle). Fired once when a run first becomes joinable, and on
+   * every terminal entry failure.
+   */
+  notifyRunJoinable?(run: PlaylistRun<S, T>): void;
+  notifyEntryFailed?(run: PlaylistRun<S, T>): void;
 }
 
 export interface PlaylistRun<S = unknown, T = unknown> {
@@ -211,7 +219,9 @@ export function isPlaylistRunJoinable<S, T>(
  */
 export function markPlaylistRunJoinable<S, T>(run: PlaylistRun<S, T>): void {
   if (!isPlaylistRunCurrent(run)) return;
+  const wasJoinable = run.joinable;
   run.joinable = true;
+  if (!wasJoinable) run.deps.notifyRunJoinable?.(run);
 }
 
 /**
@@ -452,6 +462,7 @@ async function runEntryPipeline<S, T>(
       throw error;
     }
     entry.state = "failed";
+    run.deps.notifyEntryFailed?.(run);
     throw error;
   }
 }

@@ -16,10 +16,10 @@ import {
   markListEntryReady,
   markListRunJoinable,
   resetListQueue,
-  resolveListEntriesInBackground,
   resolveListEntry,
   setListPlayOrder,
   startListRun,
+  topUpListResolveWindow,
 } from "../services/listQueueService";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useListQueueStore } from "../store/useListQueueStore";
@@ -312,20 +312,10 @@ export function useListPlayback(deps: {
         markListRunJoinable(run);
         if (isCurrent()) store.notifyQueueUpdate();
 
-        // The rest resolve without blocking playback; each one slots into
-        // the native queue (and queue traversal) as it completes.
-        resolveListEntriesInBackground(
-          run,
-          payloads
-            .map((payload, index) => ({ payload, index }))
-            .filter(
-              ({ payload, index }) =>
-                payload !== null &&
-                index >= run.startIndex &&
-                index !== effectiveStart,
-            )
-            .map(({ index }) => index),
-        );
+        // The next few songs in play order resolve ahead without blocking
+        // playback; each slots into the native queue as it completes. The
+        // window tops itself up from here (transitions, taps, toggles…).
+        topUpListResolveWindow(run);
 
         // A toggle that landed mid-load only flipped the setting (the
         // incoming queue was not playing yet). Apply it now that the run is
@@ -353,6 +343,8 @@ export function useListPlayback(deps: {
           } catch (error) {
             console.error("[playList] delayed shuffle error:", error);
           }
+          // The order may have changed under the running loop: re-aim it.
+          topUpListResolveWindow(run);
         }
       } catch (error) {
         if (isJobPollingCancelled(error)) return;
@@ -482,6 +474,8 @@ export function useListPlayback(deps: {
           // A miss means the queue drifted (manual removal) — rebuild from here.
           if (await skipToLiveSong(action.songId)) {
             await reshuffleAfterTap();
+            // New current song (and maybe a new order): re-aim the window.
+            topUpListResolveWindow(run);
             return;
           }
           await playList(tracks, listIndex, listId, opts);
@@ -513,6 +507,7 @@ export function useListPlayback(deps: {
             await playList(tracks, listIndex, listId, opts);
           } else {
             await reshuffleAfterTap();
+            topUpListResolveWindow(run);
           }
         } finally {
           // Ours to clear only while the run still owns the store — a
@@ -523,6 +518,8 @@ export function useListPlayback(deps: {
         if (isJobPollingCancelled(error)) return;
         console.error("[skipToListIndex]", error);
         if (isListRunCurrent(run)) store.setPendingJobId(null);
+        // The tapped entry just failed: it holds no window slot anymore.
+        topUpListResolveWindow(run);
         toastImperative.show({
           type: "error",
           text1: "Couldn't download this track.",
@@ -579,6 +576,8 @@ export function useListPlayback(deps: {
     } catch (error) {
       console.error("[usePlayer] toggleListShuffle reorder error:", error);
     }
+    // The play order changed: the window now follows the new order.
+    topUpListResolveWindow(run);
   }, []);
 
   return { playList, skipToListIndex, toggleListShuffle };

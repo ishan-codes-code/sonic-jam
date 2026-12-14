@@ -7,6 +7,7 @@ import {
 } from "../services/smartQueueService";
 import {
   cancelListQueueWork,
+  handleListQueueMediaTransition,
   resetListQueue,
 } from "../services/listQueueService";
 import { usePlaybackStore } from "../store/usePlaybackStore";
@@ -93,6 +94,15 @@ const playlistPendingDeps: PlaylistPendingDeps<Song, PlaybackTrack> = {
     await TrackPlayer.insertMediaItem(position, track as any);
   },
   notifyQueueUpdate: () => usePlaybackStore.getState().notifyQueueUpdate(),
+  // Radio-handoff re-checks (joinable publish + entry failures change the
+  // remaining count without any track transition). Wired here so the
+  // pending-track service stays free of the handoff import (no cycle).
+  notifyRunJoinable: () => {
+    void handleListQueueMediaTransition();
+  },
+  notifyEntryFailed: () => {
+    void handleListQueueMediaTransition();
+  },
 };
 
 export function usePlaylistPlayback(deps: {

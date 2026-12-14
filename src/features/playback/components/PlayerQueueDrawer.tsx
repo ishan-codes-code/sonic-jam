@@ -24,7 +24,10 @@ import {
 } from "../utils/queueDrawerHelpers";
 import { isManualSource } from "../utils/playOrder";
 import { syncPlaylistPlayOrderAfterDrawerMove } from "../services/playlistReorder";
-import { syncListPlayOrderAfterDrawerMove } from "../services/listQueueService";
+import {
+  syncListPlayOrderAfterDrawerMove,
+  topUpActiveListResolveWindow,
+} from "../services/listQueueService";
 import {
   getCachedQueueSnapshot,
   setCachedQueueSnapshot,
@@ -183,6 +186,10 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         }
         await TrackPlayer.removeMediaItem(liveIndex);
         usePlaybackStore.getState().notifyQueueUpdate();
+        // Removing upcoming songs frees window slots (removing every one
+        // must not strand playback at the end of the live queue). No-ops
+        // outside list mode.
+        topUpActiveListResolveWindow();
       } catch (e) {
         console.error("[PlayerQueueDrawer] Failed to remove track:", e);
       }

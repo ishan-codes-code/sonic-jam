@@ -113,6 +113,101 @@ export function planListTap(args: {
   return { action: "resolve-then-skip", listIndex };
 }
 
+/**
+ * Unplayed list songs kept resolved or resolving ahead of the current song,
+ * in play order. Only this window resolves eagerly; the rest stay waiting
+ * until playback advances (or a toggle/tap/removal re-aims the window).
+ */
+export const LIST_RESOLVE_WINDOW = 3;
+
+/**
+ * Waiting entries to start resolving now so the next `windowSize` unplayed
+ * list songs in play order are resolved or resolving. Ranked after the
+ * current song only (a manual current anchors on the last list song before
+ * it, mirroring countRemainingListSongs): ready-and-live, resolving, and
+ * inserting entries occupy window slots; failed entries never do (they retry
+ * on tap); ready-but-removed entries occupy none (the user removed them —
+ * the window must slide past, or removing every upcoming song would strand
+ * playback); entries before the current rank and uncovered/unplayable rows
+ * (no entry) are ignored. Returns picks in play order.
+ */
+export function planListResolveWindow(args: {
+  liveSongIds: readonly (string | null)[];
+  manualFlags: readonly boolean[];
+  activeIndex: number | null;
+  listSongIds: readonly string[];
+  playOrder: readonly number[];
+  entries: readonly { listIndex: number; status: ListTapEntryStatus }[];
+  windowSize?: number;
+}): number[] {
+  const {
+    liveSongIds,
+    manualFlags,
+    activeIndex,
+    listSongIds,
+    playOrder,
+    entries,
+  } = args;
+  const windowSize = args.windowSize ?? LIST_RESOLVE_WINDOW;
+  if (windowSize <= 0) return [];
+  const ranks: number[] = new Array(playOrder.length);
+  playOrder.forEach((listIndex, rank) => {
+    ranks[listIndex] = rank;
+  });
+  const slotBySongId = new Map<string, number>();
+  listSongIds.forEach((songId, listIndex) => {
+    if (songId && !slotBySongId.has(songId)) {
+      slotBySongId.set(songId, listIndex);
+    }
+  });
+  const liveSlots = new Set<number>();
+  const rankOfLive = (i: number): number | null => {
+    if (manualFlags[i] === true) return null;
+    const slot = slotBySongId.get(liveSongIds[i] ?? "");
+    if (slot === undefined) return null;
+    liveSlots.add(slot);
+    return ranks[slot] ?? null;
+  };
+  let currentRank = -1;
+  if (
+    activeIndex !== null &&
+    activeIndex >= 0 &&
+    activeIndex < liveSongIds.length
+  ) {
+    if (manualFlags[activeIndex] !== true) {
+      currentRank = rankOfLive(activeIndex) ?? -1;
+    } else {
+      for (let i = activeIndex - 1; i >= 0; i--) {
+        const rank = rankOfLive(i);
+        if (rank !== null) {
+          currentRank = rank;
+          break;
+        }
+      }
+    }
+  }
+  // rankOfLive was only called for the anchor search above; collect every
+  // live slot so ready-and-live reads true regardless of position.
+  for (let i = 0; i < liveSongIds.length; i++) rankOfLive(i);
+  const statusByIndex = new Map<number, ListTapEntryStatus>();
+  for (const entry of entries) statusByIndex.set(entry.listIndex, entry.status);
+  const picks: number[] = [];
+  let occupied = 0;
+  for (let rank = currentRank + 1; rank < playOrder.length && occupied < windowSize; rank++) {
+    const listIndex = playOrder[rank]!;
+    const status = statusByIndex.get(listIndex);
+    if (status === undefined || status === null) continue;
+    if (status === "failed") continue;
+    if (status === "ready") {
+      if (liveSlots.has(listIndex)) occupied++;
+      continue;
+    }
+    occupied++;
+    if (status === "waiting") picks.push(listIndex);
+  }
+  return picks;
+}
+
 // --------------------------------------------------------------------------
 // Continue-into-radio handoff (pure decisions).
 //

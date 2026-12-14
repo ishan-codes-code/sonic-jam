@@ -713,6 +713,31 @@
   Suites 735 green, `tsc --noEmit` clean, lint untouched per task. Playback
   89/17,282. Working tree: **339 files, 49,209 lines**. Re-baseline on
   commit.
+- Structural delta (feat/list-playback fix round, commit A: windowed list
+  resolving + handoff triggers): list mode now resolves only the next
+  `LIST_RESOLVE_WINDOW` (3) unplayed songs in play order eagerly — one serial
+  loop per run (`listQueueService` 783→862), re-planned from a fresh snapshot
+  after every settle; failed entries hold no slot, ready-but-removed entries
+  slide past (removing every upcoming song tops up instead of stranding
+  playback), in-flight entries are never cancelled, taps join the same
+  pipelines. Top-ups fire on transitions (foreground + headless), list taps,
+  shuffle toggles (incl. delayed mid-load applies), drawer reorders/removals,
+  entry landings and failures. Pure pick + tests (`listQueue` 272→367 + test
+  369→518 (27→36)). Drawer "Adding more…" in list mode shows only while an
+  entry is resolving/inserting, not merely waiting (`queueDrawerHelpers`
+  243→244); skip-next still reads waiting entries (a next song is coming), and
+  the handoff seed still walks back past unresolved slots when later songs
+  sit outside the window. `play()`'s force-replacement branch now cancels
+  in-flight radio work beside the reset (`usePlayer` 435→439), so a handoff
+  fetch cannot commit into the new play. The handoff check also runs once a
+  run becomes joinable and after a terminal entry failure (start-on-last-
+  track, one-track lists, last song failing), via optional deps callbacks
+  for playlists (`playlistPendingService` 507→518, `usePlaylistPlayback`
+  657→667; no import cycle); the flip refuses to fire with no resolved seed
+  (all-start-candidates-failed). `useListPlayback` 585→584 (kick replaced by
+  top-ups), drawer 418→425. Suites 744 green, `tsc --noEmit` clean, lint
+  untouched per task. Playback 89/17,646. Working tree: **339 files,
+  49,573 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1038,7 +1063,7 @@ layout constants (import-free leaf).
 | `src/features/library` | 15 | 1,224 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 89 | 17,282 |
+| `src/features/playback` | 89 | 17,646 |
 | `src/features/processing` | 9 | 583 |
 | `src/features/profile` | 3 | 196 |
 | `src/features/search` | 25 | 1,554 |
@@ -1047,12 +1072,12 @@ layout constants (import-free leaf).
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **339** | **49,209** |
+| **Total** | **339** | **49,573** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/utils/playOrder.test.ts` (1,170), `playback/services/playlistPendingService.test.ts` (1,111),
-`server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
-`playback/services/listQueueService.ts` (783), `server/api/adminStorageApi.test.ts` (773),
+`playback/services/listQueueService.ts` (862), `server/api/adminSongsApi.test.ts` (806),
+`playback/services/smartQueueService.ts` (795), `server/api/adminStorageApi.test.ts` (773),
 `server/api/setupApi.test.ts` (767), `server/api/setupApi.ts` (702),
 `playback/utils/playOrder.ts` (685).
 

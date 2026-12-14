@@ -18,13 +18,13 @@ import { createPlaybackTrack } from "../utils/playbackHelpers";
 import {
   isManualSource,
   isPlaylistOrderValid,
-  nextBackgroundPick,
   pendingInsertPosition,
 } from "../utils/playOrder";
 import {
   countRemainingListSongs,
   handoffExcludedTrackKeys,
   handoffSeedSongId,
+  planListResolveWindow,
   shouldArmRadioHandoff,
   shouldFlipToRadio,
 } from "../utils/listQueue";
@@ -52,8 +52,10 @@ import type {
 // `createPlaybackTrack`) — but as a list mode that is not radio: no iTunes
 // enrichment (row metadata is already there), no re-seed, no tail trim, and
 // unplayed list songs are never dropped. The start track resolves first and
-// plays immediately; the rest resolve one at a time in current play order
-// and slot into the native queue at their live-derived play-order positions
+// plays immediately; after that only the next LIST_RESOLVE_WINDOW unplayed
+// songs in play order resolve eagerly (one serial loop per run, topped up on
+// transitions, taps, toggles, drawer reorders/removals, and failures) and
+// slot into the native queue at their live-derived play-order positions
 // as they complete. List order holds even when a later song resolves first
 // (a tap resolving ahead of the background chain): every commit positions
 // from the live queue, never from completion order. A failed song is
@@ -105,6 +107,8 @@ export interface ListRun {
    * reuse the track.
    */
   pipelines: Map<number, Promise<PlaybackTrack>>;
+  /** True while this run's single background resolve loop is running. */
+  resolveLoopActive: boolean;
 }
 
 let listRunId = 0;
@@ -135,6 +139,7 @@ export function startListRun(
     joinable: false,
     insertChain: Promise.resolve(),
     pipelines: new Map(),
+    resolveLoopActive: false,
   };
   activeListRun = run;
   return run;
@@ -165,11 +170,15 @@ export function listRunCoversIndex(run: ListRun, listIndex: number): boolean {
 
 /**
  * Publish the run for tap-joining once its initial queue has settled.
- * No-op on a superseded run. Never throws.
+ * No-op on a superseded run. Never throws. The first publish also runs the
+ * radio-handoff check: starting on the last track (or a one-track list)
+ * has no following transition to arm/flip on.
  */
 export function markListRunJoinable(run: ListRun): void {
   if (!isListRunCurrent(run)) return;
+  const wasJoinable = run.joinable;
   run.joinable = true;
+  if (!wasJoinable) void handleListQueueMediaTransition();
 }
 
 /**
@@ -418,6 +427,9 @@ async function runListEntryPipeline(
       run.songIds[listIndex] = resolved.song.id;
       setEntryStatus(run, listIndex, "ready");
       usePlaybackStore.getState().notifyQueueUpdate();
+      // A landed song frees a window slot (no-op while the background loop
+      // owns this pipeline — it re-plans after its await settles).
+      topUpListResolveWindow(run);
       return track;
     } finally {
       releaseInsert();
@@ -427,41 +439,63 @@ async function runListEntryPipeline(
       throw error;
     }
     setEntryStatus(run, listIndex, "failed");
+    // The failure changes the remaining count (failed entries are skipped):
+    // re-run the handoff check (the last song failing may finish the list)
+    // and top the window back up (failed entries hold no slot).
+    requestHandoffRecheck();
+    topUpListResolveWindow(run);
     throw error;
   }
 }
 
 /**
- * Fire-and-forget background resolution of several entries, strictly one at
- * a time in current play order: each entry's resolve starts only after the
- * previous entry has fully landed (or terminally failed), so queued entries
- * never burn their poll timeout while waiting, and one failed download
- * never starves the rest of the list. The next entry is re-picked from the
- * CURRENT play order after every entry settles, so a toggle that lands
- * mid-download redirects the rest of the queue; the in-flight entry is
- * never cancelled. Taps bypass the queue — ensure() starts (or joins)
- * immediately — and the chain simply joins tap-owned pipelines when it
- * reaches them. Stops silently on a superseded run. Never throws.
+ * Top up the resolve window: keep the next LIST_RESOLVE_WINDOW unplayed
+ * songs in play order resolved or resolving. One serial loop per run —
+ * concurrent calls (transition + tap + toggle + failure) join the running
+ * loop, which re-plans from a fresh snapshot after every entry settles, so
+ * a toggle mid-download redirects the rest and a failure slides the window
+ * forward (failed entries hold no slot; the in-flight entry is never
+ * cancelled). Taps bypass the loop via ensure() (joining this loop's
+ * pipelines, never duplicating them). Callers: list start, track
+ * transitions (foreground + headless), list taps, shuffle toggles, drawer
+ * reorders/removals, entry landings and failures. Stops silently on a
+ * superseded run. Never throws.
  */
-export function resolveListEntriesInBackground(
-  run: ListRun,
-  listIndices: readonly number[],
-): void {
-  const remaining = new Set(listIndices);
+export function topUpListResolveWindow(run: ListRun): void {
+  if (!isListRunJoinable(run) || run.resolveLoopActive) return;
+  run.resolveLoopActive = true;
   void (async () => {
-    while (remaining.size > 0) {
-      if (!isListRunCurrent(run)) return;
-      const next = nextBackgroundPick(remaining, run.playOrder);
-      if (next === null) return;
-      remaining.delete(next);
-      try {
-        await ensureListEntryInserted(run, next);
-      } catch (error) {
-        if (!isListRunCurrent(run) || isJobPollingCancelled(error)) return;
-        // Recorded on the entry (tap retries); continue with the next one.
+    try {
+      while (isListRunCurrent(run)) {
+        const snapshot = await snapshotLiveQueue(() => isListRunCurrent(run));
+        if (!snapshot || !isListRunCurrent(run)) break;
+        const picks = planListResolveWindow({
+          liveSongIds: snapshot.liveSongIds,
+          manualFlags: snapshot.manualFlags,
+          activeIndex: snapshot.activeIndex,
+          listSongIds: run.songIds,
+          playOrder: run.playOrder,
+          entries: useListQueueStore.getState().entries,
+        });
+        if (picks.length === 0) break;
+        try {
+          await ensureListEntryInserted(run, picks[0]!);
+        } catch (error) {
+          if (!isListRunCurrent(run) || isJobPollingCancelled(error)) break;
+          // Recorded on the entry (tap retries; the pipeline already
+          // re-ran the handoff check). Loop re-plans: failed holds no slot.
+        }
       }
+    } finally {
+      run.resolveLoopActive = false;
     }
   })();
+}
+
+/** Top up the active list run's window, if any (drawer paths have no run). */
+export function topUpActiveListResolveWindow(): void {
+  const run = getActiveListRun();
+  if (run) topUpListResolveWindow(run);
 }
 
 function listRunAdapter(run: ListRun): QueueReorderRun {
@@ -500,6 +534,13 @@ export async function syncListPlayOrderAfterDrawerMove(): Promise<void> {
     if (!run) return null;
     return listRunAdapter(run);
   });
+  // The drawer skip changed the current song: re-aim the resolve window.
+  topUpActiveListResolveWindow();
+}
+
+/** Fire-and-forget handoff re-check (entry failures; never throws). */
+function requestHandoffRecheck(): void {
+  void handleListQueueMediaTransition();
 }
 
 // --------------------------------------------------------------------------
@@ -578,6 +619,39 @@ async function startHandoffRadio(
 }
 
 /**
+ * Fresh live-queue snapshot (song ids + manual flags + active index), or
+ * null when the run went stale during the read or the bridge failed.
+ */
+async function snapshotLiveQueue(
+  isCurrent: () => boolean,
+): Promise<{
+  liveSongIds: (string | null)[];
+  manualFlags: boolean[];
+  activeIndex: number | null;
+} | null> {
+  try {
+    const [queue, rawActive] = await Promise.all([
+      TrackPlayer.getQueue(),
+      TrackPlayer.getActiveMediaItemIndex(),
+    ]);
+    if (!isCurrent()) return null;
+    const { trackMap } = usePlaybackStore.getState();
+    const items = queue as PlaybackTrack[];
+    return {
+      liveSongIds: items.map((item) => item.mediaId ?? item.song?.id ?? null),
+      manualFlags: items.map((item) =>
+        isManualSource(
+          item.mediaId ? trackMap[item.mediaId]?.source : undefined,
+        ),
+      ),
+      activeIndex: rawActive ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Unplayed list songs from a fresh live snapshot, or null when the run went
  * stale during the read.
  */
@@ -587,21 +661,12 @@ async function snapshotRemaining(
   playOrder: readonly number[],
   unresolvedIndices: readonly number[],
 ): Promise<number | null> {
-  const [queue, rawActive] = await Promise.all([
-    TrackPlayer.getQueue(),
-    TrackPlayer.getActiveMediaItemIndex(),
-  ]);
-  if (!isCurrent()) return null;
-  const { trackMap } = usePlaybackStore.getState();
-  const items = queue as PlaybackTrack[];
+  const snapshot = await snapshotLiveQueue(isCurrent);
+  if (!snapshot) return null;
   return countRemainingListSongs({
-    liveSongIds: items.map((item) => item.mediaId ?? item.song?.id ?? null),
-    manualFlags: items.map((item) =>
-      isManualSource(
-        item.mediaId ? trackMap[item.mediaId]?.source : undefined,
-      ),
-    ),
-    activeIndex: rawActive ?? null,
+    liveSongIds: snapshot.liveSongIds,
+    manualFlags: snapshot.manualFlags,
+    activeIndex: snapshot.activeIndex,
     listSongIds: songIds,
     playOrder,
     unresolvedIndices,
@@ -679,6 +744,11 @@ async function flipRunToRadio(
   if (remaining === null || !shouldFlipToRadio(remaining)) return;
   if (!isCurrent()) return;
   if (usePlaybackStore.getState().queueType !== mode) return;
+  // Nothing in the list ever resolved (e.g. every start candidate failed):
+  // there is no seed to continue from and nothing playing to continue
+  // after — stay in list mode instead of flipping an empty queue to radio.
+  const seed = handoffSeedSongId(songIds, playOrder);
+  if (!seed) return;
   if (mode === "list") {
     cancelListQueueWork();
     resetListQueue();
@@ -693,10 +763,7 @@ async function flipRunToRadio(
   // drawer, skip availability, and headers.
   usePlaybackStore.getState().notifyQueueUpdate();
   if (handoffKey !== key) {
-    const seed = handoffSeedSongId(songIds, playOrder);
-    if (seed) {
-      void startHandoffRadio(key, seed, null, () => flippedKey === key);
-    }
+    void startHandoffRadio(key, seed, null, () => flippedKey === key);
   }
 }
 
@@ -712,8 +779,16 @@ async function handleListTransition(run: ListRun, key: string): Promise<void> {
   if (usePlaybackStore.getState().queueType !== "list") return;
   if (shouldFlipToRadio(remaining)) {
     await flipRunToRadio(run, "list", key);
+    // Flipped (run dead) or aborted on recount (run still owns list mode):
+    // only the aborted case still needs its window topped up.
+    if (!isListRunCurrent(run) || usePlaybackStore.getState().queueType !== "list") {
+      return;
+    }
+    topUpListResolveWindow(run);
     return;
   }
+  // A new current song: slide the resolve window forward.
+  topUpListResolveWindow(run);
   if (!shouldArmRadioHandoff(remaining)) return;
   if (handoffKey === key) return;
   const seed = handoffSeedSongId(run.songIds, run.playOrder);
@@ -757,11 +832,15 @@ async function handlePlaylistTransition(
 
 /**
  * Continue-into-radio check for list and playlist modes. Runs on every
- * native track transition (foreground + headless, like the radio handler):
+ * native track transition (foreground + headless, like the radio handler),
+ * once when a run becomes joinable, and after a terminal entry failure
+ * (the remaining count changes at all three moments with no transition in
+ * between — start-on-last-track, one-track lists, last song failing):
  * arms the handoff radio when the list is nearly finished, flips to radio
- * once its last song is current. No-op in any other mode, on unjoinable
- * runs, and when the run's identity no longer matches the store. Never
- * throws (transition listeners must not fail).
+ * once its last song is current, and (list mode) tops up the resolve
+ * window. No-op in any other mode, on unjoinable runs, and when the run's
+ * identity no longer matches the store. Never throws (listeners must not
+ * fail).
  */
 export async function handleListQueueMediaTransition(): Promise<void> {
   try {
