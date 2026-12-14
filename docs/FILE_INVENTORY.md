@@ -659,6 +659,15 @@
 > (`max(insets.bottom, 8) + 16`); tab screens, collections and song pages keep theirs.
 > Working tree: **338 files, 49,939 lines**. Suites 760 green, `tsc --noEmit` clean.
 
+> Structural delta (uncommitted, feat/settings-redesign follow-up 4, review fixes):
+> Cache-size picker disabled until preference hydration (provisional default no
+> longer suppresses a selection); Clear cache waits for native idle+empty queue
+> before deleting and toasts "Cache clearing requested" (no completion ack in
+> @rntp/player 5.13); Meet-the-dev socials regain a transparent 44px target.
+> Doc corrections: `cacheSize.ts` tree line drops the apply-decision claim;
+> `playerSetup`/`cacheSizeStorage` rows state selection does not call
+> `recreatePlayer()` (callers own server switching and dead-player recovery).
+
 ## `src/api` — 3 files, 637 lines
 
 | File | Lines | Responsibility |
@@ -972,8 +981,8 @@
 | `src/features/playback/services/queueLock.test.ts` | 49 | `node:test` (3): bump monotonicity, cross-caller invalidation, stop invalidation |
 | `src/features/playback/services/nativeSync.ts` | 273 | Shared native→store resync (`syncPlayerFromNative` + `syncTrackMetadata` + `resolveStoreStatus`); lazy store imports for headless use |
 | `src/features/playback/services/nativeSync.test.ts` | 158 | `node:test` (8): `waitForNativeQueue` dead-player handling † |
-| `src/features/playback/services/playerSetup.ts` | 139 | `buildPlayerConfig(maxSizeBytes)` (lazy, runtime server + persisted cache size) + shared-in-flight `setupPlayer()` (cache, notification, progressSync URL) + `recreatePlayer()` for server switch/cache change (restores the history-token header) |
-| `src/features/playback/services/cacheSizeStorage.ts` | 37 | Per-device cache-size preference in AsyncStorage (`@sonic_cache_size_bytes`); invalid/unreadable → default; survives logout + server switch |
+| `src/features/playback/services/playerSetup.ts` | 139 | `buildPlayerConfig(maxSizeBytes)` (lazy, runtime server + persisted cache size) + shared-in-flight `setupPlayer()` (cache, notification, progressSync URL) + `recreatePlayer()` for server switch + dead-player recovery (restores the history-token header); cache-size selection only saves — it does not call `recreatePlayer()` |
+| `src/features/playback/services/cacheSizeStorage.ts` | 37 | Per-device cache-size preference in AsyncStorage (`@sonic_cache_size_bytes`); invalid/unreadable → default; survives logout + server switch (selection only saves — no `recreatePlayer()`; callers handle server switching and dead-player recovery) |
 | `src/features/playback/services/pollingResolver.ts` | 285 | `pollJobStatus()` backoff loop with busy/retryAfter handling + HTTP 429 wait (Retry-After honor, cancellable sleep, timeout-exempt) + generation-guarded `cancelAllJobPolling()` (incl. error/timeout paths) + expected-generation entry check + owner abort (cancellation error shared via `jobCancellation`) |
 | `src/features/playback/services/rateLimit.ts` | 92 | Pure 429 parsing: status check, Retry-After exact/suffixed/case-insensitive header, seconds/HTTP-date values, body fallback |
 | `src/features/playback/services/rateLimit.test.ts` | 181 | `node:test` (9): status detection, header variants, dates, arrays, body fallback, unparseable shapes |
@@ -1090,7 +1099,7 @@
 | `src/features/server/utils/sessionGeneration.ts` | 53 | Dependency-free session generation: `getSessionGeneration()` / `invalidateSession()` for refresh guards + `onSessionInvalidated()` settle hook |
 | `src/features/server/utils/adminStorageReset.ts` | 53 | `resetPlaybackForStorageChange()`: same-server playback/data reset (mirrors the playback half of `performServerSwitch`, incl. list-work cancel) while keeping tokens, auth state, and server URL |
 
-## `src/features/settings` — 5 files, 525 lines
+## `src/features/settings` — 5 files, 548 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1098,7 +1107,7 @@
 | `src/features/settings/components/SettingsRow.tsx` | 96 | Row inside a section card (no own border/divider/tile): plain 20px icon, label, description, optional count badge, chevron (optional; static when no `onPress`) |
 | `src/features/settings/components/SettingsSection.tsx` | 26 | Labelled group card (small section label above one borderless popover card; spacing only, no dividers) |
 | `src/features/settings/components/CacheSizePicker.tsx` | 63 | Bottom-sheet cache-size options (200 MB–2 GB, check on saved size) |
-| `src/features/settings/screens/SettingsScreen.tsx` | 273 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; stack back (`router.back()`) to the opening tab |
+| `src/features/settings/screens/SettingsScreen.tsx` | 296 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; stack back (`router.back()`) to the opening tab; cache picker gated on preference hydration, Clear cache waits for native idle+empty before requesting deletion |
 
 ## `src/features/song` — 4 files, 432 lines
 

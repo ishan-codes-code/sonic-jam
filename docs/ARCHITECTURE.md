@@ -235,6 +235,17 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign follow-up 4, review fixes):
+  Cache-size picker is disabled until the persisted preference hydrates (the
+  provisional default can no longer suppress a real selection); Clear cache
+  now waits (bounded poll of the sync native getters) until the player
+  reports idle with an empty queue before deleting, and its toast reports
+  "Cache clearing requested" because @rntp/player 5.13 `clearCache()` is
+  fire-and-forget with no completion acknowledgement. Meet-the-dev social
+  links keep a transparent 44px touch target. Doc corrections: cacheSize
+  tree line no longer claims an apply decision; inventory `playerSetup` /
+  `cacheSizeStorage` rows state selection only saves (no `recreatePlayer()`;
+  callers handle server switching and dead-player recovery).
 - Structural delta (feat/settings-redesign follow-up 3, miniplayer placement):
   AuthGuard's pre-login `dismissAll()` is gated on `router.canDismiss()` (skipped
   when already at the first screen). `MiniplayerScreen` moved from the root
@@ -1032,7 +1043,7 @@ src/features/
 │   ├── utils/queueSnapshotCache.ts (+ .test.ts)  utils/seekHold.ts (+ .test.ts)
 │   ├── utils/playerGradient.ts (+ .test.ts)  utils/songArtworkUri.ts
 │   ├── utils/playOrder.ts (+ .test.ts)  # app-owned shuffle planning
-│   ├── utils/cacheSize.ts (+ .test.ts)  # cache-size options/parse/apply decision
+│   ├── utils/cacheSize.ts (+ .test.ts)  # cache-size options/parse + labels
 │   ├── utils/listQueue.ts (+ .test.ts)  # list-mode payloads + tap planning
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)

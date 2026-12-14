@@ -82,7 +82,7 @@ export default function DeveloperScreen() {
                                 hitSlopSize={12}
                                 scaleTo={0.82}
                                 feedback="snappy"
-                                className="items-center justify-center"
+                                className="h-11 w-11 items-center justify-center"
                             >
                                 <Icon name={iconName as any} size={20} color="#ccc" />
                             </AnimatedPressable>

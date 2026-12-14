@@ -38,7 +38,7 @@ import {
 } from '@/features/playback/utils/cacheSize';
 import { useToast } from '@/features/Toast/hooks/useToast';
 import { useBottomSheet } from '@/features/drawer';
-import TrackPlayer, { RepeatMode } from '@rntp/player';
+import TrackPlayer, { PlaybackState, RepeatMode } from '@rntp/player';
 import { SettingsRow } from '../components/SettingsRow';
 import { SettingsSection } from '../components/SettingsSection';
 import { CacheSizePicker } from '../components/CacheSizePicker';
@@ -60,6 +60,10 @@ export function SettingsScreen() {
   const [cacheSize, setCacheSize] = useState<CacheSizeBytes>(
     DEFAULT_CACHE_SIZE_BYTES,
   );
+  // False until the persisted size has loaded: until then `cacheSize` is
+  // only the provisional default, so the picker stays disabled and the
+  // selection handler must not treat it as the saved value.
+  const [cacheSizeHydrated, setCacheSizeHydrated] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   useFocusEffect(
@@ -99,7 +103,10 @@ export function SettingsScreen() {
   );
 
   useEffect(() => {
-    void getStoredCacheSizeBytes().then(setCacheSize);
+    void getStoredCacheSizeBytes().then((bytes) => {
+      setCacheSize(bytes);
+      setCacheSizeHydrated(true);
+    });
   }, []);
 
   // stop() resets the UI repeat mode to off; the native player's mode is
@@ -131,20 +138,21 @@ export function SettingsScreen() {
   const handleSelectCacheSize = useCallback(
     async (next: CacheSizeBytes) => {
       close();
-      if (next === cacheSize) return;
+      if (next === cacheSize && cacheSizeHydrated) return;
       try {
         await setStoredCacheSizeBytes(next);
       } catch {
         toast.error('Could not save cache size');
         return;
       }
+      setCacheSizeHydrated(true);
       setCacheSize(next);
       toast.show(
         'Cache size saved. Applies after the app is fully closed.',
         'info',
       );
     },
-    [cacheSize, close, toast],
+    [cacheSize, cacheSizeHydrated, close, toast],
   );
 
   const openCacheSizePicker = useCallback(() => {
@@ -158,16 +166,31 @@ export function SettingsScreen() {
     );
   }, [open, cacheSize, handleSelectCacheSize]);
 
-  const handleClearCache = useCallback(() => {
+  const handleClearCache = useCallback(async () => {
     setClearConfirmOpen(false);
-    // Native clearCache deletes every cache key on a background thread with
-    // no player coordination, so clearing under a live reader can break
-    // the current song. Owner-approved flow: full stop() reset first
-    // (stops playback, clears the queue), then clear.
+    // Owner-approved flow: full stop() reset first (stops playback, clears
+    // the queue), then clear. stop() is fire-and-forget (void) and native
+    // clearCache deletes every key on a background thread with no player
+    // coordination, so first wait (bounded) until the native player
+    // actually reports idle with an empty queue — those sync getters
+    // round-trip the native main thread, so observing idle+empty means
+    // the stop/clear commands have landed and no reader remains.
     stop();
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (
+        TrackPlayer.getPlaybackState() === PlaybackState.Idle &&
+        TrackPlayer.getQueue().length === 0
+      ) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     TrackPlayer.clearCache();
     void syncRepeatModeFromNative();
-    toast.success('Cache cleared');
+    // clearCache() is fire-and-forget: Android deletes on a background
+    // thread and @rntp/player 5.13 provides no completion acknowledgement,
+    // so report the request instead of claiming deletion finished.
+    toast.show('Cache clearing requested', 'info');
   }, [stop, syncRepeatModeFromNative, toast]);
 
   return (
@@ -198,7 +221,7 @@ export function SettingsScreen() {
             icon={HardDrive}
             label="Cache size"
             description={formatCacheSize(cacheSize)}
-            onPress={openCacheSizePicker}
+            onPress={cacheSizeHydrated ? openCacheSizePicker : undefined}
           />
           <SettingsRow
             icon={Trash2}
