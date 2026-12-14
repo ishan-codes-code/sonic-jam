@@ -39,10 +39,9 @@ export const AdminStorageScreen = () => {
   } = useKeyboardAwareScroll();
   const admin = useAdminStorage();
   const insets = useSafeAreaInsets();
-  // End clearance mirrors the mini player's own footprint (56px tab offset +
-  // 62px height above the bottom inset) plus a margin, so a visible mini
-  // player never covers the Save / confirm / retry buttons at max scroll.
-  const endClearance = 118 + Math.max(insets.bottom, 8) + 16;
+  // Root-stack screen: no tab bar or miniplayer overlays it (the miniplayer
+  // lives in (tabs)), so end clearance is just the safe-area inset + spacing.
+  const endClearance = Math.max(insets.bottom, 8) + 16;
 
   const showSelector =
     admin.info !== null &&

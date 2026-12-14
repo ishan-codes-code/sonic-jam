@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import {
   ArrowLeft,
@@ -46,6 +46,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 export function SettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const serverUrl = useServerStore((s) => s.serverUrl);
   const user = useAuthStore((s) => s.user);
   const appVersion = Constants.expoConfig?.version ?? '0.0.0';
@@ -188,7 +189,7 @@ export function SettingsScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: 24,
-          paddingBottom: 110,
+          paddingBottom: Math.max(insets.bottom, 8) + 16,
         }}
         showsVerticalScrollIndicator={false}
       >

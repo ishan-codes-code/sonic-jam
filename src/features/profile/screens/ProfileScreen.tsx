@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { ScrollView, View, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LogOut, ArrowLeft } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth';
@@ -14,6 +14,7 @@ export function ProfileScreen() {
   const [signOutOpen, setSignOutOpen] = useState(false);
 
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const initial = (user?.name?.trim().charAt(0) || '?').toUpperCase();
 
@@ -38,7 +39,7 @@ export function ProfileScreen() {
         <Text className="text-xl font-display text-foreground">Account</Text>
       </View>
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 110, alignItems: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 8) + 16, alignItems: 'center' }}
         showsVerticalScrollIndicator={false}
       >
         {/* Avatar initial */}

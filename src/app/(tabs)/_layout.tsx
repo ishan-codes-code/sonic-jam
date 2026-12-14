@@ -18,6 +18,8 @@ import {
   TAB_SWITCH_TRANSLATE_Y,
   getActiveTabName,
 } from '@/lib/tabTransitions';
+import MiniplayerScreen from '@/features/miniplayer/screens/MiniplayerScreen';
+import { useAuthStore } from '@/features/auth/store/authStore';
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 
@@ -204,7 +206,9 @@ function SpotifyTabBar({ state, navigation }: Pick<BottomTabBarProps, 'state' | 
 // ─── Layout ───────────────────────────────────────────────────────────────────
 
 export default function TabLayout() {
+  const isAuthenticated = useAuthStore((s) => s.status === 'authenticated');
   return (
+    <>
     <Tabs
       tabBar={(props) => <SpotifyTabBar state={props.state} navigation={props.navigation} />}
       screenOptions={{
@@ -221,5 +225,11 @@ export default function TabLayout() {
       <Tabs.Screen name="song/[id]" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
 
     </Tabs>
+    {/* Miniplayer lives here (authenticated only, as it did in the root
+        AuthGuard): it shows only on screens with the bottom tab bar, and
+        root-stack screens sliding over (tabs) cover it during their
+        transition. No pathname list. */}
+    {isAuthenticated ? <MiniplayerScreen /> : null}
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, View, Pressable, Linking, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 // import { ChevronLeft, Github, Twitter, Linkedin, Mail } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
@@ -13,6 +13,7 @@ import { Icon } from '@/components/ui/icon';
 
 export default function DeveloperScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
 
     const handleContact = () => {
         Linking.openURL('mailto:dev.srivastava.ishan@gmail.com?subject=Hey from Sonic&body=Hi Ishan,');
@@ -35,7 +36,7 @@ export default function DeveloperScreen() {
             </View>
 
             <ScrollView
-                contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 110 }}
+                contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 8) + 16 }}
                 showsVerticalScrollIndicator={false}
             >
 

@@ -76,10 +76,9 @@ function RowAction({
 export const AdminUsersScreen = () => {
   const admin = useAdminUsers();
   const insets = useSafeAreaInsets();
-  // Same clearance as the songs screen: the mini player's footprint (56px
-  // tab offset + 62px height above the bottom inset) plus a margin, so it
-  // never covers the last row's actions at max scroll.
-  const endClearance = 118 + Math.max(insets.bottom, 8) + 16;
+  // Same clearance as the songs screen: safe-area inset + spacing only
+  // (no tab bar/miniplayer on root-stack screens).
+  const endClearance = Math.max(insets.bottom, 8) + 16;
 
   const acting = admin.actingId !== null;
   const listLocked = acting || admin.refreshing;

@@ -38,7 +38,6 @@ import {
   Inter_700Bold
 } from '@expo-google-fonts/inter';
 import { NAV_THEME } from '@/lib/theme';
-import MiniplayerScreen from '@/features/miniplayer/screens/MiniplayerScreen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useVersionStore } from '@/features/app-validations/store/versionStore';
 import { MaintenanceScreen } from '@/features/app-validations/screens/MaintenanceScreen';
@@ -243,8 +242,11 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       // live in the root Stack above (tabs)), so no stale authenticated
       // screen stays reachable by Back after sign-out or a server switch.
       // Playback was already stopped above, which also clears the
-      // miniplayer (it unmounts with the authenticated tree).
-      router.dismissAll();
+      // miniplayer (it unmounts with the authenticated tree). Skip the
+      // dismiss when already at the first screen (canDismiss() false).
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
     }
     dispatchNav(router, action);
   }, [status, serverStatus, setupPending, segments, router, stop, queryClient]);
@@ -266,12 +268,11 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
           <ActivityIndicator size="large" color={"#FFD54F"} />
         </View>
       )}
-      {status === 'authenticated' && (
-        <>
-          <MiniplayerScreen />
-          <PlaybackSync />
-        </>
-      )}
+      {/* PlaybackSync stays at the root (it must run on root-stack
+          screens too); the miniplayer lives in (tabs)/_layout so it only
+          shows on screens with the bottom tab bar and is covered by
+          root-stack screens sliding over (tabs). */}
+      {status === 'authenticated' && <PlaybackSync />}
     </>
   );
 }

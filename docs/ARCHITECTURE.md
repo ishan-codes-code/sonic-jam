@@ -235,6 +235,18 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign follow-up 3, miniplayer placement):
+  AuthGuard's pre-login `dismissAll()` is gated on `router.canDismiss()` (skipped
+  when already at the first screen). `MiniplayerScreen` moved from the root
+  AuthGuard into `(tabs)/_layout` under the same authenticated-only condition
+  (`PlaybackSync` stays in AuthGuard): the miniplayer now renders only inside
+  the tab-bar navigator, so root-stack screens sliding over `(tabs)` cover it
+  during their transition with no pathname hiding; playback itself is
+  unaffected. Settings, Account, Server, Meet the dev and the admin screens
+  dropped their miniplayer bottom clearance (110px padding / 118px footprint)
+  for safe-area bottom inset + spacing; tab screens, collections and song
+  pages keep their clearance. No transition changes. Working tree:
+  **338 files, 49,939 lines**. Suites 760 green, `tsc --noEmit` clean.
 - Structural delta (feat/settings-redesign follow-up 2, native stack transition):
   Settings, Account, Server and Meet the dev moved from hidden `(tabs)` routes to
   root-Stack screens (`app/settings/*`, `app/about/developers`, same URLs),
@@ -902,7 +914,7 @@ src/
 │   │   ├── server-setup.tsx      # → ServerSetupScreen (first-launch entry + Login review)
 │   │   └── setup-wizard.tsx      # → SetupWizardScreen (first-launch backend setup)
 │   ├── (tabs)/
-│       ├── _layout.tsx           # custom tab bar + hidden-route registration
+│       ├── _layout.tsx           # custom tab bar + hidden detail routes + MiniplayerScreen (authenticated only)
 │       ├── library.tsx           # → LibraryScreen
 │       ├── home/
 │       │   ├── _layout.tsx       # feed/recents Tabs (TabHeader top tabBar)

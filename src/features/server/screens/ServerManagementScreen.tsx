@@ -13,13 +13,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '@/lib/theme';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useServerSwitch } from '../hooks/useServerSwitch';
 
 export const ServerManagementScreen = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const {
     currentUrl,
     url,
@@ -80,7 +81,7 @@ export const ServerManagementScreen = () => {
         <ScrollView
           contentContainerStyle={{
             paddingHorizontal: 24,
-            paddingBottom: 110,
+            paddingBottom: Math.max(insets.bottom, 8) + 16,
           }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
