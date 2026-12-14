@@ -1,7 +1,13 @@
 import React, { useCallback } from 'react';
 import { View, Pressable, Text } from 'react-native';
 import { useYtmSearchEnabled } from '../hooks/useYtmSearchEnabled';
+import type { SearchEntity } from '../types';
 import { cn } from '@/lib/utils';
+
+interface SearchSourceChipsProps {
+    searchType: SearchEntity;
+    onSearchTypeChange: (entity: SearchEntity) => void;
+}
 
 // Colors + layout ride on className — the same pattern every working button
 // in this app uses (bg via className, opacity-only style function). Full
@@ -11,40 +17,75 @@ import { cn } from '@/lib/utils';
 const CHIP_BASE = 'h-8 rounded-full px-[14px] items-center justify-center';
 const LABEL_BASE = 'text-[13px] font-semibold';
 
-function SearchSourceChips() {
+function SearchSourceChips({ searchType, onSearchTypeChange }: SearchSourceChipsProps) {
     const { ytmEnabled, setYtmEnabled } = useYtmSearchEnabled();
 
-    const selectDefault = useCallback(() => setYtmEnabled(false), [setYtmEnabled]);
+    const selectItunes = useCallback(() => setYtmEnabled(false), [setYtmEnabled]);
     const selectYtm = useCallback(() => setYtmEnabled(true), [setYtmEnabled]);
+    const selectSongs = useCallback(() => onSearchTypeChange('song'), [onSearchTypeChange]);
+    const selectAlbums = useCallback(() => onSearchTypeChange('album'), [onSearchTypeChange]);
 
-    const defaultSelected = !ytmEnabled;
+    const itunesSelected = !ytmEnabled;
+    const songsSelected = searchType === 'song';
 
     return (
-        <View className="flex-row gap-2 px-4 py-2">
-            <Pressable
-                onPress={selectDefault}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: defaultSelected }}
-                accessibilityLabel="Search default source"
-                className={cn(CHIP_BASE, defaultSelected ? 'bg-amber-400' : 'bg-[#282828]')}
-                style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-            >
-                <Text className={cn(LABEL_BASE, defaultSelected ? 'text-black' : 'text-[#9ca3af]')}>
-                    Default
-                </Text>
-            </Pressable>
-            <Pressable
-                onPress={selectYtm}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: ytmEnabled }}
-                accessibilityLabel="Search YouTube Music"
-                className={cn(CHIP_BASE, ytmEnabled ? 'bg-amber-400' : 'bg-[#282828]')}
-                style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-            >
-                <Text className={cn(LABEL_BASE, ytmEnabled ? 'text-black' : 'text-[#9ca3af]')}>
-                    YouTube Music
-                </Text>
-            </Pressable>
+        <View className="gap-2 px-4 py-2">
+            <View className="flex-row gap-2">
+                <Pressable
+                    onPress={selectItunes}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: itunesSelected }}
+                    accessibilityLabel="Search iTunes"
+                    className={cn(CHIP_BASE, itunesSelected ? 'bg-amber-400' : 'bg-[#282828]')}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                >
+                    <Text className={cn(LABEL_BASE, itunesSelected ? 'text-black' : 'text-[#9ca3af]')}>
+                        iTunes
+                    </Text>
+                </Pressable>
+                <Pressable
+                    onPress={selectYtm}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: ytmEnabled }}
+                    accessibilityLabel="Search YouTube Music"
+                    className={cn(CHIP_BASE, ytmEnabled ? 'bg-amber-400' : 'bg-[#282828]')}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                >
+                    <Text className={cn(LABEL_BASE, ytmEnabled ? 'text-black' : 'text-[#9ca3af]')}>
+                        YouTube Music
+                    </Text>
+                </Pressable>
+            </View>
+            {/* Songs | Albums only applies to iTunes — the backend /search
+                endpoint behind YouTube Music returns songs alone. */}
+            {itunesSelected && (
+                <View className="flex-row gap-2">
+                    <Pressable
+                        onPress={selectSongs}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: songsSelected }}
+                        accessibilityLabel="Search songs"
+                        className={cn(CHIP_BASE, songsSelected ? 'bg-amber-400' : 'bg-[#282828]')}
+                        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                    >
+                        <Text className={cn(LABEL_BASE, songsSelected ? 'text-black' : 'text-[#9ca3af]')}>
+                            Songs
+                        </Text>
+                    </Pressable>
+                    <Pressable
+                        onPress={selectAlbums}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: !songsSelected }}
+                        accessibilityLabel="Search albums"
+                        className={cn(CHIP_BASE, !songsSelected ? 'bg-amber-400' : 'bg-[#282828]')}
+                        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                    >
+                        <Text className={cn(LABEL_BASE, !songsSelected ? 'text-black' : 'text-[#9ca3af]')}>
+                            Albums
+                        </Text>
+                    </Pressable>
+                </View>
+            )}
         </View>
     );
 }
