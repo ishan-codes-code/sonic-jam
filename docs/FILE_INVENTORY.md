@@ -607,6 +607,15 @@
 > `clearCache()` deletes every key with no player coordination, so Clear
 > cache stops playback first (owner-approved). Suites 764 green.
 
+> Structural delta (uncommitted, feat/settings-redesign commit 3, remove Downloads):
+> -`(tabs)/processing.tsx` route + tab (tabs are now Home/Search/Library);
+> -`features/processing/` screen-only code (`ProcessingScreen`, `ProcessingJobCard`,
+> `useProcessingJobs`, `useJobActions`, `types/`, `utils/song.ts`, barrel;
+> `getDisplayStatus` removed from `utils/progress.ts` 42→27). Kept on purpose:
+> `useJobStore`, job polling (`pollingResolver` et al.), and `useJobProgress`
+> (player loading indicator). Processing/Downloads-tab comments updated to the
+> shared job store. Working tree: **337 files, 49,956 lines**.
+
 ## `src/api` — 3 files, 637 lines
 
 | File | Lines | Responsibility |
@@ -632,9 +641,8 @@
 | `src/app/(auth)/create-admin.tsx` | 41 | Post-setup admin signup route: same `SignupScreen` titled "Create admin account" with the memory-only setup token prefilled; leaving clears it |
 | `src/app/(auth)/server-setup.tsx` | 5 | Route wrapper rendering `ServerSetupScreen` (first-launch entry + Login review mode) |
 | `src/app/(auth)/setup-wizard.tsx` | 5 | Route wrapper rendering `SetupWizardScreen` (first-launch backend setup) |
-| `src/app/(tabs)/_layout.tsx` | 231 | Custom tab bar (Home/Search/Library/Processing) + hidden-route registration |
+| `src/app/(tabs)/_layout.tsx` | 228 | Custom tab bar (Home/Search/Library) + hidden-route registration |
 | `src/app/(tabs)/library.tsx` | 4 | Route wrapper rendering `LibraryScreen` |
-| `src/app/(tabs)/processing.tsx` | 5 | Route wrapper rendering `ProcessingScreen` |
 | `src/app/(tabs)/about/developers.tsx` | 4 | Route wrapper rendering `DeveloperScreen` |
 | `src/app/(tabs)/collections/[id].tsx` | 12 | Route wrapper rendering `CollectionScreen` keyed by collection identity (remount per id\|mix\|isRemote) |
 | `src/app/(tabs)/home/_layout.tsx` | 85 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur off, fade, back-to-Feed) |
@@ -658,7 +666,7 @@
 | `src/components/marqueeDecision.ts` | 28 | Pure marquee overflow decision (container/text widths + reduce motion, 1px tolerance) + `getMarqueeMaskColors` rest/scrolling stops |
 | `src/components/marqueeDecision.test.ts` | 59 | `node:test` (7): fit/overflow, 1px tolerance, unlaid container, reduce motion, mask colors rest vs scrolling |
 | `src/components/RemoteSongListCard.tsx` | 354 | Swipeable song row with gesture-handler + haptics † |
-| `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Downloads + Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
+| `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
 | `src/components/ui/alert-dialog.tsx` | 158 | Alert-dialog primitive over `@rn-primitives/alert-dialog` † |
 | `src/components/ui/avatar.tsx` | 38 | Avatar/Image/Fallback primitives † |
@@ -897,7 +905,7 @@
 | `src/features/playback/api/recommendParams.test.ts` | 59 | `node:test` (3): limit default/passthrough, seed sent-only-when-set |
 | `src/features/playback/api/recommendationApi.ts` | 76 | `getRecommendations(limit?, seedSongId?)` mapping + silent `[]` on error (query via `recommendParams`) |
 | `src/features/playback/hooks/index.ts` | 2 | Re-exports `usePlayer`, `useSmartQueue` |
-| `src/features/playback/hooks/usePlayer.ts` | 439 | Playback command center (composition): setup helpers (`ensureSetup`/`tryRebuild`/`ensureNativeQueue`), single-song `play()` (song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio + keeps the live manual copy's track; stale loads touch nothing; superseded ops set no error/toast/pending-job; single plays replace list queues too and cancel in-flight radio work on replacement), `stop()` session reset (clears queue snapshot cache + hides lyrics view + cancels list work, preserves shuffle setting); composes `useQueueActions` + `usePlaylistPlayback` + `useListPlayback` + `useTransport` (delegates `toggleShuffle` by active mode), returns the same command surface |
+| `src/features/playback/hooks/usePlayer.ts` | 440 | Playback command center (composition): setup helpers (`ensureSetup`/`tryRebuild`/`ensureNativeQueue`), single-song `play()` (song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio + keeps the live manual copy's track; stale loads touch nothing; superseded ops set no error/toast/pending-job; single plays replace list queues too and cancel in-flight radio work on replacement), `stop()` session reset (clears queue snapshot cache + hides lyrics view + cancels list work, preserves shuffle setting); composes `useQueueActions` + `usePlaylistPlayback` + `useListPlayback` + `useTransport` (delegates `toggleShuffle` by active mode), returns the same command surface |
 | `src/features/playback/hooks/usePlaylistPlayback.ts` | 672 | Playlist playback (split from `usePlayer`): pending-aware `playPlaylist` (shuffle-aware starts, delayed/nothing-ready mid-load shuffle apply; superseded starts set no error/toast/pending-job; replaces list queues; cancels in-flight radio work; rows recorded for handoff exclusions) + pipeline-joining `skipToPlaylistIndex` (identity taps + tap reshuffle, fresh setting read) + app-owned `toggleShuffle` (move-only reorder via `playlistReorder`, empty-queue order republish); owns production pending-track deps (incl. handoff re-checks on joinable/failure) |
 | `src/features/playback/hooks/useListPlayback.ts` | 589 | List playback (albums/remote/mixes): `playList` (start-first resolve + fallbacks, windowed background resolves in current play order, delayed mid-load shuffle apply; superseded starts stay silent; cancels in-flight radio work; rows recorded for handoff exclusions) + pipeline-joining `skipToListIndex` (tap planner + tap reshuffle + window top-up) + `toggleListShuffle` (move-only reorder via the shared core + window top-up) |
 | `src/features/playback/hooks/useQueueActions.ts` | 316 | Manual queue actions (split from `usePlayer`): `playNext`/`addToQueue` (ticket-ordered inserts under `queueLock`, unique manual mediaIds) + identity removals (`removeFromQueue`, `removeFromQueueBySongId`) |
@@ -916,7 +924,7 @@
 | `src/features/playback/services/playlistPendingService.ts` | 527 | Playlist pending-track runs: per-entry owned pipelines (pending/resolving/inserting/ready/failed), sequential background queue re-picked from the current order, serialized live-derived inserts (manual-floor), injected effects (+ optional joinable/failure notifications), joinable runs, run invalidation; run `songIds` + `playOrder` + `rowIdentities`, `setPlaylistPlayOrder()`, `withPlaylistInsertChain()` |
 | `src/features/playback/services/playlistPendingService.test.ts` | 1111 | `node:test` (29): tap-join, double tap, no-duplicate-insert, failure+retry, replacement mid-resolve/mid-insert, order, joinability, sequential queue, tap-during-queue, failure-no-starve, chain stop, order options/setter, rank inserts, removed-song + manual-floor inserts, late-start inserts (both orders) + toggle-off, floor-first search (both orders), rank background, current-order re-pick, exclusion wait/stale/release |
 | `src/features/playback/services/playlistReorder.ts` | 263 | Shared move-only reorder core (split from `usePlayer`): generic `applyQueueReorder` + `syncQueuePlayOrderAfterDrawerMove` over a run adapter (queue-op lock + insert chain, active never touched, queue+index published together, track-sleep re-arm, empty-queue republish) with playlist wrappers (`applyPlaylistReorder`, `syncPlaylistPlayOrderAfterDrawerMove`) + live-queue classification |
-| `src/features/playback/services/listQueueService.ts` | 901 | List-mode runs + windowed resolve-ahead: run registry/invalidation, single-song resolves (Processing-tab jobs), owned resolve→insert pipelines (live-derived positions, tap joining), one serial resolve loop keeping the next `LIST_RESOLVE_WINDOW` unplayed songs resolved/resolving (topped up on transitions/taps/toggles/drawer/failures), list reorder/drawer-sync via the shared core + continue-into-radio handoff for lists and playlists (arm at ≤2 remaining, flip on the last song with repeat guard bypassed for radio currents + recount + seed guard, seeded fetch with track-map + every-row exclusions; re-checked on joinable publish and entry failure) |
+| `src/features/playback/services/listQueueService.ts` | 901 | List-mode runs + windowed resolve-ahead: run registry/invalidation, single-song resolves (shared job-store jobs), owned resolve→insert pipelines (live-derived positions, tap joining), one serial resolve loop keeping the next `LIST_RESOLVE_WINDOW` unplayed songs resolved/resolving (topped up on transitions/taps/toggles/drawer/failures), list reorder/drawer-sync via the shared core + continue-into-radio handoff for lists and playlists (arm at ≤2 remaining, flip on the last song with repeat guard bypassed for radio currents + recount + seed guard, seeded fetch with track-map + every-row exclusions; re-checked on joinable publish and entry failure) |
 | `src/features/playback/services/queueLock.ts` | 84 | Module singletons: queue-op lock + `withQueueLock`, manual ticket chain, manual media-id sequence (`nextManualMediaId`), play-op counter (`nextPlayOpId`/`currentPlayOpId`, shared by all `usePlayer` callers) |
 | `src/features/playback/services/queueLock.test.ts` | 49 | `node:test` (3): bump monotonicity, cross-caller invalidation, stop invalidation |
 | `src/features/playback/services/nativeSync.ts` | 273 | Shared native→store resync (`syncPlayerFromNative` + `syncTrackMetadata` + `resolveStoreStatus`); lazy store imports for headless use |
@@ -951,19 +959,12 @@
 | `src/features/playback/components/PlayerSeek.tsx` | 183 | Seek slider (crisp-white track/thumb, −14 edge-compensated, tabular-nums timestamps at column edges, post-release hold vs the 1s poll keyed to the current song, failed seeks install no hold) + time labels |
 | `src/features/playback/components/SleepTimerDrawer.tsx` | 164 | Sleep-timer options drawer † |
 | `src/features/playback/components/SongInfoDrawer.tsx` | 122 | Compact song header + menu-pattern action rows (icon + title + chevron), no scroll |
-## `src/features/processing` — 9 files, 583 lines
+## `src/features/processing` — 2 files, 55 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/processing/index.ts` | 2 | Barrel (`ProcessingScreen` + types) |
-| `src/features/processing/types/index.ts` | 7 | `ProcessingSectionKey` + section-option shape |
-| `src/features/processing/hooks/useJobActions.tsx` | 99 | Job actions (retry/dismiss/play) for job cards † |
-| `src/features/processing/hooks/useJobProgress.ts` | 28 | Per-job fake-progress ticker (500ms) |
-| `src/features/processing/hooks/useProcessingJobs.ts` | 48 | Groups `useJobStore` jobs by active section |
-| `src/features/processing/screens/ProcessingScreen.tsx` | 134 | Job-center list screen † |
-| `src/features/processing/components/ProcessingJobCard.tsx` | 193 | Job card with status icon + progress copy † |
-| `src/features/processing/utils/progress.ts` | 42 | `getDisplayStatus()` + time-based `getFakeProgress()` |
-| `src/features/processing/utils/song.ts` | 30 | `getArtistsText()`, `toRemoteSong()`, `formatDuration()` |
+| `src/features/processing/hooks/useJobProgress.ts` | 28 | Per-job fake-progress ticker (500ms) for the player loading indicator |
+| `src/features/processing/utils/progress.ts` | 27 | Time-based `getFakeProgress()` for `useJobProgress` |
 
 ## `src/features/profile` — 1 file, 108 lines
 

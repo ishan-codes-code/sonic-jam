@@ -235,6 +235,17 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign commit 3, remove Downloads):
+  Tabs are now Home/Search/Library. Deleted the `(tabs)/processing` route +
+  tab and the screen-only processing code (`ProcessingScreen`,
+  `ProcessingJobCard`, `useProcessingJobs`, `useJobActions`, section types,
+  `utils/song.ts`, the feature barrel; `getDisplayStatus` removed from
+  `utils/progress.ts`). Kept deliberately: `useJobStore`, job polling
+  (`pollingResolver`, `jobResolver`, playlist/list pending services), and
+  `useJobProgress` + `utils/progress.ts` (the player loading indicator reads
+  them via `PlaybackLoadingIndicator`). Comments that named the
+  Processing/Downloads tab now describe the shared job store. Working tree:
+  **337 files, 49,956 lines**.
 - Structural delta (feat/settings-redesign commit 2, Settings/Account/cache):
   +`components/ui/confirm-dialog.tsx` (66, shared confirm dialog) +
   `playback/utils/cacheSize.ts` (66, tested pure rules) +
@@ -855,7 +866,6 @@ src/
 │   └── (tabs)/
 │       ├── _layout.tsx           # custom tab bar + hidden-route registration
 │       ├── library.tsx           # → LibraryScreen
-│       ├── processing.tsx        # → ProcessingScreen
 │       ├── home/
 │       │   ├── _layout.tsx       # feed/recents Tabs (TabHeader top tabBar)
 │       │   ├── index.tsx         # → HomeFeedScreen (+ play wiring)
@@ -1004,11 +1014,9 @@ src/features/
 │       components/PlayerQueueDrawer.tsx  components/PlayerQueueFooter.tsx
 │       components/PlayerQueueHeader.tsx  components/PlayerQueueItem.tsx  components/PlayerSeek.tsx
 │       components/SleepTimerDrawer.tsx  components/SongInfoDrawer.tsx
-├── processing/                   # job-center tab: read-only view over playback jobs (9 files)
-│   ├── index.ts  types/index.ts  hooks/useJobActions.tsx  hooks/useJobProgress.ts
-│   ├── hooks/useProcessingJobs.ts  screens/ProcessingScreen.tsx
-│   ├── components/ProcessingJobCard.tsx  components/SectionTabs.tsx
-│   └── utils/progress.ts  utils/song.ts
+├── processing/                   # job progress for the player loading indicator (2 files)
+│   ├── hooks/useJobProgress.ts   # per-job fake-progress ticker
+│   └── utils/progress.ts         # time-based getFakeProgress()
 ├── profile/                      # account screen (1 file)
 │   └── screens/ProfileScreen.tsx
 ├── search/                       # search + history/recents (25 files)

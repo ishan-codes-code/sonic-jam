@@ -1,4 +1,4 @@
-import { Download, Home, Library, Search } from 'lucide-react-native';
+import { Home, Library, Search } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Easing, Pressable, StyleSheet, View } from 'react-native';
 
@@ -30,8 +30,6 @@ const TABS = [
   { name: 'home', label: 'Home', Icon: Home },
   { name: 'search', label: 'Search', Icon: Search },
   { name: 'library', label: 'Library', Icon: Library },
-  { name: 'processing', label: 'Downloads', Icon: Download },
-
 ] as const;
 
 // ─── Scene transitions ────────────────────────────────────────────────────────
@@ -219,7 +217,6 @@ export default function TabLayout() {
       <Tabs.Screen name="home" />
       <Tabs.Screen name="search" />
       <Tabs.Screen name="library" />
-      <Tabs.Screen name="processing" />
       <Tabs.Screen name="settings/index" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="settings/account" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="settings/server" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
