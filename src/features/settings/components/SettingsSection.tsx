@@ -18,7 +18,7 @@ export function SettingsSection({ label, children }: SettingsSectionProps) {
       <Text className="mb-2 px-1 text-[10px] font-heading-medium uppercase tracking-[1.5px] text-muted-foreground">
         {label}
       </Text>
-      <View className="gap-1 rounded-2xl border border-muted bg-popover p-2">
+      <View className="gap-1 rounded-2xl bg-popover p-2">
         {children}
       </View>
     </View>

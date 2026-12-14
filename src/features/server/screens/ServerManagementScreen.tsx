@@ -15,8 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { THEME } from '@/lib/theme';
-import { settingsBackRoute } from '@/lib/settingsBack';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useServerSwitch } from '../hooks/useServerSwitch';
 
 export const ServerManagementScreen = () => {
@@ -36,28 +35,21 @@ export const ServerManagementScreen = () => {
 
   const isBusy = phase === 'validating' || phase === 'switching';
 
-  // Back returns to Settings, handing back Settings' origin tab (passed
-  // down as `from`) so Settings' own Back still lands on that tab instead
-  // of dropping to Home. Plain router.back() lands on Home under the
-  // (tabs) default backBehavior. See lib/settingsBack. Hardware back
-  // cancels a pending switch confirmation instead of leaving the screen.
-  const { from } = useLocalSearchParams<{ from: string }>();
-  const goBack = useCallback(() => {
-    router.navigate(settingsBackRoute(from));
-  }, [from, router]);
-  const hardwareBackRef = useRef<() => void>(() => {});
+  // Hardware back cancels a pending switch confirmation instead of
+  // leaving the screen; in every other phase it falls through to the
+  // default stack back (router.back()).
+  const hardwareBackRef = useRef<() => boolean>(() => false);
   hardwareBackRef.current = () => {
     if (phase === 'confirm') {
       handleCancelConfirm();
-      return;
+      return true;
     }
-    goBack();
+    return false;
   };
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        hardwareBackRef.current();
-        return true;
+        return hardwareBackRef.current();
       });
       return () => subscription.remove();
     }, []),
@@ -71,7 +63,7 @@ export const ServerManagementScreen = () => {
           accessibilityRole="button"
           accessibilityLabel="Go back"
           activeOpacity={0.8}
-          onPress={goBack}
+          onPress={() => router.back()}
           className="h-11 w-11 items-center justify-center rounded-xl border border-white/5 bg-card"
         >
           <Icon as={ArrowLeft} size={24} className="text-foreground" />
@@ -98,15 +90,13 @@ export const ServerManagementScreen = () => {
           <Text className="mb-3 text-[10px] font-heading-medium uppercase text-muted-foreground">
             Current server
           </Text>
-          <View className="mb-6 w-full flex-row items-center gap-3.5 rounded-2xl border border-muted bg-card px-[18px] py-4">
-            <View className="h-9 w-9 items-center justify-center rounded-[10px] border border-amber-300/15 bg-amber-300/[0.07]">
-              <Icon
-                as={Server}
-                className="text-amber-300"
-                size={16}
-                strokeWidth={1.8}
-              />
-            </View>
+          <View className="mb-6 w-full flex-row items-center gap-3.5 rounded-2xl bg-popover px-[18px] py-4">
+            <Icon
+              as={Server}
+              className="text-foreground"
+              size={20}
+              strokeWidth={1.8}
+            />
             <View className="flex-1">
               <Text
                 className="text-[14px] font-semibold text-foreground"

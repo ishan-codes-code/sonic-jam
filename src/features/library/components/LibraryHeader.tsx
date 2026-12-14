@@ -23,7 +23,7 @@ export const LibraryHeader = ({ onAddPress }: LibraryHeaderProps) => {
         >
           <Ionicons name="add" size={28} color="#fff" />
         </AnimatedPressable>
-        <HeaderMenu from="library" />
+        <HeaderMenu />
       </View>
     </View>
   );

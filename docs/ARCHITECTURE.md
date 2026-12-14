@@ -235,6 +235,26 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign follow-up 2, native stack transition):
+  Settings, Account, Server and Meet the dev moved from hidden `(tabs)` routes to
+  root-Stack screens (`app/settings/*`, `app/about/developers`, same URLs),
+  registered with `animation: 'slide_from_right'` like admin-users; hidden tab
+  entries removed (collections/[id] and song/[id] registrations and behaviour
+  unchanged, detail-push tab interpolator retained for them). The tab-era back
+  workaround is deleted (`lib/settingsBack`, header-menu/settings-row `from`
+  params, custom BackHandlers): back is `router.back()` everywhere, except
+  Server's hardware back still cancels a pending switch confirmation first.
+  Stack-breakage fixes: admin route guards bounce via
+  `server/components/AdminSettingsBounce` (pop to the Settings entry already in
+  the stack; `replace('/settings')` only when nothing to pop to) so no duplicate
+  Settings is stacked, and AuthGuard `dismissAll()`s before its login replace so
+  sign-out and server-switch leave no stale screen reachable by Back (the paired
+  `stop()` clears playback and the miniplayer). Guard segment tests use
+  root-stack shapes. Row icons are plain ~20px glyphs (no tiles) on Settings,
+  Server and Meet the dev; `SettingsRow.tone` (amber server row) removed, badge
+  kept. Content cards on those three screens are borderless `bg-popover`;
+  inputs, buttons, notice banners, and the dropdown keep borders. Working tree:
+  **338 files, 49,927 lines**. Suites 760 green, `tsc --noEmit` clean.
 - Structural delta (feat/settings-redesign follow-up, dropdown/popover/cache/back):
   +`components/ui/dropdown-menu.tsx` (182, react-native-reusables-style wrapper over
   `@rn-primitives/dropdown-menu` in the alert-dialog pattern; `Content` renders
@@ -881,7 +901,7 @@ src/
 │   │   ├── signup.tsx            # → SignupScreen
 │   │   ├── server-setup.tsx      # → ServerSetupScreen (first-launch entry + Login review)
 │   │   └── setup-wizard.tsx      # → SetupWizardScreen (first-launch backend setup)
-│   └── (tabs)/
+│   ├── (tabs)/
 │       ├── _layout.tsx           # custom tab bar + hidden-route registration
 │       ├── library.tsx           # → LibraryScreen
 │       ├── home/
@@ -891,16 +911,16 @@ src/
 │       ├── search/
 │       │   ├── _layout.tsx       # nested stack shell
 │       │   └── index.tsx         # → SearchScreen (single screen)
-│       ├── settings/
-│       │   ├── index.tsx         # → SettingsScreen (hub, hidden tab)
-│       │   ├── account.tsx       # → ProfileScreen (existing, hidden tab)
-│       │   └── server.tsx        # → ServerManagementScreen (hidden tab)
 │       ├── collections/
 │       │   └── [id].tsx          # → CollectionScreen (hidden tab)
 │       ├── song/
 │       │   └── [id].tsx          # → SongDeepLinkRouteScreen (hidden tab)
-│       └── about/
-│           └── developers.tsx    # → DeveloperScreen (hidden tab)
+│   ├── settings/
+│   │   ├── index.tsx         # → SettingsScreen (root stack, slide_from_right)
+│   │   ├── account.tsx       # → ProfileScreen
+│   │   └── server.tsx        # → ServerManagementScreen
+│   └── about/
+│       └── developers.tsx    # → DeveloperScreen (root stack)
 ├── components/                   # shared UI (21 files)
 │   ├── AnimatedPressable.tsx     # reanimated pressable primitive
 │   ├── AudioWave.tsx             # audio waveform visual
@@ -914,11 +934,10 @@ src/
 │       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx  confirm-dialog.tsx
 │       ├── dialog.tsx  dropdown-menu.tsx  header-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
-├── lib/                          # cross-cutting helpers (5 files)
+├── lib/                          # cross-cutting helpers (4 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   ├── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
-│   └── settingsBack.ts           # origin-tab back resolution + hand-back chain for settings-flow screens
 ├── global.css                    # NativeWind entry (59 lines)
 └── features/                     # vertical feature slices (19 features, 277 files)
 ```

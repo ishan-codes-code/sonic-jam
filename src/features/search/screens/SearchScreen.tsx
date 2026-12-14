@@ -148,7 +148,7 @@ export default function SearchScreen() {
             {/* ── Header ─────────────────────────────────────────────────────── */}
             <View className="px-4 pt-2 pb-6 flex-row items-center justify-between">
                 <Text variant="h1" className="text-2xl font-display text-foreground">Search</Text>
-                <HeaderMenu from="search" />
+                <HeaderMenu />
             </View>
 
             {/* ── Search input (no auto-focus: the keyboard opens on tap) ────── */}

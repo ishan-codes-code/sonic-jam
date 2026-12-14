@@ -231,15 +231,22 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       queryClient.removeQueries({ queryKey: ['home'] });
       void clearAllHomeSections();
     }
-    dispatchNav(
-      router,
-      authGuardAction({
-        authStatus: status,
-        serverStatus,
-        setupPending,
-        segments,
-      }),
-    );
+    const action = authGuardAction({
+      authStatus: status,
+      serverStatus,
+      setupPending,
+      segments,
+    });
+    if (action?.method === 'replace' && action.href === '/login') {
+      // replace() swaps only the top entry: pop any pushed stack screens
+      // first (Settings/Account/Server/Meet the dev and the admin screens
+      // live in the root Stack above (tabs)), so no stale authenticated
+      // screen stays reachable by Back after sign-out or a server switch.
+      // Playback was already stopped above, which also clears the
+      // miniplayer (it unmounts with the authenticated tree).
+      router.dismissAll();
+    }
+    dispatchNav(router, action);
   }, [status, serverStatus, setupPending, segments, router, stop, queryClient]);
 
   // The loader covers only genuine auth initialization on a ready
@@ -466,6 +473,33 @@ export default function RootLayout() {
                           }}
                         />
 
+                        <Stack.Screen
+                          name="settings/index"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
+
+                        <Stack.Screen
+                          name="settings/account"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
+
+                        <Stack.Screen
+                          name="settings/server"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
+
+                        <Stack.Screen
+                          name="about/developers"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
 
                       </Stack>
                     </AuthGuard>

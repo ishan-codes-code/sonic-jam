@@ -1,8 +1,7 @@
-import React, { useCallback, useRef } from 'react';
-import { ScrollView, View, Pressable, Linking, TouchableOpacity, BackHandler } from 'react-native';
+import React from 'react';
+import { ScrollView, View, Pressable, Linking, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { settingsBackRoute } from '@/lib/settingsBack';
+import { useRouter } from 'expo-router';
 // import { ChevronLeft, Github, Twitter, Linkedin, Mail } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { ArrowLeft, Mail } from 'lucide-react-native';
@@ -14,26 +13,6 @@ import { Icon } from '@/components/ui/icon';
 
 export default function DeveloperScreen() {
     const router = useRouter();
-
-    // Back returns to Settings, handing back Settings' origin tab (passed
-    // down as `from`) so Settings' own Back still lands on that tab; plain
-    // router.back() lands on Home under the (tabs) default backBehavior.
-    // See lib/settingsBack.
-    const { from } = useLocalSearchParams<{ from: string }>();
-    const goBack = useCallback(() => {
-        router.navigate(settingsBackRoute(from));
-    }, [from, router]);
-    const goBackRef = useRef(goBack);
-    goBackRef.current = goBack;
-    useFocusEffect(
-        useCallback(() => {
-            const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-                goBackRef.current();
-                return true;
-            });
-            return () => subscription.remove();
-        }, []),
-    );
 
     const handleContact = () => {
         Linking.openURL('mailto:dev.srivastava.ishan@gmail.com?subject=Hey from Sonic&body=Hi Ishan,');
@@ -47,7 +26,7 @@ export default function DeveloperScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Go back"
                     activeOpacity={0.8}
-                    onPress={goBack}
+                    onPress={() => router.back()}
                     className="h-11 w-11 items-center justify-center rounded-xl border border-white/5 bg-card"
                 >
                     <Icon as={ArrowLeft} size={24} className="text-foreground" />
@@ -75,7 +54,7 @@ export default function DeveloperScreen() {
 
 
                 {/* Quote card */}
-                <View className="mb-8 w-full overflow-hidden rounded-2xl border border-border bg-card">
+                <View className="mb-8 w-full overflow-hidden rounded-2xl bg-popover">
                     <View className="absolute bottom-0 left-0 top-0 w-[3px] bg-amber-300" />
                     <View className="px-5 py-5">
                         <Text className="font-serif text-4xl leading-none text-muted-foreground">"</Text>
@@ -102,17 +81,15 @@ export default function DeveloperScreen() {
                                 hitSlopSize={12}
                                 scaleTo={0.82}
                                 feedback="snappy"
-                                className="h-[42px] w-[42px] items-center justify-center rounded-xl border border-border bg-card"
+                                className="items-center justify-center"
                             >
-                                <Icon name={iconName as any} size={17} color="#ccc" />
+                                <Icon name={iconName as any} size={20} color="#ccc" />
                             </AnimatedPressable>
                         );
                     })}
 
 
                 </View>
-
-                <View className="mb-6 h-px w-full bg-white/[0.04]" />
 
                 {/* Contact CTA */}
                 <Pressable

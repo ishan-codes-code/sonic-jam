@@ -1,11 +1,10 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { ScrollView, View, TouchableOpacity, BackHandler } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { ScrollView, View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LogOut, ArrowLeft } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { resolveSettingsBackHref } from '@/lib/settingsBack';
+import { useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/icon';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import AnimatedPressable from '@/components/AnimatedPressable';
@@ -15,26 +14,6 @@ export function ProfileScreen() {
   const [signOutOpen, setSignOutOpen] = useState(false);
 
   const router = useRouter();
-
-  // Back returns to wherever Account was opened from: the header menu
-  // passes the origin tab as `from`. Plain
-  // router.back() lands on Home under the (tabs) default backBehavior.
-  // See lib/settingsBack. Hardware back shares the handler.
-  const { from } = useLocalSearchParams<{ from: string }>();
-  const goBack = useCallback(() => {
-    router.navigate(resolveSettingsBackHref(from));
-  }, [from, router]);
-  const goBackRef = useRef(goBack);
-  goBackRef.current = goBack;
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        goBackRef.current();
-        return true;
-      });
-      return () => subscription.remove();
-    }, []),
-  );
 
   const initial = (user?.name?.trim().charAt(0) || '?').toUpperCase();
 
@@ -51,7 +30,7 @@ export function ProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
           activeOpacity={0.8}
-          onPress={goBack}
+          onPress={() => router.back()}
           className="h-11 w-11 items-center justify-center rounded-xl border border-white/5 bg-card"
         >
           <Icon as={ArrowLeft} size={24} className="text-foreground" />

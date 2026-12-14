@@ -632,6 +632,22 @@
 > "Streamed audio kept on this device". Working tree: **338 files, 50,081 lines**.
 > Suites 760 green, `tsc --noEmit` clean.
 
+> Structural delta (uncommitted, feat/settings-redesign follow-up 2, native stack transition):
+> Settings/Account/Server/Meet-the-dev moved `(tabs)/settings/*` + `(tabs)/about/developers`
+> → root `app/settings/*` + `app/about/developers` (same URLs), registered in the root
+> Stack with `slide_from_right` like admin-users; hidden tab entries removed
+> (collections/song unchanged). `lib/settingsBack.ts` deleted: `from` params, header-menu
+> `from` prop, and custom BackHandlers removed — back is `router.back()` (Server keeps
+> only its hardware cancel of a pending switch confirmation). Stack-breakage fixes:
+> admin route guards now bounce via `AdminSettingsBounce` (pop to the Settings entry
+> already below instead of `Redirect` stacking a second Settings; hooks' back-or-replace
+> verified duplicate-free), and AuthGuard `dismissAll()`s before the login replace so
+> sign-out/server-switch leave no stale screen (playback stop also clears the
+> miniplayer); guard test segments updated to root-stack shapes. `SettingsRow` icons are
+> plain ~20px (no tile), `tone` prop removed (pending badge stays); Settings/Server/
+> Meet-the-dev cards are borderless `bg-popover` (inputs, buttons, notice banners, and
+> the dropdown keep their borders). Working tree: **338 files, 49,927 lines**. Suites 760 green.
+
 ## `src/api` — 3 files, 637 lines
 
 | File | Lines | Responsibility |
@@ -640,33 +656,33 @@
 | `src/api/requestPolicy.ts` | 87 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) |
 | `src/api/requestPolicy.test.ts` | 182 | `node:test` (13): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics) |
 
-## `src/app` — 27 files, 1,102 lines
+## `src/app` — 27 files, 1,130 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/app/_layout.tsx` | 502 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` (black contentStyle) + `admin-storage` screens, `admin-songs` + `admin-users` screens, background handler |
+| `src/app/_layout.tsx` | 536 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` (black contentStyle) + `admin-storage` screens, `admin-songs` + `admin-users` screens, `settings/*` + `about/developers` root-stack screens (`slide_from_right`; AuthGuard dismisses the stack before the login replace so sign-out/server-switch leave nothing stale), background handler |
 | `src/app/index.tsx` | 10 | Default route renders null; guards own boot routing (single owner per redirect) |
 | `src/app/player.tsx` | 4 | Route wrapper rendering `PlayerScreen` as full-screen modal |
 | `src/app/notification.click.tsx` | 7 | Notification-tap bounce route redirecting to `/player` |
 | `src/app/admin-storage.tsx` | 23 | Admin-guarded route wrapper rendering `AdminStorageScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse mounted tab state) |
-| `src/app/admin-songs.tsx` | 23 | Admin-guarded route wrapper rendering `AdminSongsScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
-| `src/app/admin-users.tsx` | 23 | Admin-guarded route wrapper rendering `AdminUsersScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
+| `src/app/admin-songs.tsx` | 22 | Admin-guarded route wrapper rendering `AdminSongsScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
+| `src/app/admin-users.tsx` | 22 | Admin-guarded route wrapper rendering `AdminUsersScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
+| `src/app/settings/index.tsx` | 5 | Route wrapper rendering `SettingsScreen` (hub; root-stack screen, `slide_from_right`) |
+| `src/app/settings/account.tsx` | 5 | Route wrapper rendering `ProfileScreen` (root-stack screen) |
+| `src/app/settings/server.tsx` | 5 | Route wrapper rendering `ServerManagementScreen` (root-stack screen) |
+| `src/app/about/developers.tsx` | 4 | Route wrapper rendering `DeveloperScreen` (root-stack screen) |
 | `src/app/(auth)/_layout.tsx` | 13 | Auth stack layout (`login`, `signup`, `create-admin`, `server-setup`, `setup-wizard`) |
 | `src/app/(auth)/login.tsx` | 5 | Route wrapper rendering `LoginScreen` |
 | `src/app/(auth)/signup.tsx` | 5 | Route wrapper rendering `SignupScreen` |
 | `src/app/(auth)/create-admin.tsx` | 41 | Post-setup admin signup route: same `SignupScreen` titled "Create admin account" with the memory-only setup token prefilled; leaving clears it |
 | `src/app/(auth)/server-setup.tsx` | 5 | Route wrapper rendering `ServerSetupScreen` (first-launch entry + Login review mode) |
 | `src/app/(auth)/setup-wizard.tsx` | 5 | Route wrapper rendering `SetupWizardScreen` (first-launch backend setup) |
-| `src/app/(tabs)/_layout.tsx` | 228 | Custom tab bar (Home/Search/Library) + hidden-route registration |
+| `src/app/(tabs)/_layout.tsx` | 224 | Custom tab bar (Home/Search/Library) + hidden detail registration (collections/song) |
 | `src/app/(tabs)/library.tsx` | 4 | Route wrapper rendering `LibraryScreen` |
-| `src/app/(tabs)/about/developers.tsx` | 4 | Route wrapper rendering `DeveloperScreen` |
 | `src/app/(tabs)/collections/[id].tsx` | 12 | Route wrapper rendering `CollectionScreen` keyed by collection identity (remount per id\|mix\|isRemote) |
 | `src/app/(tabs)/home/_layout.tsx` | 85 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur off, fade, back-to-Feed) |
 | `src/app/(tabs)/home/index.tsx` | 31 | Feed tab: renders `HomeFeedScreen` with `play()` wiring (pads under top tabBar) |
 | `src/app/(tabs)/home/recents.tsx` | 24 | Recents tab: renders `HistoryScreen` + invalidates listening-history on focus (tab stays mounted) |
-| `src/app/(tabs)/settings/index.tsx` | 5 | Route wrapper rendering `SettingsScreen` (hub) |
-| `src/app/(tabs)/settings/account.tsx` | 5 | Route wrapper rendering `ProfileScreen` |
-| `src/app/(tabs)/settings/server.tsx` | 5 | Route wrapper rendering `ServerManagementScreen` |
 | `src/app/(tabs)/search/_layout.tsx` | 16 | Search nested-stack shell (`index` only) |
 | `src/app/(tabs)/search/index.tsx` | 5 | Route wrapper rendering `SearchScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
@@ -691,7 +707,7 @@
 | `src/components/ui/confirm-dialog.tsx` | 66 | Shared centered confirm dialog (Cancel outline + destructive/primary confirm) over `@rn-primitives/alert-dialog` |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
 | `src/components/ui/dropdown-menu.tsx` | 182 | Dropdown-menu primitives over `@rn-primitives/dropdown-menu` (full-screen overlay content; outside tap closes) |
-| `src/components/ui/header-menu.tsx` | 64 | Shared far-right header ellipsis dropdown (Account/Settings entries, `from` origin param) on the dropdown-menu wrapper |
+| `src/components/ui/header-menu.tsx` | 56 | Shared far-right header ellipsis dropdown (Account/Settings entries) on the dropdown-menu wrapper |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
 | `src/components/ui/input.tsx` | 29 | Styled `TextInput` wrapper † |
 | `src/components/ui/native-only-animated-view.tsx` | 23 | Reanimated view for native-only animation † |
@@ -700,7 +716,7 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 6 files, 379 lines
+## `src/lib` + `src/global.css` — 5 files, 293 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -708,7 +724,6 @@
 | `src/lib/utils.ts` | 5 | `cn()` class-name merger |
 | `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
 | `src/lib/tabTransitions.test.ts` | 82 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
-| `src/lib/settingsBack.ts` | 86 | Origin-tab back resolution for the settings flow (`from` param → navigate href; Settings hands its origin tab to Server/Developers and they hand it back, preserving the chain) |
 | `src/global.css` | 59 | NativeWind global stylesheet entry (dark `--popover` 9% lightness) |
 
 ## `src/features/Toast` — 3 files, 314 lines
@@ -723,7 +738,7 @@
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/about/screens/DeveloperScreens.tsx` | 128 | Developer/about screen with contact + social links; origin back via `from` param † |
+| `src/features/about/screens/DeveloperScreens.tsx` | 105 | Developer/about screen with contact + social links (borderless popover quote card, plain social icons) † |
 | `src/features/about/utils/developersSocials.tsx` | 36 | `SOCIALS` link list (LinkedIn/X/Instagram/GitHub) † |
 
 ## `src/features/app-validations` — 7 files, 1,051 lines
@@ -987,7 +1002,7 @@
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/profile/screens/ProfileScreen.tsx` | 108 | Account: initial avatar + name + email + confirmed Sign out; origin-tab back via `from` param |
+| `src/features/profile/screens/ProfileScreen.tsx` | 87 | Account: initial avatar + name + email + confirmed Sign out |
 
 ## `src/features/search` — 25 files, 1,554 lines
 
@@ -1019,7 +1034,7 @@
 | `src/features/search/components/SearchSourceChips.tsx` | 52 | Memoized Default/YouTube Music source chips (className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 
-## `src/features/server` — 39 files, 13,040 lines
+## `src/features/server` — 40 files, 13,067 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1034,6 +1049,7 @@
 | `src/features/server/api/adminStorageApi.test.ts` | 773 | `node:test` (44): admin visibility, labels, key registry, required fields (first-time r2, configured-kept, locked, forced secret), patch building, dirty check, parsers, GET/POST mapping + redaction, unknown-retry plans, refresh network-error classification |
 | `src/features/server/api/adminUsersApi.ts` | 403 | Admin users API: `GET /admin/users` + `POST /admin/users/:id/<action>` (injected Bearer client), entry/list/message parsers, per-action fallback messages, Pending/Members filters + pending count, axios-compatible error mapping |
 | `src/features/server/api/adminUsersApi.test.ts` | 428 | `node:test` (21): entry/list/message parsing, fallback messages, filters + partition + count, GET/POST mapping + timeouts + encoding, 403 copy |
+| `src/features/server/components/AdminSettingsBounce.tsx` | 27 | Non-admin bounce for admin route guards: pops back to the Settings entry already in the stack (replace only when nothing to pop to), so no duplicate Settings is stacked |
 | `src/features/server/components/SecretInput.tsx` | 91 | Labeled credential field, masked by default with visibility toggle; theme muted placeholder |
 | `src/features/server/components/SetupTokenStep.tsx` | 97 | Wizard step 1: setup-token explainer + secure input + validate CTA |
 | `src/features/server/components/SetupStorageStep.tsx` | 306 | Wizard step 2: mode selector (advertised modes only) + R2 fields or local explainer + Termux data-loss warning + no-migration warning + continue CTA; optional admin props (hidden submit, copy overrides) with wizard-identical defaults |
@@ -1047,7 +1063,7 @@
 | `src/features/server/hooks/useAdminSongs.ts` | 263 | Admin songs state: mount + pull-to-refresh load (memory-only list, failures clear it), local search/sort, one-at-a-time confirmed deletes with row progress and repeat-tap guards, refresh blocked during delete, local totals update + narrow cache invalidation on success, invalidate + reload on unknown results, leaving always allowed |
 | `src/features/server/hooks/useAdminStorage.ts` | 605 | Admin storage state machine: load + mode/R2/playback form (wizard validation) → inline confirm → POST → same-server playback reset (session kept) → 3s wait → mode-verified /health poll → 10s worker wait → success + back to Settings; busy-only Back block (dead sessions exempt), repeat-tap guards, unknown-POST reset + server check + resubmit, poll-timeout check-again, memory-only secrets, stale-async guards |
 | `src/features/server/hooks/useAdminUsers.ts` | 275 | Admin users state: mount + pull-to-refresh load (memory-only list, failures clear it), Pending/Members tabs, immediate approve + confirmed reject/role actions one at a time with repeat-tap guards, refetch after every action incl. failures, inline feedback, 403 → admin-required state + quiet user refresh, leaving always allowed |
-| `src/features/server/screens/ServerManagementScreen.tsx` | 271 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder; origin back to Settings handing back Settings' origin tab (`from` param, hardware cancels pending confirm) |
+| `src/features/server/screens/ServerManagementScreen.tsx` | 261 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder; stack back to Settings; hardware back cancels a pending switch confirmation first (borderless popover current-server card, plain row icon) |
 | `src/features/server/screens/ServerSetupScreen.tsx` | 177 | "Connect your server" screen (Sonic dark/amber idiom); green verified check + Continue/Connect CTA + dynamic keyboard padding/scroll wiring; theme muted placeholder |
 | `src/features/server/screens/SetupWizardScreen.tsx` | 166 | Wizard shell: back button, mode-aware step progress (playback hidden in local mode), per-step content wiring |
 | `src/features/server/screens/AdminSongsScreen.tsx` | 360 | Admin songs screen: storage header with totals, local search + shared `SectionTabs` sort toggle, delete feedback, FlatList rows (artwork, title/artists, size + last played, guarded delete with row progress, handled taps with keyboard open) with pull-to-refresh and mini-player end clearance, delete confirm dialog |
@@ -1068,10 +1084,10 @@
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/settings/index.ts` | 6 | Barrel (screen + row component) |
-| `src/features/settings/components/SettingsRow.tsx` | 117 | Row inside a section card (no own border/divider): icon tile, label, description, optional count badge, chevron (optional; static when no `onPress`) |
-| `src/features/settings/components/SettingsSection.tsx` | 26 | Labelled group card (small section label above one rounded card; spacing only, no dividers) |
+| `src/features/settings/components/SettingsRow.tsx` | 96 | Row inside a section card (no own border/divider/tile): plain 20px icon, label, description, optional count badge, chevron (optional; static when no `onPress`) |
+| `src/features/settings/components/SettingsSection.tsx` | 26 | Labelled group card (small section label above one borderless popover card; spacing only, no dividers) |
 | `src/features/settings/components/CacheSizePicker.tsx` | 63 | Bottom-sheet cache-size options (200 MB–2 GB, check on saved size) |
-| `src/features/settings/screens/SettingsScreen.tsx` | 312 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; origin tab handed to child screens and restored on return |
+| `src/features/settings/screens/SettingsScreen.tsx` | 272 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; stack back (`router.back()`) to the opening tab |
 
 ## `src/features/song` — 4 files, 432 lines
 

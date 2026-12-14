@@ -64,7 +64,7 @@ const LOGIN = ['(auth)', 'login'];
 const SIGNUP = ['(auth)', 'signup'];
 const CREATE_ADMIN = ['(auth)', 'create-admin'];
 const HOME = ['(tabs)', 'home'];
-const SERVER_SETTINGS = ['(tabs)', 'settings', 'server'];
+const SERVER_SETTINGS = ['settings', 'server'];
 
 const REGISTERED_HREFS = [
   '/server-setup',

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ScrollView, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import {
@@ -13,11 +13,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  parseSettingsOriginTab,
-  resolveSettingsBackHref,
-} from '@/lib/settingsBack';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { apiClient } from '@/api/apiClient';
@@ -64,31 +60,6 @@ export function SettingsScreen() {
     DEFAULT_CACHE_SIZE_BYTES,
   );
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
-
-  // Back returns to the tab this screen was opened from (the header menu
-  // passes it as `from`). Plain router.back() cannot do this: the (tabs)
-  // navigator's default backBehavior ('initialRoute') lands on Home. See
-  // lib/settingsBack. Hardware back shares the handler (mirrors
-  // CollectionScreen).
-  const { from } = useLocalSearchParams<{ from: string }>();
-  const goBack = useCallback(() => {
-    router.navigate(resolveSettingsBackHref(from));
-  }, [from, router]);
-  const goBackRef = useRef(goBack);
-  goBackRef.current = goBack;
-  // This screen's origin tab, handed down to child screens (Server, Meet
-  // the dev) so their Back restores it as this screen's `from` instead of
-  // dropping it (see lib/settingsBack).
-  const originTab = parseSettingsOriginTab(from) ?? 'home';
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        goBackRef.current();
-        return true;
-      });
-      return () => subscription.remove();
-    }, []),
-  );
 
   useFocusEffect(
     useCallback(() => {
@@ -206,7 +177,7 @@ export function SettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
           activeOpacity={0.8}
-          onPress={goBack}
+          onPress={() => router.back()}
           className="h-11 w-11 items-center justify-center rounded-xl border border-white/5 bg-card"
         >
           <Icon as={ArrowLeft} size={24} className="text-foreground" />
@@ -239,15 +210,9 @@ export function SettingsScreen() {
         <SettingsSection label="Server">
           <SettingsRow
             icon={Server}
-            tone="amber"
             label="Server Management"
             description={serverUrl ?? 'Configure your server'}
-            onPress={() =>
-              router.push({
-                pathname: '/settings/server',
-                params: { from: originTab },
-              })
-            }
+            onPress={() => router.push('/settings/server')}
           />
         </SettingsSection>
 
@@ -280,12 +245,7 @@ export function SettingsScreen() {
             icon={Code}
             label="Meet the dev"
             description="Built with love & too much coffee"
-            onPress={() =>
-              router.push({
-                pathname: '/about/developers',
-                params: { from: originTab },
-              })
-            }
+            onPress={() => router.push('/about/developers')}
           />
           <SettingsRow
             icon={Info}

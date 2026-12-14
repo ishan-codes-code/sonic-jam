@@ -10,14 +10,6 @@ import {
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 
-/** Tab the menu was opened from; carried as the `from` param so Back
- *  from Account/Settings returns to this tab (see lib/settingsBack). */
-export type HeaderMenuOrigin = 'home' | 'search' | 'library';
-
-interface HeaderMenuProps {
-  from: HeaderMenuOrigin;
-}
-
 /**
  * Shared far-right header button for Home, Search and Library: a vertical
  * ellipsis opening a dropdown anchored to the button with Account and
@@ -25,7 +17,7 @@ interface HeaderMenuProps {
  * renders through the app-wide PortalHost inside a full-screen overlay,
  * so an outside tap closes it).
  */
-export function HeaderMenu({ from }: HeaderMenuProps) {
+export function HeaderMenu() {
   const router = useRouter();
 
   return (
@@ -40,7 +32,7 @@ export function HeaderMenu({ from }: HeaderMenuProps) {
       <DropdownMenuContent align="end" sideOffset={6}>
         <DropdownMenuItem
           onPress={() =>
-            router.push({ pathname: '/settings/account', params: { from } })
+            router.push('/settings/account')
           }
         >
           <Icon as={User} size={17} className="text-foreground" />
@@ -50,7 +42,7 @@ export function HeaderMenu({ from }: HeaderMenuProps) {
         </DropdownMenuItem>
         <DropdownMenuItem
           onPress={() =>
-            router.push({ pathname: '/settings', params: { from } })
+            router.push('/settings')
           }
         >
           <Icon as={Settings} size={17} className="text-foreground" />

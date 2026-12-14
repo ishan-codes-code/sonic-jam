@@ -47,9 +47,9 @@ export default function TabHeader({ value, setValue }: TabsHeaderProps) {
                 );
             })}
 
-            {/* Far-right menu: Account / Settings, remembers this tab */}
+            {/* Far-right menu: Account / Settings */}
             <View className="flex-1" />
-            <HeaderMenu from="home" />
+            <HeaderMenu />
         </View>
     );
 }

@@ -1,6 +1,6 @@
-import { Redirect } from 'expo-router';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { AdminStorageScreen } from '@/features/server/screens/AdminStorageScreen';
+import { AdminSettingsBounce } from '@/features/server/components/AdminSettingsBounce';
 
 /**
  * Admin-only route guard: a signed-in non-admin (including a missing role,
@@ -10,14 +10,14 @@ import { AdminStorageScreen } from '@/features/server/screens/AdminStorageScreen
  *
  * A root-stack screen (not a tab): tab screens stay mounted, which would
  * keep stale save state, typed secrets, and a dead beforeRemove blocker
- * across visits — and tab-history back navigation instead of Settings.
+ * across visits.
  */
 export default function AdminStorageRoute() {
   const status = useAuthStore((s) => s.status);
   const role = useAuthStore((s) => s.user?.role);
 
   if (status === 'authenticated' && role !== 'admin') {
-    return <Redirect href="/settings" />;
+    return <AdminSettingsBounce />;
   }
   return <AdminStorageScreen />;
 }
