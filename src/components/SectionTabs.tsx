@@ -19,7 +19,7 @@ type SectionTabsProps<TKey extends string> = {
 };
 
 /**
- * Segmented tab switcher shared by Downloads and Manage Songs.
+ * Segmented tab switcher shared by Manage Songs and Users.
  *
  * Styling rule (crash prevention): NO class may be applied conditionally that
  * SETS a CSS variable (e.g. shadow-* sets --tw-shadow-*). The inactive tab

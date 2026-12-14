@@ -1,6 +1,6 @@
-import { Redirect } from 'expo-router';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { AdminUsersScreen } from '@/features/server/screens/AdminUsersScreen';
+import { AdminSettingsBounce } from '@/features/server/components/AdminSettingsBounce';
 
 /**
  * Admin-only route guard: a signed-in non-admin (including a missing role,
@@ -9,15 +9,14 @@ import { AdminUsersScreen } from '@/features/server/screens/AdminUsersScreen';
  * itself reports a stale 403 (demoted mid-session) inline.
  *
  * A root-stack screen (not a tab): tab screens stay mounted, which would
- * keep a stale user list across visits — and tab-history back navigation
- * instead of Settings.
+ * keep a stale user list across visits.
  */
 export default function AdminUsersRoute() {
   const status = useAuthStore((s) => s.status);
   const role = useAuthStore((s) => s.user?.role);
 
   if (status === 'authenticated' && role !== 'admin') {
-    return <Redirect href="/settings" />;
+    return <AdminSettingsBounce />;
   }
   return <AdminUsersScreen />;
 }

@@ -38,7 +38,6 @@ import {
   Inter_700Bold
 } from '@expo-google-fonts/inter';
 import { NAV_THEME } from '@/lib/theme';
-import MiniplayerScreen from '@/features/miniplayer/screens/MiniplayerScreen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useVersionStore } from '@/features/app-validations/store/versionStore';
 import { MaintenanceScreen } from '@/features/app-validations/screens/MaintenanceScreen';
@@ -231,15 +230,25 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       queryClient.removeQueries({ queryKey: ['home'] });
       void clearAllHomeSections();
     }
-    dispatchNav(
-      router,
-      authGuardAction({
-        authStatus: status,
-        serverStatus,
-        setupPending,
-        segments,
-      }),
-    );
+    const action = authGuardAction({
+      authStatus: status,
+      serverStatus,
+      setupPending,
+      segments,
+    });
+    if (action?.method === 'replace' && action.href === '/login') {
+      // replace() swaps only the top entry: pop any pushed stack screens
+      // first (Settings/Account/Server/Meet the dev and the admin screens
+      // live in the root Stack above (tabs)), so no stale authenticated
+      // screen stays reachable by Back after sign-out or a server switch.
+      // Playback was already stopped above, which also clears the
+      // miniplayer (it unmounts with the authenticated tree). Skip the
+      // dismiss when already at the first screen (canDismiss() false).
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
+    }
+    dispatchNav(router, action);
   }, [status, serverStatus, setupPending, segments, router, stop, queryClient]);
 
   // The loader covers only genuine auth initialization on a ready
@@ -259,12 +268,11 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
           <ActivityIndicator size="large" color={"#FFD54F"} />
         </View>
       )}
-      {status === 'authenticated' && (
-        <>
-          <MiniplayerScreen />
-          <PlaybackSync />
-        </>
-      )}
+      {/* PlaybackSync stays at the root (it must run on root-stack
+          screens too); the miniplayer lives in (tabs)/_layout so it only
+          shows on screens with the bottom tab bar and is covered by
+          root-stack screens sliding over (tabs). */}
+      {status === 'authenticated' && <PlaybackSync />}
     </>
   );
 }
@@ -466,6 +474,33 @@ export default function RootLayout() {
                           }}
                         />
 
+                        <Stack.Screen
+                          name="settings/index"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
+
+                        <Stack.Screen
+                          name="settings/account"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
+
+                        <Stack.Screen
+                          name="settings/server"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
+
+                        <Stack.Screen
+                          name="about/developers"
+                          options={{
+                            animation: 'slide_from_right',
+                          }}
+                        />
 
                       </Stack>
                     </AuthGuard>

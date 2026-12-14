@@ -21,7 +21,7 @@ import { buildPlayPayload } from '../utils/playPayload';
 import { getListArtworkUrl } from '../utils/artwork';
 import { Image as ExpoImage } from 'expo-image';
 import { HistorySongCard } from '@/features/history/components/HistorySongCard';
-import { ProfileAvatar } from '@/features/profile/components';
+import { HeaderMenu } from '@/components/ui/header-menu';
 import SearchSourceChips from '../components/SearchSourceChips';
 import SearchResultsSkeleton from '../components/SearchResultsSkeleton';
 import { CleanedSearchResult } from '../types';
@@ -147,11 +147,8 @@ export default function SearchScreen() {
         <SafeAreaView className="flex-1 bg-background">
             {/* ── Header ─────────────────────────────────────────────────────── */}
             <View className="px-4 pt-2 pb-6 flex-row items-center justify-between">
-                <View className="flex-row items-center gap-2">
-                    <ProfileAvatar size={36} />
-
-                    <Text variant="h1" className="text-2xl font-display text-foreground">Search</Text>
-                </View>
+                <Text variant="h1" className="text-2xl font-display text-foreground">Search</Text>
+                <HeaderMenu />
             </View>
 
             {/* ── Search input (no auto-focus: the keyboard opens on tap) ────── */}

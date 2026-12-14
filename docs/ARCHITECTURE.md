@@ -235,6 +235,106 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign follow-up 4, review fixes):
+  Cache-size picker is disabled until the persisted preference hydrates (the
+  provisional default can no longer suppress a real selection); Clear cache
+  now waits (bounded poll of the sync native getters) until the player
+  reports idle with an empty queue before deleting, and its toast reports
+  "Cache clearing requested" because @rntp/player 5.13 `clearCache()` is
+  fire-and-forget with no completion acknowledgement. Meet-the-dev social
+  links keep a transparent 44px touch target. Doc corrections: cacheSize
+  tree line no longer claims an apply decision; inventory `playerSetup` /
+  `cacheSizeStorage` rows state selection only saves (no `recreatePlayer()`;
+  callers handle server switching and dead-player recovery).
+- Structural delta (feat/settings-redesign follow-up 3, miniplayer placement):
+  AuthGuard's pre-login `dismissAll()` is gated on `router.canDismiss()` (skipped
+  when already at the first screen). `MiniplayerScreen` moved from the root
+  AuthGuard into `(tabs)/_layout` under the same authenticated-only condition
+  (`PlaybackSync` stays in AuthGuard): the miniplayer now renders only inside
+  the tab-bar navigator, so root-stack screens sliding over `(tabs)` cover it
+  during their transition with no pathname hiding; playback itself is
+  unaffected. Settings, Account, Server, Meet the dev and the admin screens
+  dropped their miniplayer bottom clearance (110px padding / 118px footprint)
+  for safe-area bottom inset + spacing; tab screens, collections and song
+  pages keep their clearance. No transition changes. Working tree:
+  **338 files, 49,939 lines**. Suites 760 green, `tsc --noEmit` clean.
+- Structural delta (feat/settings-redesign follow-up 2, native stack transition):
+  Settings, Account, Server and Meet the dev moved from hidden `(tabs)` routes to
+  root-Stack screens (`app/settings/*`, `app/about/developers`, same URLs),
+  registered with `animation: 'slide_from_right'` like admin-users; hidden tab
+  entries removed (collections/[id] and song/[id] registrations and behaviour
+  unchanged, detail-push tab interpolator retained for them). The tab-era back
+  workaround is deleted (`lib/settingsBack`, header-menu/settings-row `from`
+  params, custom BackHandlers): back is `router.back()` everywhere, except
+  Server's hardware back still cancels a pending switch confirmation first.
+  Stack-breakage fixes: admin route guards bounce via
+  `server/components/AdminSettingsBounce` (pop to the Settings entry already in
+  the stack; `replace('/settings')` only when nothing to pop to) so no duplicate
+  Settings is stacked, and AuthGuard `dismissAll()`s before its login replace so
+  sign-out and server-switch leave no stale screen reachable by Back (the paired
+  `stop()` clears playback and the miniplayer). Guard segment tests use
+  root-stack shapes. Row icons are plain ~20px glyphs (no tiles) on Settings,
+  Server and Meet the dev; `SettingsRow.tone` (amber server row) removed, badge
+  kept. Content cards on those three screens are borderless `bg-popover`;
+  inputs, buttons, notice banners, and the dropdown keep borders. Working tree:
+  **338 files, 49,927 lines**. Suites 760 green, `tsc --noEmit` clean.
+- Structural delta (feat/settings-redesign follow-up, dropdown/popover/cache/back):
+  +`components/ui/dropdown-menu.tsx` (182, react-native-reusables-style wrapper over
+  `@rn-primitives/dropdown-menu` in the alert-dialog pattern; `Content` renders
+  inside a full-screen `Overlay` so an outside tap closes it); `header-menu.tsx`
+  rebuilt on the wrapper with no direct primitive imports (items, end alignment,
+  and `from` behaviour unchanged). Dark `popover` token raised to 9% lightness
+  (`global.css` + `lib/theme.ts`); dropdown content and the `SettingsSection`
+  card surface use `bg-popover` (`background`/`card` untouched). Cache-size
+  selection now only saves the preference (info toast "Cache size saved. Applies
+  after the app is fully closed.", error toast on save failure): the
+  stop/recreate/confirm apply path and `cacheSizeApplyAction` (+ its tests) are
+  deleted; the shared in-flight `setupPlayer()` and the stop-first Clear cache
+  flow are unchanged. Back chain: Settings passes its origin tab to Server and
+  Meet the dev, and both hand it back as `from` when returning to Settings
+  (`lib/settingsBack` gains `parseSettingsOriginTab`/`settingsBackRoute`, loses
+  the unused 'account' origin; Server hardware back still cancels a pending
+  switch confirmation first; tab backBehavior unchanged). Working tree:
+  **338 files, 50,081 lines**. Suites 760 green, `tsc --noEmit` clean.
+- Structural delta (feat/settings-redesign commit 3, remove Downloads):
+  Tabs are now Home/Search/Library. Deleted the `(tabs)/processing` route +
+  tab and the screen-only processing code (`ProcessingScreen`,
+  `ProcessingJobCard`, `useProcessingJobs`, `useJobActions`, section types,
+  `utils/song.ts`, the feature barrel; `getDisplayStatus` removed from
+  `utils/progress.ts`). Kept deliberately: `useJobStore`, job polling
+  (`pollingResolver`, `jobResolver`, playlist/list pending services), and
+  `useJobProgress` + `utils/progress.ts` (the player loading indicator reads
+  them via `PlaybackLoadingIndicator`). Comments that named the
+  Processing/Downloads tab now describe the shared job store. Working tree:
+  **337 files, 49,956 lines**.
+- Structural delta (feat/settings-redesign commit 2, Settings/Account/cache):
+  +`components/ui/confirm-dialog.tsx` (66, shared confirm dialog) +
+  `playback/utils/cacheSize.ts` (66, tested pure rules) +
+  `playback/services/cacheSizeStorage.ts` (37, `@sonic_cache_size_bytes`
+  per-device preference) + `settings/components/SettingsSection.tsx` (26,
+  labelled divider-free group cards) + `CacheSizePicker.tsx` (63, bottom-sheet
+  options). `playerSetup` reads the persisted size and shares one in-flight
+  setup across concurrent callers (114→139); `SettingsRow` became an
+  in-card row (93→117); Settings is grouped Playback/Server/Admin/About with
+  the Account row removed; Account is initial+name+email+confirmed sign-out.
+  Native verification (@rntp/player 5.13.0 Android `TrackPlayerModule` /
+  `TrackPlayerPlaybackService` / `MainThreadMediaController`): setup stores a
+  new `PlayerConfig`, but the `SimpleCache` is built once in service
+  `onCreate` and `destroy()` only releases the controller, so a new size is
+  not guaranteed live in-process — UI copy: "Applies after the app is fully
+  closed" (no applied claim, no space-used figure). `clearCache()` removes
+  every key on a background thread with no player coordination (current-song
+  spans included), so Clear cache stops playback first (owner-approved).
+  Suites 764 green, `tsc --noEmit` clean.
+- Structural delta (feat/settings-redesign commit 1, header menu):
+  +`components/ui/header-menu.tsx` (66, shared ellipsis dropdown over
+  `@rn-primitives/dropdown-menu`: Account/Settings with `from` origin param) +
+  `lib/settingsBack.ts` (57, origin-tab back resolution);
+  -`features/profile/components/` (`ProfileAvatar`; its only callers were the
+  Home/Search/Library headers, now carrying the far-right HeaderMenu).
+  Settings/Account/Server/Developers back navigates to the origin screen via
+  `from` (the (tabs) default `initialRoute` backBehavior made `router.back()`
+  land on Home from Search/Library); CollectionScreen back unchanged.
   Suites 389 green, `tsc --noEmit` clean.
   Working tree: **272 files, 36,738 lines**. Re-baseline the commit hash on commit.
 - Structural delta (perf/navigation-feel, tab transitions): +`lib/tabTransitions.ts`
@@ -824,10 +924,9 @@ src/
 │   │   ├── signup.tsx            # → SignupScreen
 │   │   ├── server-setup.tsx      # → ServerSetupScreen (first-launch entry + Login review)
 │   │   └── setup-wizard.tsx      # → SetupWizardScreen (first-launch backend setup)
-│   └── (tabs)/
-│       ├── _layout.tsx           # custom tab bar + hidden-route registration
+│   ├── (tabs)/
+│       ├── _layout.tsx           # custom tab bar + hidden detail routes + MiniplayerScreen (authenticated only)
 │       ├── library.tsx           # → LibraryScreen
-│       ├── processing.tsx        # → ProcessingScreen
 │       ├── home/
 │       │   ├── _layout.tsx       # feed/recents Tabs (TabHeader top tabBar)
 │       │   ├── index.tsx         # → HomeFeedScreen (+ play wiring)
@@ -835,16 +934,16 @@ src/
 │       ├── search/
 │       │   ├── _layout.tsx       # nested stack shell
 │       │   └── index.tsx         # → SearchScreen (single screen)
-│       ├── settings/
-│       │   ├── index.tsx         # → SettingsScreen (hub, hidden tab)
-│       │   ├── account.tsx       # → ProfileScreen (existing, hidden tab)
-│       │   └── server.tsx        # → ServerManagementScreen (hidden tab)
 │       ├── collections/
 │       │   └── [id].tsx          # → CollectionScreen (hidden tab)
 │       ├── song/
 │       │   └── [id].tsx          # → SongDeepLinkRouteScreen (hidden tab)
-│       └── about/
-│           └── developers.tsx    # → DeveloperScreen (hidden tab)
+│   ├── settings/
+│   │   ├── index.tsx         # → SettingsScreen (root stack, slide_from_right)
+│   │   ├── account.tsx       # → ProfileScreen
+│   │   └── server.tsx        # → ServerManagementScreen
+│   └── about/
+│       └── developers.tsx    # → DeveloperScreen (root stack)
 ├── components/                   # shared UI (21 files)
 │   ├── AnimatedPressable.tsx     # reanimated pressable primitive
 │   ├── AudioWave.tsx             # audio waveform visual
@@ -854,14 +953,14 @@ src/
 │   ├── marqueeDecision.ts        # marquee overflow decision (+ .test.ts)
 │   ├── RemoteSongListCard.tsx    # swipeable song row (gesture-handler + haptics)
 │   ├── SectionTabs.tsx           # generic segmented tab switcher
-│   └── ui/                       # shadcn-style primitives over @rn-primitives (12 files)
-│       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx
-│       ├── dialog.tsx  icon.tsx  input.tsx
+│   └── ui/                       # shadcn-style primitives over @rn-primitives (15 files)
+│       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx  confirm-dialog.tsx
+│       ├── dialog.tsx  dropdown-menu.tsx  header-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
 ├── lib/                          # cross-cutting helpers (4 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
-│   └── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
+│   ├── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
 └── features/                     # vertical feature slices (19 features, 277 files)
 ```
@@ -937,13 +1036,14 @@ src/features/
 │   ├── constants.ts              # layout metrics leaf (tab-bar offset, card height, list padding)
 │   ├── hooks/useMiniplayerSwipe.ts  # UI-thread text-block swipe (next/previous)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio + lists (89 files, largest slice)
+├── playback/                     # audio engine + queue + radio + lists (92 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
 │   ├── utils/queueSnapshotCache.ts (+ .test.ts)  utils/seekHold.ts (+ .test.ts)
 │   ├── utils/playerGradient.ts (+ .test.ts)  utils/songArtworkUri.ts
 │   ├── utils/playOrder.ts (+ .test.ts)  # app-owned shuffle planning
+│   ├── utils/cacheSize.ts (+ .test.ts)  # cache-size options/parse + labels
 │   ├── utils/listQueue.ts (+ .test.ts)  # list-mode payloads + tap planning
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
@@ -959,7 +1059,7 @@ src/features/
 │   ├── screens/PlayerScreen.tsx
 │   ├── services/index.ts  services/jobResolver.ts  services/jobCancellation.ts
 │   ├── services/nativeSync.ts (+ .test.ts)  services/playlistPendingService.ts (+ .test.ts)
-│   ├── services/rateLimit.ts (+ .test.ts)  services/playerSetup.ts
+│   ├── services/rateLimit.ts (+ .test.ts)  services/playerSetup.ts  services/cacheSizeStorage.ts
 │   ├── services/pollingResolver.ts  services/repeatManager.ts
 │   ├── services/smartQueueService.ts  services/songCorrectionService.ts
 │   ├── services/trackPlayerService.ts  services/queueLock.ts (+ .test.ts)
@@ -974,13 +1074,11 @@ src/features/
 │       components/PlayerQueueDrawer.tsx  components/PlayerQueueFooter.tsx
 │       components/PlayerQueueHeader.tsx  components/PlayerQueueItem.tsx  components/PlayerSeek.tsx
 │       components/SleepTimerDrawer.tsx  components/SongInfoDrawer.tsx
-├── processing/                   # job-center tab: read-only view over playback jobs (9 files)
-│   ├── index.ts  types/index.ts  hooks/useJobActions.tsx  hooks/useJobProgress.ts
-│   ├── hooks/useProcessingJobs.ts  screens/ProcessingScreen.tsx
-│   ├── components/ProcessingJobCard.tsx  components/SectionTabs.tsx
-│   └── utils/progress.ts  utils/song.ts
-├── profile/                      # account screen (3 files)
-│   ├── components/index.ts  components/ProfileAvatar.tsx  screens/ProfileScreen.tsx
+├── processing/                   # job progress for the player loading indicator (2 files)
+│   ├── hooks/useJobProgress.ts   # per-job fake-progress ticker
+│   └── utils/progress.ts         # time-based getFakeProgress()
+├── profile/                      # account screen (1 file)
+│   └── screens/ProfileScreen.tsx
 ├── search/                       # search + history/recents (25 files)
 │   ├── index.ts  types/index.ts  api/itunes.api.ts  api/ytmSearch.api.ts
 │   ├── store/searchPrefsStore.ts  hooks/useRecentSongs.ts
@@ -1004,8 +1102,9 @@ src/features/
 │   ├── utils/serverSwitch.ts  # shared performServerSwitch()
 │   ├── utils/setupNavigation.ts  utils/setupNavigation.test.ts  # guard decisions
 │   └── utils/sessionGeneration.ts  # refresh invalidation counter
-├── settings/                     # Settings hub (3 files)
-│   ├── index.ts  components/SettingsRow.tsx  screens/SettingsScreen.tsx
+├── settings/                     # Settings hub (5 files)
+│   ├── index.ts  components/SettingsRow.tsx  components/SettingsSection.tsx
+│   ├── components/CacheSizePicker.tsx  screens/SettingsScreen.tsx
 └── song/                         # deep links + sharing (4 files)
     ├── screens/SongDeepLinkRouteScreen.tsx  utils/shareSong.ts
     └── utils/shareLink.ts (+ .test.ts)  # external-id link builders + picker

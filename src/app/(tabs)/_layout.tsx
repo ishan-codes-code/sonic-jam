@@ -1,4 +1,4 @@
-import { Download, Home, Library, Search } from 'lucide-react-native';
+import { Home, Library, Search } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Easing, Pressable, StyleSheet, View } from 'react-native';
 
@@ -18,6 +18,8 @@ import {
   TAB_SWITCH_TRANSLATE_Y,
   getActiveTabName,
 } from '@/lib/tabTransitions';
+import MiniplayerScreen from '@/features/miniplayer/screens/MiniplayerScreen';
+import { useAuthStore } from '@/features/auth/store/authStore';
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 
@@ -30,8 +32,6 @@ const TABS = [
   { name: 'home', label: 'Home', Icon: Home },
   { name: 'search', label: 'Search', Icon: Search },
   { name: 'library', label: 'Library', Icon: Library },
-  { name: 'processing', label: 'Downloads', Icon: Download },
-
 ] as const;
 
 // ─── Scene transitions ────────────────────────────────────────────────────────
@@ -206,7 +206,9 @@ function SpotifyTabBar({ state, navigation }: Pick<BottomTabBarProps, 'state' | 
 // ─── Layout ───────────────────────────────────────────────────────────────────
 
 export default function TabLayout() {
+  const isAuthenticated = useAuthStore((s) => s.status === 'authenticated');
   return (
+    <>
     <Tabs
       tabBar={(props) => <SpotifyTabBar state={props.state} navigation={props.navigation} />}
       screenOptions={{
@@ -219,14 +221,15 @@ export default function TabLayout() {
       <Tabs.Screen name="home" />
       <Tabs.Screen name="search" />
       <Tabs.Screen name="library" />
-      <Tabs.Screen name="processing" />
-      <Tabs.Screen name="settings/index" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
-      <Tabs.Screen name="settings/account" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
-      <Tabs.Screen name="settings/server" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="collections/[id]" options={{ href: null, freezeOnBlur: false, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
-      <Tabs.Screen name="about/developers" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="song/[id]" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
 
     </Tabs>
+    {/* Miniplayer lives here (authenticated only, as it did in the root
+        AuthGuard): it shows only on screens with the bottom tab bar, and
+        root-stack screens sliding over (tabs) cover it during their
+        transition. No pathname list. */}
+    {isAuthenticated ? <MiniplayerScreen /> : null}
+    </>
   );
 }

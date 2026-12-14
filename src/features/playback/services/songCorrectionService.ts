@@ -53,7 +53,7 @@ export async function startAudioFix({
   }
   runningFixes.add(songId);
   try {
-    // Visible in the processing tab, like play-flow jobs.
+    // Registered in the shared job store, like play-flow jobs.
     useJobStore.getState().addJob(jobId);
     // Capture before polling so a server switch mid-poll invalidates us.
     const generation = getPollingGeneration();

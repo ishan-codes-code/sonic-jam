@@ -213,9 +213,10 @@ export function usePlayer() {
 
         const { song, playbackToken } = await resolveStream(payload, {
           onJob: (jobId) => {
-            // The job itself is real (the Processing tab tracks it), but the
-            // pending-job pointer and the toast belong to the current op
-            // only: a superseded play must not overwrite the newer op's.
+            // The job itself is real (registered in the shared job store
+            // for the loading indicator), but the pending-job pointer and
+            // the toast belong to the current op only: a superseded play
+            // must not overwrite the newer op's.
             useJobStore.getState().addJob(jobId, { payload });
             if (!isCurrent()) return;
             store.setPendingJobId(jobId);

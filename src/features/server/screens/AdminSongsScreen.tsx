@@ -45,10 +45,9 @@ import { cn } from '@/lib/utils';
 export const AdminSongsScreen = () => {
   const admin = useAdminSongs();
   const insets = useSafeAreaInsets();
-  // Same clearance as the storage screen: the mini player's footprint (56px
-  // tab offset + 62px height above the bottom inset) plus a margin, so it
-  // never covers the last row's delete button at max scroll.
-  const endClearance = 118 + Math.max(insets.bottom, 8) + 16;
+  // Same clearance as the storage screen: safe-area inset + spacing only
+  // (no tab bar/miniplayer on root-stack screens).
+  const endClearance = Math.max(insets.bottom, 8) + 16;
 
   const deleting = admin.deletingId !== null;
   const listLocked = deleting || admin.refreshing;

@@ -280,8 +280,8 @@ function setEntryStatus(run: ListRun, listIndex: number, status: ListEntryStatus
  * the start-track path inserts the result into the initial queue itself,
  * while background and tap paths go through ensureListEntryInserted.
  * `isCurrent` (the starting op's currency check) gates the pending-job
- * pointer: background resolutions register their jobs for the Processing
- * tab but never touch it. `onJob` lets the start path toast the download.
+ * pointer: background resolutions register their jobs in the shared job
+ * store but never touch the pointer. `onJob` lets the start path toast.
  */
 export async function resolveListEntry(
   run: ListRun,

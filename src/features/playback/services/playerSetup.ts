@@ -1,19 +1,23 @@
 import TrackPlayer, { PlayerCommand, type PlayerConfig } from "@rntp/player";
 import { BASE_URL } from "@/api/apiClient";
+import { getStoredCacheSizeBytes } from "./cacheSizeStorage";
 
 let isSetup = false;
+let setupInFlight: Promise<boolean> | null = null;
 
 // Built lazily at setup time (not module scope) so the progress-sync URL
 // uses the runtime-configured server. setupPlayer() runs only after the
 // ServerGuard resolves, guaranteeing BASE_URL is already pointed correctly.
-function buildPlayerConfig(): PlayerConfig {
+// The cache size comes from the per-device Settings preference (default
+// 200 MB when unset/invalid); see cacheSizeStorage.
+function buildPlayerConfig(maxSizeBytes: number): PlayerConfig {
   return {
     contentType: "music",
 
     handleAudioBecomingNoisy: true,
 
     cache: {
-      maxSizeBytes: 200 * 1024 * 1024, // 200 MB
+      maxSizeBytes,
       preloading: {
         window: 2,
       },
@@ -58,12 +62,22 @@ function buildPlayerConfig(): PlayerConfig {
  * dispatches. There is no native completion handle to wait on.
  */
 export async function recreatePlayer(): Promise<boolean> {
+  // Serialize with any in-flight setup: the AsyncStorage read inside
+  // setupPlayer() must not interleave with the destroy below.
+  if (setupInFlight) {
+    try {
+      await setupInFlight;
+    } catch {
+      // setupPlayer() never rejects; belt-and-braces only.
+    }
+  }
   try {
     await TrackPlayer.destroy();
   } catch (error) {
     console.error("[playerSetup] Failed to destroy TrackPlayer:", error);
   }
   isSetup = false;
+  setupInFlight = null;
   const ok = await setupPlayer();
   if (ok) {
     // buildPlayerConfig() resets progressSync headers to {} — restore from
@@ -87,28 +101,39 @@ export async function recreatePlayer(): Promise<boolean> {
   return ok;
 }
 
-export async function setupPlayer(): Promise<boolean> {
-  if (isSetup) return true;
+export function setupPlayer(): Promise<boolean> {
+  if (isSetup) return Promise.resolve(true);
+  // Concurrent callers share one in-flight setup: reading the persisted
+  // cache size adds an await before the native setup, and a second native
+  // setupPlayer() during that window would race the first.
+  if (setupInFlight) return setupInFlight;
 
-  try {
-    await TrackPlayer.setupPlayer(buildPlayerConfig());
+  setupInFlight = (async () => {
+    try {
+      const maxSizeBytes = await getStoredCacheSizeBytes();
+      await TrackPlayer.setupPlayer(buildPlayerConfig(maxSizeBytes));
 
-    TrackPlayer.setCommands({
-      capabilities: [
-        PlayerCommand.PlayPause,
-        PlayerCommand.Next,
-        PlayerCommand.Previous,
-        PlayerCommand.Stop,
-        PlayerCommand.Seek,
-      ],
-    });
+      TrackPlayer.setCommands({
+        capabilities: [
+          PlayerCommand.PlayPause,
+          PlayerCommand.Next,
+          PlayerCommand.Previous,
+          PlayerCommand.Stop,
+          PlayerCommand.Seek,
+        ],
+      });
 
-    isSetup = true;
+      isSetup = true;
 
-    return true;
-  } catch (error) {
-    console.error("[playerSetup] Failed to setup TrackPlayer:", error);
+      return true;
+    } catch (error) {
+      console.error("[playerSetup] Failed to setup TrackPlayer:", error);
 
-    return false;
-  }
+      return false;
+    } finally {
+      setupInFlight = null;
+    }
+  })();
+
+  return setupInFlight;
 }

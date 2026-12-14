@@ -4,65 +4,45 @@ import { ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import AnimatedPressable from '@/components/AnimatedPressable';
-import { cn } from '@/lib/utils';
 
 export interface SettingsRowProps {
   icon: LucideIcon;
   label: string;
   description?: string;
-  onPress: () => void;
-  /** Amber tile for the primary destination, neutral otherwise. */
-  tone?: 'default' | 'amber';
+  /** Omit for a static (non-pressable) row such as the app version. */
+  onPress?: () => void;
   accessibilityLabel?: string;
   /** Count pill before the chevron; shown only when above 0. */
   badge?: number | null;
+  /** Chevron affordance; defaults to shown on pressable rows only. */
+  showChevron?: boolean;
 }
 
+/**
+ * One row inside a SettingsSection card. Rows carry no border or divider
+ * of their own — the section card groups them and spacing separates them.
+ */
 export function SettingsRow({
   icon,
   label,
   description,
   onPress,
-  tone = 'default',
   accessibilityLabel,
   badge = null,
+  showChevron,
 }: SettingsRowProps) {
-  const isAmber = tone === 'amber';
+  const chevronShown = showChevron ?? onPress !== undefined;
 
-  return (
-    <AnimatedPressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      className="mb-2.5 w-full flex-row items-center gap-3.5 rounded-2xl border border-muted bg-card px-[18px] py-4"
-      feedback="timing"
-      pressedOpacity={0.75}
-      scaleTo={0.98}
-    >
-      <View
-        className={cn(
-          'h-9 w-9 items-center justify-center rounded-[10px] border',
-          isAmber
-            ? 'border-amber-300/15 bg-amber-300/[0.07]'
-            : 'border-muted bg-card',
-        )}
-      >
-        <Icon
-          as={icon}
-          className={isAmber ? 'text-amber-300' : 'text-foreground'}
-          size={16}
-          strokeWidth={1.8}
-        />
-      </View>
+  const content = (
+    <>
+      <Icon
+        as={icon}
+        className="text-foreground"
+        size={20}
+        strokeWidth={1.8}
+      />
       <View className="flex-1">
-        <Text
-          className={cn(
-            'text-[14px]',
-            isAmber
-              ? 'font-heading-medium text-amber-300'
-              : 'font-semibold text-foreground',
-          )}
-        >
+        <Text className="text-[14px] font-semibold text-foreground">
           {label}
         </Text>
         {description ? (
@@ -82,12 +62,35 @@ export function SettingsRow({
           </Text>
         </View>
       ) : null}
-      <Icon
-        as={ChevronRight}
-        className="text-muted-foreground"
-        size={16}
-        strokeWidth={1.8}
-      />
+      {chevronShown ? (
+        <Icon
+          as={ChevronRight}
+          className="text-muted-foreground"
+          size={20}
+          strokeWidth={1.8}
+        />
+      ) : null}
+    </>
+  );
+
+  const rowClassName =
+    'w-full flex-row items-center gap-3.5 rounded-xl px-3 py-3';
+
+  if (!onPress) {
+    return <View className={rowClassName}>{content}</View>;
+  }
+
+  return (
+    <AnimatedPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      className={rowClassName}
+      feedback="timing"
+      pressedOpacity={0.75}
+      scaleTo={0.98}
+    >
+      {content}
     </AnimatedPressable>
   );
 }

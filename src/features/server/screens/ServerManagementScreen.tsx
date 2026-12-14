@@ -2,9 +2,10 @@ import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { ArrowLeft, Info, Server } from 'lucide-react-native';
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,13 +13,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '@/lib/theme';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useServerSwitch } from '../hooks/useServerSwitch';
 
 export const ServerManagementScreen = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const {
     currentUrl,
     url,
@@ -33,6 +35,26 @@ export const ServerManagementScreen = () => {
   } = useServerSwitch();
 
   const isBusy = phase === 'validating' || phase === 'switching';
+
+  // Hardware back cancels a pending switch confirmation instead of
+  // leaving the screen; in every other phase it falls through to the
+  // default stack back (router.back()).
+  const hardwareBackRef = useRef<() => boolean>(() => false);
+  hardwareBackRef.current = () => {
+    if (phase === 'confirm') {
+      handleCancelConfirm();
+      return true;
+    }
+    return false;
+  };
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        return hardwareBackRef.current();
+      });
+      return () => subscription.remove();
+    }, []),
+  );
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-[#0a0a0a]">
@@ -59,7 +81,7 @@ export const ServerManagementScreen = () => {
         <ScrollView
           contentContainerStyle={{
             paddingHorizontal: 24,
-            paddingBottom: 110,
+            paddingBottom: Math.max(insets.bottom, 8) + 16,
           }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -69,15 +91,13 @@ export const ServerManagementScreen = () => {
           <Text className="mb-3 text-[10px] font-heading-medium uppercase text-muted-foreground">
             Current server
           </Text>
-          <View className="mb-6 w-full flex-row items-center gap-3.5 rounded-2xl border border-muted bg-card px-[18px] py-4">
-            <View className="h-9 w-9 items-center justify-center rounded-[10px] border border-amber-300/15 bg-amber-300/[0.07]">
-              <Icon
-                as={Server}
-                className="text-amber-300"
-                size={16}
-                strokeWidth={1.8}
-              />
-            </View>
+          <View className="mb-6 w-full flex-row items-center gap-3.5 rounded-2xl bg-popover px-[18px] py-4">
+            <Icon
+              as={Server}
+              className="text-foreground"
+              size={20}
+              strokeWidth={1.8}
+            />
             <View className="flex-1">
               <Text
                 className="text-[14px] font-semibold text-foreground"

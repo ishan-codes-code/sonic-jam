@@ -317,8 +317,8 @@ function getOrPollJob<S, T>(
 ): Promise<PlaylistPendingResolved<S>> {
   const inFlight = run.jobs.get(entry.jobId);
   if (inFlight) return inFlight;
-  // First poller registers the job (Processing tab shows progress via the
-  // shared poller's store writes); joiners reuse the same promise.
+  // First poller registers the job in the shared job store (the loading
+  // indicator reads progress from there); joiners reuse the same promise.
   run.deps.registerJob(entry.jobId, entry.songId);
   const created = run.deps.pollJob(entry.jobId, () =>
     !isPlaylistRunCurrent(run),
@@ -478,8 +478,8 @@ async function runEntryPipeline<S, T>(
 
 /**
  * Fire-and-forget background resolution: join (or start) the entry pipeline.
- * Silent on failure and cancellation — the entry retries when tapped, and
- * the Processing tab shows the shared job state. Never throws, never touches
+ * Silent on failure and cancellation — the entry retries when tapped; the
+ * shared job store holds the job state. Never throws, never touches
  * a superseded run's queue.
  */
 export function resolvePlaylistEntryInBackground<S, T>(
