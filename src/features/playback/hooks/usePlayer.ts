@@ -23,6 +23,10 @@ import { createPlaybackTrack } from "../utils/playbackHelpers";
 import { freshTapTarget } from "../utils/streamHelpers";
 import { cancelPlaylistResolution } from "../services/playlistPendingService";
 import {
+  cancelListQueueWork,
+  resetListQueue,
+} from "../services/listQueueService";
+import {
   currentPlayOpId,
   nextPlayOpId,
   queueOpLock,
@@ -36,12 +40,14 @@ import {
 } from "../services/pollingResolver";
 import { useQueueActions } from "./useQueueActions";
 import { usePlaylistPlayback } from "./usePlaylistPlayback";
+import { useListPlayback } from "./useListPlayback";
 import { useTransport } from "./useTransport";
 
 // ── Playback command center (composition) ──────────────────────────
 // Owns: play-mode setup helpers (ensureSetup/tryRebuild/ensureNativeQueue),
 // the single-song play() flow, stop()/session reset, and composition of
-// the split hooks (queue actions, playlist playback, transport). All
+// the split hooks (queue actions, playlist playback, list playback,
+// transport). All
 // module-level singletons (queue lock/ticket chain, manual media-id
 // sequence, playlist run) live in services/queueLock.ts and
 // services/playlistPendingService.ts — never per-hook copies.
@@ -108,8 +114,25 @@ export function usePlayer() {
 
   const { playNext, addToQueue, removeFromQueue, removeFromQueueBySongId } =
     useQueueActions({ ensureSetup, tryRebuild, ensureNativeQueue });
-  const { playPlaylist, skipToPlaylistIndex, toggleShuffle } =
-    usePlaylistPlayback({ ensureSetup, tryRebuild, ensureNativeQueue });
+  const {
+    playPlaylist,
+    skipToPlaylistIndex,
+    toggleShuffle: togglePlaylistShuffle,
+  } = usePlaylistPlayback({ ensureSetup, tryRebuild, ensureNativeQueue });
+  const { playList, skipToListIndex, toggleListShuffle } = useListPlayback({
+    ensureSetup,
+    tryRebuild,
+    ensureNativeQueue,
+  });
+  // One setting, two reorder cores: the active mode owns the reorder; with
+  // no playlist or list playing both arms just flip the setting.
+  const toggleShuffle = useCallback(async () => {
+    if (usePlaybackStore.getState().queueType === "list") {
+      await toggleListShuffle();
+    } else {
+      await togglePlaylistShuffle();
+    }
+  }, [toggleListShuffle, togglePlaylistShuffle]);
   const {
     pause,
     resume,
@@ -145,16 +168,27 @@ export function usePlayer() {
 
         const shouldPreserveQueue = options?.preserveQueue ?? true;
         const isPlaylistActive =
-          store.queueType === "playlist" || store.playlistMeta !== null;
+          store.queueType === "playlist" ||
+          store.playlistMeta !== null ||
+          store.queueType === "list" ||
+          store.listMeta !== null;
         const forceQueueReplacement = !shouldPreserveQueue || isPlaylistActive;
 
         if (forceQueueReplacement) {
+          // Both calls: reset alone does not bump the radio generation, so
+          // an in-flight handoff fetch could otherwise commit stale tracks
+          // into this new play's queue.
+          cancelSmartQueueWork();
           resetSmartQueueRadio();
           store.setQueueType("radio");
           store.clearPlaylistMeta();
+          store.clearListMeta();
           // Stop playlist pending-track resolutions: the queue they would
           // insert into is gone, and their tracks belong to no live run.
           cancelPlaylistResolution();
+          // Same for list-mode resolutions (waiting entries + run).
+          cancelListQueueWork();
+          resetListQueue();
           // ✅ Clear the lock too so stale ops don't run after a hard reset
           queueOpLock.current = Promise.resolve();
 
@@ -164,6 +198,8 @@ export function usePlayer() {
         }
 
         const ok = await ensureSetup();
+        // Superseded during setup: stay silent — the error belongs to no live op.
+        if (!isCurrent()) return undefined;
         if (!ok) {
           store.setPendingJobId(null);
           store.setError("Player setup failed");
@@ -172,11 +208,16 @@ export function usePlayer() {
 
         if (forceQueueReplacement) {
           store.clearPlaylistMeta();
+          store.clearListMeta();
         }
 
         const { song, playbackToken } = await resolveStream(payload, {
           onJob: (jobId) => {
+            // The job itself is real (the Processing tab tracks it), but the
+            // pending-job pointer and the toast belong to the current op
+            // only: a superseded play must not overwrite the newer op's.
             useJobStore.getState().addJob(jobId, { payload });
+            if (!isCurrent()) return;
             store.setPendingJobId(jobId);
             toastImperative.show({
               type: "info",
@@ -187,6 +228,8 @@ export function usePlayer() {
           },
         });
 
+        // Superseded while resolving: leave the newer op's pending job alone.
+        if (!isCurrent()) return undefined;
         store.setPendingJobId(null);
         const track = await createPlaybackTrack(song, playbackToken, {
           isManualAdd: true,
@@ -296,7 +339,7 @@ export function usePlayer() {
           store.setCurrentSong(song, currentTrack);
           store.setDuration(song.duration);
         }
-        store.notifyQueueUpdate();
+        if (isCurrent()) store.notifyQueueUpdate();
         if (isCurrent() && !tappedActiveSong) {
           if (forceQueueReplacement) {
             // No kill-block ran above on this path (the queue was cleared
@@ -319,6 +362,9 @@ export function usePlayer() {
         return track;
       } catch (error: any) {
         if (isJobPollingCancelled(error)) return undefined;
+        // Superseded: no error, no toast, and the newer op's pending job id
+        // stays untouched.
+        if (!isCurrent()) return undefined;
         console.error("[usePlayer] play error:", error);
         store.setPendingJobId(null);
         store.setError(error?.message ?? "Failed to play song");
@@ -346,6 +392,9 @@ export function usePlayer() {
     // with the native queue, like server switch and admin reset already do.
     cancelSmartQueueWork();
     resetSmartQueueRadio();
+    // Same for list mode: waiting entries and the run die with the session.
+    cancelListQueueWork();
+    resetListQueue();
     // Invalidate in-flight job polls (e.g. a correction resolving): without
     // this a poll that completes after the reset passes the worker's
     // generation check and writes trackMap + toasts into the dead session.
@@ -368,6 +417,7 @@ export function usePlayer() {
   return {
     play,
     playPlaylist,
+    playList,
     playNext,
     addToQueue,
     removeFromQueue,
@@ -381,6 +431,7 @@ export function usePlayer() {
     skipToPreviousItem,
     skipToIndex,
     skipToPlaylistIndex,
+    skipToListIndex,
     toggleShuffle,
     toggleRepeatMode,
     syncSleepTimer,

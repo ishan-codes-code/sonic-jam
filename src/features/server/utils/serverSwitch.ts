@@ -9,6 +9,10 @@ import {
   cancelSmartQueueWork,
   resetSmartQueueRadio,
 } from '@/features/playback/services/smartQueueService';
+import {
+  cancelListQueueWork,
+  resetListQueue,
+} from '@/features/playback/services/listQueueService';
 import { useJobStore } from '@/features/playback/store/useJobStore';
 import type { QueryClient } from '@tanstack/react-query';
 import { clearAllHomeSections } from '@/features/home/utils/homeSectionStorage';
@@ -49,6 +53,8 @@ export async function performServerSwitch(
   cancelPlaylistResolution();
   cancelSmartQueueWork();
   resetSmartQueueRadio();
+  cancelListQueueWork();
+  resetListQueue();
   useJobStore.getState().clearJobs();
   resetPlaybackRecovery();
 

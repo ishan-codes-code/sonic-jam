@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePlaybackStore, usePlayer } from "@/features/playback";
 import TrackPlayer, { Event } from "@rntp/player";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
+import { useListQueueStore } from "../store/useListQueueStore";
 import { useBottomSheet } from "@/features/drawer";
 import { Shuffle, Timer } from "lucide-react-native";
 import type { PlaybackTrack } from "../types";
@@ -23,6 +24,10 @@ import {
 } from "../utils/queueDrawerHelpers";
 import { isManualSource } from "../utils/playOrder";
 import { syncPlaylistPlayOrderAfterDrawerMove } from "../services/playlistReorder";
+import {
+  syncListPlayOrderAfterDrawerMove,
+  topUpActiveListResolveWindow,
+} from "../services/listQueueService";
 import {
   getCachedQueueSnapshot,
   setCachedQueueSnapshot,
@@ -75,6 +80,7 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const insets = useSafeAreaInsets();
 
   const smartTracks = useSmartQueueStore((s) => s.tracks);
+  const listEntries = useListQueueStore((s) => s.entries);
   const { toggleShuffle } = usePlayer();
   const { open } = useBottomSheet();
   const isShuffleEnabled = usePlaybackStore((state) => state.shuffleEnabled);
@@ -117,7 +123,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
           await TrackPlayer.moveMediaItem(liveIndex, destinationIndex);
           await TrackPlayer.skipToIndex(destinationIndex);
           await TrackPlayer.play();
+          // Each arm no-ops unless its own mode is active.
           await syncPlaylistPlayOrderAfterDrawerMove();
+          await syncListPlayOrderAfterDrawerMove();
         }
       } catch (e) {
         console.error("[PlayerQueueDrawer] Failed to skip/move track:", e);
@@ -178,6 +186,10 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         }
         await TrackPlayer.removeMediaItem(liveIndex);
         usePlaybackStore.getState().notifyQueueUpdate();
+        // Removing upcoming songs frees window slots (removing every one
+        // must not strand playback at the end of the live queue). No-ops
+        // outside list mode.
+        topUpActiveListResolveWindow();
       } catch (e) {
         console.error("[PlayerQueueDrawer] Failed to remove track:", e);
       }
@@ -250,7 +262,8 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
 
   const isRadio = queueType === "radio";
   // Native order is the play order (shuffle is app-owned now), so headers
-  // only split radio queues — playlist and manual queues list Up next.
+  // only split radio queues — playlist, list, and manual queues list Up
+  // next. List songs are never labeled radio.
   const showManualHeader = isRadio && manualCount > 0;
   const showRadioHeader =
     isRadio &&
@@ -264,8 +277,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         queueType,
         upcomingCount: upcomingQueue.length,
         smartTracks,
+        listEntries,
       }),
-    [queueType, upcomingQueue.length, smartTracks],
+    [queueType, upcomingQueue.length, smartTracks, listEntries],
   );
 
   const ListHeaderComponent = useMemo(
@@ -373,9 +387,9 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
           className="flex-row gap-3 border-t border-white/10 bg-[#121214] p-4"
           style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
-          {/* Playlist queues only: shuffle is app-owned playlist order now,
+          {/* Playlist and list queues only: shuffle is app-owned order now,
               so radio and manual queues get no button. */}
-          {queueType === "playlist" && (
+          {(queueType === "playlist" || queueType === "list") && (
             <TouchableOpacity
               onPress={toggleShuffle}
               activeOpacity={0.8}

@@ -22,6 +22,8 @@ export function getSkipNextState(args: {
   repeatMode: ExtendedRepeatMode;
   queueType: QueueType;
   smartTracks: readonly { status: string }[];
+  /** Waiting list entries (list mode only; empty otherwise). */
+  listEntries?: readonly { status: string }[];
 }): SkipNextState {
   const { queueLength, repeatMode, queueType, smartTracks } = args;
   if (queueLength <= 0) return "disabled";
@@ -47,6 +49,22 @@ export function getSkipNextState(args: {
       if (track.status === "ready") hasReady = true;
     }
     if (hasReady) return "enabled";
+  }
+
+  // List mode likewise: list entries still resolving (or waiting their turn
+  // in the serial resolve chain) mean a next song is coming. Ready entries
+  // are already committed to the native queue, and failed ones are skipped —
+  // neither keeps the button alive.
+  if (queueType === "list") {
+    for (const entry of args.listEntries ?? []) {
+      if (
+        entry.status === "waiting" ||
+        entry.status === "resolving" ||
+        entry.status === "inserting"
+      ) {
+        return "loading";
+      }
+    }
   }
 
   return "disabled";

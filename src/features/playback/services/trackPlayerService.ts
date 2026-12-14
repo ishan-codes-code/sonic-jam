@@ -6,6 +6,7 @@ import TrackPlayer, {
 } from "@rntp/player";
 import { RepeatManager } from "./repeatManager";
 import { handleSmartQueueMediaTransition } from "./smartQueueService";
+import { handleListQueueMediaTransition } from "./listQueueService";
 import { syncPlayerFromNative, syncTrackMetadata } from "./nativeSync";
 
 // This file MUST be a separate module registered with RNTP.
@@ -85,6 +86,7 @@ async function handleMediaItemTransition(event: MediaItemTransitionEvent) {
     await syncPlayerFromNative();
 
     await handleSmartQueueMediaTransition();
+    await handleListQueueMediaTransition();
   } catch (error) {
     console.error("[TrackPlayerService] Failed to sync track change:", error);
   }

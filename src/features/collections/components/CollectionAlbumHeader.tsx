@@ -124,8 +124,9 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
     // Fine-grained selectors so the header only re-renders when these two
     // values change — not on every position tick.
     const playlistMeta = usePlaybackStore(s => s.playlistMeta);
+    const listMeta = usePlaybackStore(s => s.listMeta);
     const status = usePlaybackStore(s => s.status);
-    const isThisPlaying = playlistMeta?.playlistId === collection.id
+    const isThisPlaying = (playlistMeta?.playlistId === collection.id || listMeta?.listId === collection.id)
         && (status === 'playing' || status === 'loading' || status === 'paused');
 
     // Shared shuffle setting (same toggle as the queue drawer button).
@@ -183,8 +184,8 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
                 </View>
             </Animated.View>
 
-            {/* ── Controls (playlist only) ──────────────────────────────── */}
-            {collection.type === 'playlist' && (
+            {/* ── Controls (playlists + albums) ─────────────────────────── */}
+            {(collection.type === 'playlist' || collection.type === 'album') && (
                 <Animated.View className={"flex-row items-center gap-5 mt-6 w-full"} style={controlsStyle}>
 
                     {/* Primary play / now-playing pill */}
@@ -210,20 +211,19 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
                         </AnimatedPressable>
                     )}
 
-                    {/* Shuffle is local-playlist only for now (mixes and
-                        albums shuffle in the next PR); share/more hide for
-                        mixes only, as before. */}
-                    {!collection.isMix && !collection.isRemote && (
-                        <AnimatedPressable
-                            disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}
-                            accessibilityRole="button"
-                            accessibilityLabel={shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on"}
-                            accessibilityState={{ selected: shuffleEnabled, disabled: collection.tracks.length === 0 }}>
-                            <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
-                        </AnimatedPressable>
-                    )}
+                    {/* Shuffle shows for every list with tracks (playlists,
+                        albums, mixes share the one setting); share/more stay
+                        hidden where they are today (mixes, and albums — whose
+                        menu has no actions). */}
+                    <AnimatedPressable
+                        disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}
+                        accessibilityRole="button"
+                        accessibilityLabel={shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on"}
+                        accessibilityState={{ selected: shuffleEnabled, disabled: collection.tracks.length === 0 }}>
+                        <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
+                    </AnimatedPressable>
 
-                    {!collection.isMix && (
+                    {!collection.isMix && collection.type === 'playlist' && (
                         <>
                             <AnimatedPressable disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => shareCollection()}>
                                 <Icon as={Share2} size={20} className="text-foreground" />

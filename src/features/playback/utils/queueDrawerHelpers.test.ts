@@ -152,7 +152,56 @@ describe('shouldShowAddingMore', () => {
     );
   });
 
-  test('hides outside radio mode', () => {
+  test('shows in list mode only while resolving or inserting', () => {
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 1,
+        smartTracks: [],
+        listEntries: [track('waiting'), track('ready')],
+      }),
+      false,
+    );
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 0,
+        smartTracks: [],
+        listEntries: [track('resolving'), track('waiting')],
+      }),
+      true,
+    );
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 0,
+        smartTracks: [],
+        listEntries: [track('inserting')],
+      }),
+      true,
+    );
+    // Ready list entries are already committed — only live work counts.
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 1,
+        smartTracks: [],
+        listEntries: [track('ready'), track('failed')],
+      }),
+      false,
+    );
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 0,
+        smartTracks: [],
+        listEntries: [],
+      }),
+      false,
+    );
+  });
+
+  test('hides outside radio and list mode', () => {
     for (const queueType of ['manual', 'playlist', '']) {
       assert.equal(
         shouldShowAddingMore({

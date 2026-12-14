@@ -80,7 +80,9 @@ export const CollectionScreen = () => {
 
     const currentSong = usePlaybackStore((s) => s.currentSong);
     const playlistMeta = usePlaybackStore((s) => s.playlistMeta);
-    const isThisQueueActive = playlistMeta?.playlistId === collection?.id;
+    const listMeta = usePlaybackStore((s) => s.listMeta);
+    const isThisQueueActive = playlistMeta?.playlistId === collection?.id
+        || listMeta?.listId === collection?.id;
 
     const router = useRouter();
 
@@ -139,7 +141,7 @@ export const CollectionScreen = () => {
         },
     });
 
-    const { play, playPlaylist, playNext, addToQueue, skipToPlaylistIndex, removeFromQueueBySongId } = usePlayer();
+    const { play, playPlaylist, playList, playNext, addToQueue, skipToPlaylistIndex, skipToListIndex, removeFromQueueBySongId } = usePlayer();
 
     const { handlePlay, handleSongPress, handlePlayNext, handleAddToQueue } =
         useCollectionPlayback({
@@ -149,9 +151,11 @@ export const CollectionScreen = () => {
             isThisQueueActive,
             play,
             playPlaylist,
+            playList,
             playNext,
             addToQueue,
             skipToPlaylistIndex,
+            skipToListIndex,
         });
 
     const {

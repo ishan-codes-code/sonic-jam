@@ -662,6 +662,95 @@
   696 green, `tsc --noEmit` clean, lint untouched per task. Playback
   77/14,596. Working tree: **328 files, 46,943 lines**. Re-baseline on
   commit.
+- Structural delta (feat/list-playback, commit 1: stale errors): a
+  superseded `play()`/`playPlaylist()` sets no error, no toast, and clears
+  no newer request's pending job (`usePlayer` 388→399, `usePlaylistPlayback`
+  633→643: currency checks in both catch blocks, after setup, after the
+  stream resolve, in the `onJob` callback, and on queue notifications).
+  Suites 699 green, `tsc --noEmit` clean, lint untouched per task. Playback
+  83/14,762. Working tree: **333 files, 46,693 lines**. Re-baseline on
+  commit.
+- Structural delta (feat/list-playback, commit 2: list playback): albums,
+  remote collections, and mixes play as a list (from the tapped song
+  onwards) through a new list mode that is not radio — no enrichment, no
+  re-seed, no trim, unplayed songs never dropped. +`services/listQueueService.ts`
+  (486, list runs + serial resolve-ahead + pipeline joining, reusing the
+  `playOrder.ts` planners) +`hooks/useListPlayback.ts` (578, `playList` /
+  `skipToListIndex` / list shuffle arm) +`store/useListQueueStore.ts` (54,
+  waiting-entry statuses for skip + drawer) +`utils/listQueue.ts` (114, row
+  payloads incl. mix-never-externalId + tap planner) + test (211, 14); the
+  reorder core generalizes to both modes (`playlistReorder` 198→263,
+  `applyQueueReorder` + `syncQueuePlayOrderAfterDrawerMove`, playlist path
+  behaviour unchanged); new `queueType` `"list"` + `listMeta`
+  (`usePlaybackStore` 207→221, types 206→211); skip-next and the drawer
+  footer follow waiting entries (utils + tests, drawer 411→418 shows the
+  shuffle button for lists and never labels them radio); header controls for
+  albums (Play/Now Playing + shuffle; share/more stay hidden for mixes and
+  albums); collection taps route mixes + remote through the list path
+  (`useCollectionPlayback` 127→107, mix payload builder deleted as
+  subsumed); `usePlayer` 399→435 (composition + list-aware replace/stop +
+  toggle delegation), `usePlaylistPlayback` 643→650 (clears list state);
+  server switch + storage reset cancel list work like radio work. Suites 716
+  green, `tsc --noEmit` clean, lint untouched per task. Playback 88/16,447,
+  collections 10/1,670, server 39/13,040. Working tree: **338 files,
+  48,374 lines**. Re-baseline on commit.
+- Structural delta (feat/list-playback, commit 3: continue into radio):
+  every list (playlists, albums, mixes, shuffled or not) continues into
+  radio when it ends. A transition listener (`hooks/useListQueue.ts` (21),
+  mounted in `PlaybackSync` + the headless service) arms the handoff when
+  ≤2 list songs remain — seeded recommendations resolving in the background
+  while the list keeps its mode and labels — and flips to radio once the
+  last list song is current (run killed, identity cleared, cold start when
+  arming never landed; native repeat loops the list instead, so repeat-one
+  behaves as today). Exclusions by trackKey/youtubeId keep radio from
+  repeating list/queue songs; armed commits pin after all list songs
+  (planner radio flag + insert cap: `playOrder` 636→685 + test 1038→1170
+  (59→65)); handoff decisions pure + tested (`listQueue` 114→272 + test
+  211→369 (14→27)); radio starts from lists/playlists now cancel in-flight
+  radio work first (`useListPlayback` 578→585, `usePlaylistPlayback`
+  650→657 — also closes a stale-commit race); orchestration in the list
+  module (`listQueueService` 486→783; `smartQueueService` untouched).
+  Suites 735 green, `tsc --noEmit` clean, lint untouched per task. Playback
+  89/17,282. Working tree: **339 files, 49,209 lines**. Re-baseline on
+  commit.
+- Structural delta (feat/list-playback fix round, commit A: windowed list
+  resolving + handoff triggers): list mode now resolves only the next
+  `LIST_RESOLVE_WINDOW` (3) unplayed songs in play order eagerly — one serial
+  loop per run (`listQueueService` 783→862), re-planned from a fresh snapshot
+  after every settle; failed entries hold no slot, ready-but-removed entries
+  slide past (removing every upcoming song tops up instead of stranding
+  playback), in-flight entries are never cancelled, taps join the same
+  pipelines. Top-ups fire on transitions (foreground + headless), list taps,
+  shuffle toggles (incl. delayed mid-load applies), drawer reorders/removals,
+  entry landings and failures. Pure pick + tests (`listQueue` 272→367 + test
+  369→518 (27→36)). Drawer "Adding more…" in list mode shows only while an
+  entry is resolving/inserting, not merely waiting (`queueDrawerHelpers`
+  243→244); skip-next still reads waiting entries (a next song is coming), and
+  the handoff seed still walks back past unresolved slots when later songs
+  sit outside the window. `play()`'s force-replacement branch now cancels
+  in-flight radio work beside the reset (`usePlayer` 435→439), so a handoff
+  fetch cannot commit into the new play. The handoff check also runs once a
+  run becomes joinable and after a terminal entry failure (start-on-last-
+  track, one-track lists, last song failing), via optional deps callbacks
+  for playlists (`playlistPendingService` 507→518, `usePlaylistPlayback`
+  657→667; no import cycle); the flip refuses to fire with no resolved seed
+  (all-start-candidates-failed). `useListPlayback` 585→584 (kick replaced by
+  top-ups), drawer 418→425. Suites 744 green, `tsc --noEmit` clean, lint
+  untouched per task. Playback 89/17,646. Working tree: **339 files,
+  49,573 lines**. Re-baseline on commit.
+- Structural delta (feat/list-playback fix round, commit B: repeat-one flip
+  + row-wide exclusions): native repeat no longer blocks the radio flip
+  when the current song is a radio commit (repeat-one on a list song or a
+  manual pick still stays list-locked) — pure classify + block rule with
+  tests (`listQueue` 367→429 + test 518→625 (36→45), `listQueueService`
+  862→901). Handoff exclusions now union the track map with EVERY row
+  identity of the list/playlist (songId/youtubeId/trackKey, resolved or
+  not; the matcher also honors a recommendation's songId when present):
+  rows ride on the runs (`rowIdentities` on both run types,
+  `playlistPendingService` 518→527 via a type-only import, hooks
+  584→589 / 667→672 pass them at start). Suites 753 green, `tsc --noEmit`
+  clean, lint untouched per task. Playback 89/17,873. Working tree:
+  **339 files, 49,800 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -848,13 +937,14 @@ src/features/
 │   ├── constants.ts              # layout metrics leaf (tab-bar offset, card height, list padding)
 │   ├── hooks/useMiniplayerSwipe.ts  # UI-thread text-block swipe (next/previous)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio (83 files, largest slice)
+├── playback/                     # audio engine + queue + radio + lists (89 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
 │   ├── utils/queueSnapshotCache.ts (+ .test.ts)  utils/seekHold.ts (+ .test.ts)
 │   ├── utils/playerGradient.ts (+ .test.ts)  utils/songArtworkUri.ts
 │   ├── utils/playOrder.ts (+ .test.ts)  # app-owned shuffle planning
+│   ├── utils/listQueue.ts (+ .test.ts)  # list-mode payloads + tap planning
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
 │   ├── utils/*.test.ts (skipAvailability, playbackHelpers)
@@ -862,6 +952,8 @@ src/features/
 │   ├── api/recommendParams.ts  api/recommendParams.test.ts
 │   ├── hooks/index.ts  hooks/usePlayer.ts  hooks/useProgressSyncAuth.ts  hooks/useSmartQueue.ts
 │   ├── hooks/useQueueActions.ts  hooks/usePlaylistPlayback.ts  hooks/useTransport.ts
+│   ├── hooks/useListPlayback.ts  # album/remote/mix list playback
+│   ├── hooks/useListQueue.ts  # continue-into-radio transitions
 │   ├── hooks/useSkipNextState.ts  hooks/useSkipPreviousState.ts
 │   ├── hooks/useQueueSnapshotPrewarm.ts  hooks/useColorPrewarm.ts
 │   ├── screens/PlayerScreen.tsx
@@ -871,8 +963,10 @@ src/features/
 │   ├── services/pollingResolver.ts  services/repeatManager.ts
 │   ├── services/smartQueueService.ts  services/songCorrectionService.ts
 │   ├── services/trackPlayerService.ts  services/queueLock.ts (+ .test.ts)
-│   ├── services/playlistReorder.ts
+│   ├── services/playlistReorder.ts  # shared move-only reorder core
+│   ├── services/listQueueService.ts  # list-mode runs + resolve-ahead
 │   ├── store/index.ts  store/useJobStore.ts  store/usePlaybackStore.ts  store/useSmartQueueStore.ts
+│   ├── store/useListQueueStore.ts
 │   └── components/index.ts  components/BlurredBackdrop.tsx  components/FixSongDrawer.tsx
 │       components/PlaybackSync.tsx  components/PlaybackLoadingIndicator.tsx
 │       components/PlayerArtwork.tsx  components/PlayerBackground.tsx
@@ -975,30 +1069,30 @@ layout constants (import-free leaf).
 | `src/features/app-validations` | 7 | 1,051 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,031 |
-| `src/features/collections` | 10 | 1,686 |
+| `src/features/collections` | 10 | 1,670 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,912 |
 | `src/features/library` | 15 | 1,224 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 83 | 14,741 |
+| `src/features/playback` | 89 | 17,873 |
 | `src/features/processing` | 9 | 583 |
 | `src/features/profile` | 3 | 196 |
 | `src/features/search` | 25 | 1,554 |
-| `src/features/server` | 39 | 13,028 |
+| `src/features/server` | 39 | 13,040 |
 | `src/features/settings` | 3 | 242 |
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **333** | **46,672** |
+| **Total** | **339** | **49,800** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
-`playback/services/playlistPendingService.test.ts` (1,111), `playback/utils/playOrder.test.ts` (1,038),
-`server/api/adminSongsApi.test.ts` (806), `playback/services/smartQueueService.ts` (795),
-`server/api/adminStorageApi.test.ts` (773), `server/api/setupApi.test.ts` (767),
-`server/api/setupApi.ts` (702), `server/api/adminSongsApi.ts` (643),
-`playback/utils/playOrder.ts` (636).
+`playback/utils/playOrder.test.ts` (1,170), `playback/services/playlistPendingService.test.ts` (1,111),
+`playback/services/listQueueService.ts` (901), `server/api/adminSongsApi.test.ts` (806),
+`playback/services/smartQueueService.ts` (795), `server/api/adminStorageApi.test.ts` (773),
+`server/api/setupApi.test.ts` (767), `server/api/setupApi.ts` (702),
+`playback/utils/playOrder.ts` (685).
 
 ## 8. Reference maintenance
 
