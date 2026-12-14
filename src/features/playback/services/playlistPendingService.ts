@@ -4,6 +4,7 @@ import {
   pendingInsertPosition,
   type PendingInsertLiveItem,
 } from "../utils/playOrder";
+import type { HandoffSongIdentity } from "../utils/listQueue";
 import {
   isJobPollingCancelled,
   JobPollingCancelledError,
@@ -112,6 +113,11 @@ export interface PlaylistRun<S = unknown, T = unknown> {
   /** Song id per playlist index (length total) for live→playlist mapping. */
   songIds: string[];
   /**
+   * Every row's identity (songId/youtubeId/trackKey) for radio-handoff
+   * exclusions — covers rows that never resolve, not just the track map.
+   */
+  rowIdentities: HandoffSongIdentity[];
+  /**
    * Playlist indices in current play order (length total; identity when
    * unshuffled). Pending inserts and background resolution follow these
    * ranks; reorders reassign live slots through setPlaylistPlayOrder.
@@ -149,6 +155,8 @@ export interface StartPlaylistRunOptions {
   songIds?: readonly string[];
   /** Initial play order; anything but a permutation reads as identity. */
   playOrder?: readonly number[];
+  /** Every row's identity for handoff exclusions (resolved or not). */
+  rowIdentities?: readonly HandoffSongIdentity[];
 }
 
 let playlistRunId = 0;
@@ -173,6 +181,7 @@ export function startPlaylistRun<S, T>(
     runId: ++playlistRunId,
     playlistId,
     songIds: options?.songIds?.length === total ? [...options.songIds] : [],
+    rowIdentities: (options?.rowIdentities ?? []).map((row) => ({ ...row })),
     playOrder: isPlaylistOrderValid(initialOrder, total)
       ? [...initialOrder]
       : Array.from({ length: total }, (_, i) => i),

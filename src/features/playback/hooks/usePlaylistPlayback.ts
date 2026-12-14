@@ -198,6 +198,11 @@ export function usePlaylistPlayback(deps: {
           playlistPendingDeps,
           {
             songIds: songs.map((song) => song.id),
+            rowIdentities: songs.map((song) => ({
+              songId: song.id,
+              youtubeId: song.youtubeId,
+              trackKey: song.trackKey,
+            })),
             // Provisional: tapped start first, the rest shuffled when shuffle
             // started on. Republished from the settled start below (a failed
             // start track falls back to another song).

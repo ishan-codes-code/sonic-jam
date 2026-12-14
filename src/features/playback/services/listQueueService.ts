@@ -21,12 +21,15 @@ import {
   pendingInsertPosition,
 } from "../utils/playOrder";
 import {
+  classifyHandoffCurrent,
   countRemainingListSongs,
   handoffExcludedTrackKeys,
+  handoffRepeatBlocksFlip,
   handoffSeedSongId,
   planListResolveWindow,
   shouldArmRadioHandoff,
   shouldFlipToRadio,
+  type HandoffSongIdentity,
 } from "../utils/listQueue";
 import {
   applyQueueReorder,
@@ -109,6 +112,12 @@ export interface ListRun {
   pipelines: Map<number, Promise<PlaybackTrack>>;
   /** True while this run's single background resolve loop is running. */
   resolveLoopActive: boolean;
+  /**
+   * Every row's identity (songId/youtubeId/trackKey), resolved or not — the
+   * handoff exclusions read this so radio can never repeat a list song that
+   * has not resolved (or never will).
+   */
+  rowIdentities: HandoffSongIdentity[];
 }
 
 let listRunId = 0;
@@ -125,6 +134,7 @@ export function startListRun(
   startIndex: number,
   payloads: readonly (PlaySongDto | null)[],
   playOrder: readonly number[],
+  rowIdentities?: readonly HandoffSongIdentity[],
 ): ListRun {
   const run: ListRun = {
     runId: ++listRunId,
@@ -140,6 +150,7 @@ export function startListRun(
     insertChain: Promise.resolve(),
     pipelines: new Map(),
     resolveLoopActive: false,
+    rowIdentities: (rowIdentities ?? []).map((row) => ({ ...row })),
   };
   activeListRun = run;
   return run;
@@ -552,8 +563,10 @@ function requestHandoffRecheck(): void {
 // before the list ends. The armed radio resolves in the background while
 // the list keeps its mode and labels; once the last list song is current,
 // the queue flips to radio and behaves as radio does from then on (manual
-// picks stay, reseeds work, shuffle stays a no-op setting). Repeat-one (or
-// any native repeat) loops the list, so it never hands off.
+// picks stay, reseeds work, shuffle stays a no-op setting). Native repeat
+// loops the list, so it blocks the flip — except when the current song is
+// already a radio commit, where repeat-one still flips. Exclusions cover
+// the track map plus every row identity of the run, resolved or not.
 //
 // Playlists keep their current path otherwise: the handoff only observes
 // their runs, it never changes how they start, tap, or shuffle.
@@ -585,6 +598,7 @@ async function startHandoffRadio(
   seedSongId: string,
   restoreQueueType: HandoffMode | null,
   isOurSession: () => boolean,
+  rowIdentities: readonly HandoffSongIdentity[],
 ): Promise<void> {
   const opId = currentPlayOpId();
   handoffKey = key;
@@ -601,14 +615,19 @@ async function startHandoffRadio(
     if (handoffKey === key) handoffKey = null;
     return;
   }
-  // Exclude list/queue songs so radio never repeats them. Heard songs all
-  // keep their track-map entries (played, queued, or removed alike), so the
-  // map covers every repeat candidate; killed-but-unheard entries never
-  // played, so recommending them is fine.
+  // Exclude list/queue songs so radio never repeats them: every resolved
+  // song in the track map (played, queued, or removed alike) PLUS every row
+  // identity of the list/playlist, resolved or not — an unresolved row's
+  // youtubeId/trackKey is known from its metadata before it resolves.
   const tracks = useSmartQueueStore.getState().tracks;
-  const knownSongs = Object.values(usePlaybackStore.getState().trackMap).map(
-    (track) => track.song,
-  );
+  const knownSongs: HandoffSongIdentity[] = [
+    ...Object.values(usePlaybackStore.getState().trackMap).map((track) => ({
+      songId: track.song.id,
+      trackKey: track.song.trackKey,
+      youtubeId: track.song.youtubeId,
+    })),
+    ...rowIdentities,
+  ];
   const excluded = handoffExcludedTrackKeys({
     recs: tracks.map((track) => track.recommendation),
     knownSongs,
@@ -715,14 +734,16 @@ async function flipRunToRadio(
       : () => isPlaylistRunCurrent(run as PlaylistRun<Song, PlaybackTrack>);
   // Repeat loops the list — it never ends, so radio never takes over. The
   // native mode reads fresh (exact, one bridge call); an unreadable player
-  // flips anyway (its repeat state cannot loop anything).
+  // flips anyway (its repeat state cannot loop anything). Exception: when
+  // the current song is already a radio commit, repeat-one still flips —
+  // the list behind it is finished (see handoffRepeatBlocksFlip).
   let repeat: RepeatMode | undefined;
   try {
     repeat = await TrackPlayer.getRepeatMode();
   } catch {
     repeat = undefined;
   }
-  if (repeat !== undefined && repeat !== RepeatMode.Off) return;
+  const repeatActive = repeat !== undefined && repeat !== RepeatMode.Off;
   if (!isCurrent()) return;
   if (usePlaybackStore.getState().queueType !== mode) return;
   const songIds =
@@ -733,15 +754,31 @@ async function flipRunToRadio(
     mode === "list"
       ? (run as ListRun).playOrder
       : (run as PlaylistRun<Song, PlaybackTrack>).playOrder;
-  const remaining = await snapshotRemaining(
-    isCurrent,
-    songIds,
-    playOrder,
+  const rowIdentities =
     mode === "list"
-      ? unresolvedListIndices()
-      : unresolvedPlaylistIndices(run as PlaylistRun<Song, PlaybackTrack>),
-  );
-  if (remaining === null || !shouldFlipToRadio(remaining)) return;
+      ? (run as ListRun).rowIdentities
+      : (run as PlaylistRun<Song, PlaybackTrack>).rowIdentities;
+  const snapshot = await snapshotLiveQueue(isCurrent);
+  if (!snapshot) return;
+  const remaining = countRemainingListSongs({
+    liveSongIds: snapshot.liveSongIds,
+    manualFlags: snapshot.manualFlags,
+    activeIndex: snapshot.activeIndex,
+    listSongIds: songIds,
+    playOrder,
+    unresolvedIndices:
+      mode === "list"
+        ? unresolvedListIndices()
+        : unresolvedPlaylistIndices(run as PlaylistRun<Song, PlaybackTrack>),
+  });
+  if (!shouldFlipToRadio(remaining)) return;
+  const currentKind = classifyHandoffCurrent({
+    liveSongIds: snapshot.liveSongIds,
+    manualFlags: snapshot.manualFlags,
+    activeIndex: snapshot.activeIndex,
+    listSongIds: songIds,
+  });
+  if (handoffRepeatBlocksFlip({ repeatActive, currentKind })) return;
   if (!isCurrent()) return;
   if (usePlaybackStore.getState().queueType !== mode) return;
   // Nothing in the list ever resolved (e.g. every start candidate failed):
@@ -763,7 +800,7 @@ async function flipRunToRadio(
   // drawer, skip availability, and headers.
   usePlaybackStore.getState().notifyQueueUpdate();
   if (handoffKey !== key) {
-    void startHandoffRadio(key, seed, null, () => flippedKey === key);
+    void startHandoffRadio(key, seed, null, () => flippedKey === key, rowIdentities);
   }
 }
 
@@ -798,6 +835,7 @@ async function handleListTransition(run: ListRun, key: string): Promise<void> {
     seed,
     "list",
     () => isListRunCurrent(run) || flippedKey === key,
+    run.rowIdentities,
   );
 }
 
@@ -827,6 +865,7 @@ async function handlePlaylistTransition(
     seed,
     "playlist",
     () => isPlaylistRunCurrent(run) || flippedKey === key,
+    run.rowIdentities,
   );
 }
 

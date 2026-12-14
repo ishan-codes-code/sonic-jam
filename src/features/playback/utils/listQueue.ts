@@ -237,6 +237,56 @@ export function shouldFlipToRadio(remainingUnplayed: number): boolean {
   return remainingUnplayed <= 0;
 }
 
+/** What kind of song is current, as far as the handoff cares. */
+export type HandoffCurrentKind =
+  /** A list/playlist song (mapped to a run slot, not a manual pick). */
+  | "list"
+  /** A playNext/addToQueue pick (flagged manual; wins over the slot map). */
+  | "manual"
+  /** An armed-radio commit (unmapped, not a user pick). */
+  | "radio"
+  /** Nothing playing, out of range, or the current item has no id. */
+  | "none";
+
+/**
+ * Classify the current item for the repeat rule: a flagged manual pick is
+ * manual even when its song also sits in the list; an unmapped non-manual
+ * item with an id is a radio commit; a mapped one is a list song.
+ */
+export function classifyHandoffCurrent(args: {
+  liveSongIds: readonly (string | null)[];
+  manualFlags: readonly boolean[];
+  activeIndex: number | null;
+  listSongIds: readonly string[];
+}): HandoffCurrentKind {
+  const { liveSongIds, manualFlags, activeIndex, listSongIds } = args;
+  if (
+    activeIndex === null ||
+    activeIndex < 0 ||
+    activeIndex >= liveSongIds.length
+  ) {
+    return "none";
+  }
+  if (manualFlags[activeIndex] === true) return "manual";
+  const songId = liveSongIds[activeIndex];
+  if (!songId) return "none";
+  return listSongIds.includes(songId) ? "list" : "radio";
+}
+
+/**
+ * Whether an active native repeat mode blocks the flip to radio. Repeat
+ * loops the list, so it blocks — except when the current song is already a
+ * radio commit: repeat-one on a radio song must still flip (the queue is
+ * radio's from that song on; the list behind it is finished). Repeat on a
+ * list song or a manual pick blocks exactly as before.
+ */
+export function handoffRepeatBlocksFlip(args: {
+  repeatActive: boolean;
+  currentKind: HandoffCurrentKind;
+}): boolean {
+  return args.repeatActive && args.currentKind !== "radio";
+}
+
 /**
  * Unplayed list songs: live upcoming list copies (after the active item —
  * manual picks and unmapped songs such as already-committed radio are not
@@ -325,8 +375,13 @@ export function handoffSeedSongId(
   return null;
 }
 
-/** Minimal song identity the exclusion matcher needs — `Song` satisfies it. */
+/**
+ * Minimal song/row identity the exclusion matcher needs — `Song` and list
+ * rows both satisfy it. `songId` covers rows known only by server id (the
+ * matcher checks it when a recommendation carries one).
+ */
 export interface HandoffSongIdentity {
+  songId?: string | null;
   trackKey?: string | null;
   youtubeId?: string | null;
 }
@@ -334,21 +389,27 @@ export interface HandoffSongIdentity {
 /** Minimal recommendation shape the exclusion matcher needs. */
 export interface HandoffRecommendation {
   trackKey: string;
+  songId?: string | null;
   youtubeId?: string | null;
 }
 
 /**
  * Recommendation trackKeys to exclude from the handoff radio: anything
- * matching a known song (list songs + queued songs, both read from the
- * track map) by trackKey or youtubeId. Null/blank identities never match.
+ * matching a known song by trackKey, youtubeId, or (when the recommendation
+ * carries one) songId. Callers pass resolved songs (the track map) PLUS
+ * every row identity of the list/playlist, resolved or not — an unresolved
+ * row's youtubeId/trackKey is known from its metadata before it resolves.
+ * Null/blank identities never match.
  */
 export function handoffExcludedTrackKeys(args: {
   recs: readonly HandoffRecommendation[];
   knownSongs: readonly HandoffSongIdentity[];
 }): string[] {
+  const ids = new Set<string>();
   const keys = new Set<string>();
   const tubes = new Set<string>();
   for (const song of args.knownSongs) {
+    if (song.songId) ids.add(song.songId);
     if (song.trackKey) keys.add(song.trackKey);
     if (song.youtubeId) tubes.add(song.youtubeId);
   }
@@ -356,6 +417,7 @@ export function handoffExcludedTrackKeys(args: {
   for (const rec of args.recs) {
     if (
       keys.has(rec.trackKey) ||
+      (rec.songId != null && rec.songId !== "" && ids.has(rec.songId)) ||
       (rec.youtubeId != null &&
         rec.youtubeId !== "" &&
         tubes.has(rec.youtubeId))

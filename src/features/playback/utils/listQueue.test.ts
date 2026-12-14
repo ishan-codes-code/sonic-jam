@@ -13,8 +13,10 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildListTrackPayload,
+  classifyHandoffCurrent,
   countRemainingListSongs,
   handoffExcludedTrackKeys,
+  handoffRepeatBlocksFlip,
   handoffSeedSongId,
   LIST_RESOLVE_WINDOW,
   planListResolveWindow,
@@ -514,5 +516,110 @@ describe('planListResolveWindow', () => {
 
   test('window size zero picks nothing', () => {
     assert.deepEqual(plan({ windowSize: 0 }), []);
+  });
+});
+
+describe('classifyHandoffCurrent', () => {
+  const base = {
+    liveSongIds: ['s0', 's1', 'r1'],
+    manualFlags: [false, false, false],
+    activeIndex: 0,
+    listSongIds: ['s0', 's1', ''],
+  };
+
+  test('mapped non-manual current is a list song', () => {
+    assert.equal(classifyHandoffCurrent(base), 'list');
+  });
+
+  test('flagged manual wins even when its song is in the list', () => {
+    assert.equal(
+      classifyHandoffCurrent({
+        ...base,
+        activeIndex: 1,
+        manualFlags: [false, true, false],
+      }),
+      'manual',
+    );
+  });
+
+  test('unmapped non-manual current with an id is radio', () => {
+    assert.equal(classifyHandoffCurrent({ ...base, activeIndex: 2 }), 'radio');
+  });
+
+  test('nothing/null/out-of-range current is none', () => {
+    assert.equal(classifyHandoffCurrent({ ...base, activeIndex: null }), 'none');
+    assert.equal(classifyHandoffCurrent({ ...base, activeIndex: 9 }), 'none');
+    assert.equal(
+      classifyHandoffCurrent({
+        liveSongIds: [null],
+        manualFlags: [false],
+        activeIndex: 0,
+        listSongIds: ['s0'],
+      }),
+      'none',
+    );
+  });
+});
+
+describe('handoffRepeatBlocksFlip', () => {
+  test('repeat on a radio current does not block the flip', () => {
+    assert.equal(
+      handoffRepeatBlocksFlip({ repeatActive: true, currentKind: 'radio' }),
+      false,
+    );
+  });
+
+  test('repeat on list, manual, or unknown currents blocks', () => {
+    for (const currentKind of ['list', 'manual', 'none'] as const) {
+      assert.equal(
+        handoffRepeatBlocksFlip({ repeatActive: true, currentKind }),
+        true,
+      );
+    }
+  });
+
+  test('no repeat never blocks', () => {
+    for (const currentKind of ['list', 'manual', 'radio', 'none'] as const) {
+      assert.equal(
+        handoffRepeatBlocksFlip({ repeatActive: false, currentKind }),
+        false,
+      );
+    }
+  });
+});
+
+describe('handoffExcludedTrackKeys row coverage', () => {
+  test('unresolved rows exclude by youtubeId, trackKey, and songId', () => {
+    // Row identities as carried before resolution (songId/youtubeId/trackKey
+    // all present on the row, nothing in the track map yet).
+    const rows = [
+      { songId: 's9', youtubeId: 'y9', trackKey: 'k9' },
+      { songId: 's10' },
+    ];
+    assert.deepEqual(
+      handoffExcludedTrackKeys({
+        recs: [
+          { trackKey: 'other-1', youtubeId: 'y9' },
+          { trackKey: 'k9' },
+          { trackKey: 'other-2', songId: 's10' },
+          { trackKey: 'keep', youtubeId: 'elsewhere' },
+        ],
+        knownSongs: rows,
+      }),
+      ['other-1', 'k9', 'other-2'],
+    );
+  });
+
+  test('resolved songs and rows union without double-excluding blanks', () => {
+    assert.deepEqual(
+      handoffExcludedTrackKeys({
+        recs: [{ trackKey: 'k1', songId: '' }],
+        knownSongs: [
+          { trackKey: 'k1' },
+          { songId: 's1', youtubeId: null, trackKey: null },
+        ],
+      }),
+      ['k1'],
+    );
   });
 });

@@ -140,6 +140,11 @@ export function useListPlayback(deps: {
           clampedIndex,
           payloads,
           buildStartOrder(tracks.length, clampedIndex, shuffleStart, Math.random),
+          tracks.map((track) => ({
+            songId: track.songId,
+            youtubeId: track.youtubeId,
+            trackKey: track.trackKey,
+          })),
         );
         const isRunCurrent = () => isListRunCurrent(run) && isCurrent();
 
