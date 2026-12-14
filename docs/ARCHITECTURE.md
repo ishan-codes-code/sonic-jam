@@ -235,6 +235,15 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign commit 1, header menu):
+  +`components/ui/header-menu.tsx` (66, shared ellipsis dropdown over
+  `@rn-primitives/dropdown-menu`: Account/Settings with `from` origin param) +
+  `lib/settingsBack.ts` (57, origin-tab back resolution);
+  -`features/profile/components/` (`ProfileAvatar`; its only callers were the
+  Home/Search/Library headers, now carrying the far-right HeaderMenu).
+  Settings/Account/Server/Developers back navigates to the origin screen via
+  `from` (the (tabs) default `initialRoute` backBehavior made `router.back()`
+  land on Home from Search/Library); CollectionScreen back unchanged.
   Suites 389 green, `tsc --noEmit` clean.
   Working tree: **272 files, 36,738 lines**. Re-baseline the commit hash on commit.
 - Structural delta (perf/navigation-feel, tab transitions): +`lib/tabTransitions.ts`
@@ -854,14 +863,15 @@ src/
 │   ├── marqueeDecision.ts        # marquee overflow decision (+ .test.ts)
 │   ├── RemoteSongListCard.tsx    # swipeable song row (gesture-handler + haptics)
 │   ├── SectionTabs.tsx           # generic segmented tab switcher
-│   └── ui/                       # shadcn-style primitives over @rn-primitives (12 files)
+│   └── ui/                       # shadcn-style primitives over @rn-primitives (13 files)
 │       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx
-│       ├── dialog.tsx  icon.tsx  input.tsx
+│       ├── dialog.tsx  header-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
-├── lib/                          # cross-cutting helpers (4 files)
+├── lib/                          # cross-cutting helpers (5 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
-│   └── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
+│   ├── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
+│   └── settingsBack.ts           # origin-tab back resolution for settings-flow screens
 ├── global.css                    # NativeWind entry (59 lines)
 └── features/                     # vertical feature slices (19 features, 277 files)
 ```
@@ -979,8 +989,8 @@ src/features/
 │   ├── hooks/useProcessingJobs.ts  screens/ProcessingScreen.tsx
 │   ├── components/ProcessingJobCard.tsx  components/SectionTabs.tsx
 │   └── utils/progress.ts  utils/song.ts
-├── profile/                      # account screen (3 files)
-│   ├── components/index.ts  components/ProfileAvatar.tsx  screens/ProfileScreen.tsx
+├── profile/                      # account screen (1 file)
+│   └── screens/ProfileScreen.tsx
 ├── search/                       # search + history/recents (25 files)
 │   ├── index.ts  types/index.ts  api/itunes.api.ts  api/ytmSearch.api.ts
 │   ├── store/searchPrefsStore.ts  hooks/useRecentSongs.ts

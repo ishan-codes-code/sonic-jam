@@ -583,6 +583,14 @@
 > is inferred from the file path plus its verified exported symbols. All other rows were read during
 > the audit. Line counts are exact in every row.
 
+> Structural delta (uncommitted, feat/settings-redesign commit 1, header menu):
+> +`components/ui/header-menu.tsx` (66, shared ellipsis dropdown: Account/Settings)
+> +`lib/settingsBack.ts` (57, origin-tab back resolution);
+> -`features/profile/components/` (`ProfileAvatar` + barrel, 50 lines; no other callers);
+> Home/Search/Library headers drop the avatar for the far-right HeaderMenu;
+> Settings/Account/Server/Developers back navigates via the `from` param (tabs
+> default `initialRoute` backBehavior sent `router.back()` to Home).
+
 ## `src/api` — 3 files, 637 lines
 
 | File | Lines | Responsibility |
@@ -623,7 +631,7 @@
 | `src/app/(tabs)/search/index.tsx` | 5 | Route wrapper rendering `SearchScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 21 files, 2,257 lines
+## `src/components` — 22 files, 2,323 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -641,6 +649,7 @@
 | `src/components/ui/button.tsx` | 106 | Button + text variants (`cva`) † |
 | `src/components/ui/card.tsx` | 52 | Card + header/title/description/content/footer † |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
+| `src/components/ui/header-menu.tsx` | 66 | Shared far-right header ellipsis dropdown (Account/Settings entries, `from` origin param) over `@rn-primitives/dropdown-menu` |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
 | `src/components/ui/input.tsx` | 29 | Styled `TextInput` wrapper † |
 | `src/components/ui/native-only-animated-view.tsx` | 23 | Reanimated view for native-only animation † |
@@ -649,7 +658,7 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 5 files, 293 lines
+## `src/lib` + `src/global.css` — 6 files, 350 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -657,6 +666,7 @@
 | `src/lib/utils.ts` | 5 | `cn()` class-name merger |
 | `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
 | `src/lib/tabTransitions.test.ts` | 82 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
+| `src/lib/settingsBack.ts` | 57 | Origin-tab back resolution for the settings flow (`from` param → navigate href; fixes tabs `initialRoute` backBehavior landing on Home) |
 | `src/global.css` | 59 | NativeWind global stylesheet entry |
 
 ## `src/features/Toast` — 3 files, 314 lines
@@ -671,7 +681,7 @@
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/about/screens/DeveloperScreens.tsx` | 107 | Developer/about screen with contact + social links † |
+| `src/features/about/screens/DeveloperScreens.tsx` | 127 | Developer/about screen with contact + social links; origin back via `from` param † |
 | `src/features/about/utils/developersSocials.tsx` | 36 | `SOCIALS` link list (LinkedIn/X/Instagram/GitHub) † |
 
 ## `src/features/app-validations` — 7 files, 1,051 lines
@@ -771,7 +781,7 @@
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 44 | Greeting header † |
 | `src/features/home/components/HorizontalSongCard.tsx` | 186 | Horizontal song card + share link (queue handlers passed in; stride export) † |
-| `src/features/home/components/TabHeader.tsx` | 53 | Feed/Recents tab switcher (top tabBar) † |
+| `src/features/home/components/TabHeader.tsx` | 54 | Feed/Recents tab switcher (top tabBar) + far-right HeaderMenu † |
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
@@ -789,7 +799,7 @@
 | `src/features/library/components/DeletePlaylistDialog.tsx` | 78 | Delete confirmation dialog † |
 | `src/features/library/components/LibraryEmptyState.tsx` | 35 | Empty-library placeholder † |
 | `src/features/library/components/LibraryFavoritesCard.tsx` | 54 | Favorites/system-playlist card † |
-| `src/features/library/components/LibraryHeader.tsx` | 33 | Library header with add action † |
+| `src/features/library/components/LibraryHeader.tsx` | 30 | Library header with add action + far-right HeaderMenu † |
 | `src/features/library/components/LibrarySkeleton.tsx` | 33 | Library loading skeleton † |
 | `src/features/library/components/PlaylistArtwork.tsx` | 56 | Playlist cover art (single/multi-thumb), expo-image memory-disk + recyclingKey † |
 | `src/features/library/components/PlaylistGridItem.tsx` | 46 | Grid tile for a playlist † |
@@ -935,13 +945,11 @@
 | `src/features/processing/utils/progress.ts` | 42 | `getDisplayStatus()` + time-based `getFakeProgress()` |
 | `src/features/processing/utils/song.ts` | 30 | `getArtistsText()`, `toRemoteSong()`, `formatDuration()` |
 
-## `src/features/profile` — 3 files, 196 lines
+## `src/features/profile` — 1 file, 167 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/profile/components/index.ts` | 1 | Re-exports `ProfileAvatar` |
-| `src/features/profile/components/ProfileAvatar.tsx` | 49 | Memoized avatar button † |
-| `src/features/profile/screens/ProfileScreen.tsx` | 146 | Account display + logout + version footer |
+| `src/features/profile/screens/ProfileScreen.tsx` | 167 | Account display + logout + version footer; origin-tab back via `from` param |
 
 ## `src/features/search` — 25 files, 1,554 lines
 
@@ -969,7 +977,7 @@
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
 | `src/features/search/hooks/useSearchQuery.ts` | 32 | Debounced (300ms) search query (iTunes + YTM fallback, forced-YTM source, live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/SearchScreen.tsx` | 266 | Single search screen (avatar+title header, inline input with no auto-focus, source chips while typing, results/recents with stable row callbacks, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
+| `src/features/search/screens/SearchScreen.tsx` | 263 | Single search screen (title + HeaderMenu header, inline input with no auto-focus, source chips while typing, results/recents with stable row callbacks, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
 | `src/features/search/components/SearchSourceChips.tsx` | 52 | Memoized Default/YouTube Music source chips (className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 
@@ -1001,7 +1009,7 @@
 | `src/features/server/hooks/useAdminSongs.ts` | 263 | Admin songs state: mount + pull-to-refresh load (memory-only list, failures clear it), local search/sort, one-at-a-time confirmed deletes with row progress and repeat-tap guards, refresh blocked during delete, local totals update + narrow cache invalidation on success, invalidate + reload on unknown results, leaving always allowed |
 | `src/features/server/hooks/useAdminStorage.ts` | 605 | Admin storage state machine: load + mode/R2/playback form (wizard validation) → inline confirm → POST → same-server playback reset (session kept) → 3s wait → mode-verified /health poll → 10s worker wait → success + back to Settings; busy-only Back block (dead sessions exempt), repeat-tap guards, unknown-POST reset + server check + resubmit, poll-timeout check-again, memory-only secrets, stale-async guards |
 | `src/features/server/hooks/useAdminUsers.ts` | 275 | Admin users state: mount + pull-to-refresh load (memory-only list, failures clear it), Pending/Members tabs, immediate approve + confirmed reject/role actions one at a time with repeat-tap guards, refetch after every action incl. failures, inline feedback, 403 → admin-required state + quiet user refresh, leaving always allowed |
-| `src/features/server/screens/ServerManagementScreen.tsx` | 242 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder |
+| `src/features/server/screens/ServerManagementScreen.tsx` | 270 | In-app server switching screen: current server ("Configured" label), prefilled edit, validate → confirm, inline states; theme muted placeholder; origin back to Settings (`from` param, hardware cancels pending confirm) |
 | `src/features/server/screens/ServerSetupScreen.tsx` | 177 | "Connect your server" screen (Sonic dark/amber idiom); green verified check + Continue/Connect CTA + dynamic keyboard padding/scroll wiring; theme muted placeholder |
 | `src/features/server/screens/SetupWizardScreen.tsx` | 166 | Wizard shell: back button, mode-aware step progress (playback hidden in local mode), per-step content wiring |
 | `src/features/server/screens/AdminSongsScreen.tsx` | 360 | Admin songs screen: storage header with totals, local search + shared `SectionTabs` sort toggle, delete feedback, FlatList rows (artwork, title/artists, size + last played, guarded delete with row progress, handled taps with keyboard open) with pull-to-refresh and mini-player end clearance, delete confirm dialog |
@@ -1023,7 +1031,7 @@
 |------|------:|----------------|
 | `src/features/settings/index.ts` | 6 | Barrel (screen + row component) |
 | `src/features/settings/components/SettingsRow.tsx` | 93 | Reusable settings row: icon tile, label, description, optional count badge, chevron |
-| `src/features/settings/screens/SettingsScreen.tsx` | 143 | Settings hub: Account & Profile + Server Management entries + admin-only Storage, Manage Songs, and Users (pending badge) entries; focus refreshes the user quietly + reloads the badge |
+| `src/features/settings/screens/SettingsScreen.tsx` | 165 | Settings hub: Account & Profile + Server Management entries + admin-only Storage, Manage Songs, and Users (pending badge) entries; focus refreshes the user quietly + reloads the badge; origin-tab back via `from` param |
 
 ## `src/features/song` — 4 files, 432 lines
 

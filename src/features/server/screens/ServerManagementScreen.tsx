@@ -2,9 +2,10 @@ import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { ArrowLeft, Info, Server } from 'lucide-react-native';
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,7 +15,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { THEME } from '@/lib/theme';
-import { useRouter } from 'expo-router';
+import { resolveSettingsBackHref } from '@/lib/settingsBack';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useServerSwitch } from '../hooks/useServerSwitch';
 
 export const ServerManagementScreen = () => {
@@ -34,6 +36,32 @@ export const ServerManagementScreen = () => {
 
   const isBusy = phase === 'validating' || phase === 'switching';
 
+  // Back returns to Settings (the only entry point; it passes
+  // from='settings'). Plain router.back() lands on Home under the (tabs)
+  // default backBehavior. See lib/settingsBack. Hardware back cancels a
+  // pending switch confirmation instead of leaving the screen.
+  const { from } = useLocalSearchParams<{ from: string }>();
+  const goBack = useCallback(() => {
+    router.navigate(resolveSettingsBackHref(from, '/settings'));
+  }, [from, router]);
+  const hardwareBackRef = useRef<() => void>(() => {});
+  hardwareBackRef.current = () => {
+    if (phase === 'confirm') {
+      handleCancelConfirm();
+      return;
+    }
+    goBack();
+  };
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        hardwareBackRef.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, []),
+  );
+
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-[#0a0a0a]">
       {/* Header */}
@@ -42,7 +70,7 @@ export const ServerManagementScreen = () => {
           accessibilityRole="button"
           accessibilityLabel="Go back"
           activeOpacity={0.8}
-          onPress={() => router.back()}
+          onPress={goBack}
           className="h-11 w-11 items-center justify-center rounded-xl border border-white/5 bg-card"
         >
           <Icon as={ArrowLeft} size={24} className="text-foreground" />

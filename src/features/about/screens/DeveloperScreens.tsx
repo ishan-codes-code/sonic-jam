@@ -1,7 +1,8 @@
-import React from 'react';
-import { ScrollView, View, Pressable, Linking, TouchableOpacity } from 'react-native';
+import React, { useCallback, useRef } from 'react';
+import { ScrollView, View, Pressable, Linking, TouchableOpacity, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { resolveSettingsBackHref } from '@/lib/settingsBack';
 // import { ChevronLeft, Github, Twitter, Linkedin, Mail } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { ArrowLeft, Mail } from 'lucide-react-native';
@@ -13,6 +14,25 @@ import { Icon } from '@/components/ui/icon';
 
 export default function DeveloperScreen() {
     const router = useRouter();
+
+    // Back returns to the opening screen (Account passes from='account',
+    // Settings passes from='settings'); plain router.back() lands on Home
+    // under the (tabs) default backBehavior. See lib/settingsBack.
+    const { from } = useLocalSearchParams<{ from: string }>();
+    const goBack = useCallback(() => {
+        router.navigate(resolveSettingsBackHref(from));
+    }, [from, router]);
+    const goBackRef = useRef(goBack);
+    goBackRef.current = goBack;
+    useFocusEffect(
+        useCallback(() => {
+            const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+                goBackRef.current();
+                return true;
+            });
+            return () => subscription.remove();
+        }, []),
+    );
 
     const handleContact = () => {
         Linking.openURL('mailto:dev.srivastava.ishan@gmail.com?subject=Hey from Sonic&body=Hi Ishan,');
@@ -26,7 +46,7 @@ export default function DeveloperScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Go back"
                     activeOpacity={0.8}
-                    onPress={() => router.back()}
+                    onPress={goBack}
                     className="h-11 w-11 items-center justify-center rounded-xl border border-white/5 bg-card"
                 >
                     <Icon as={ArrowLeft} size={24} className="text-foreground" />
