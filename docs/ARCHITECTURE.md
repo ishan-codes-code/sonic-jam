@@ -235,6 +235,25 @@
   tests) +`search/utils/artwork.ts` (27, list-size artwork URLs) +
   `artwork.test.ts` (63, 6 tests). Search tree (§4) + inventory reconciled
   (28 files, 1,976 lines, incl. previously unrecorded YTM slice files).
+- Structural delta (feat/settings-redesign commit 2, Settings/Account/cache):
+  +`components/ui/confirm-dialog.tsx` (66, shared confirm dialog) +
+  `playback/utils/cacheSize.ts` (66, tested pure rules) +
+  `playback/services/cacheSizeStorage.ts` (37, `@sonic_cache_size_bytes`
+  per-device preference) + `settings/components/SettingsSection.tsx` (26,
+  labelled divider-free group cards) + `CacheSizePicker.tsx` (63, bottom-sheet
+  options). `playerSetup` reads the persisted size and shares one in-flight
+  setup across concurrent callers (114→139); `SettingsRow` became an
+  in-card row (93→117); Settings is grouped Playback/Server/Admin/About with
+  the Account row removed; Account is initial+name+email+confirmed sign-out.
+  Native verification (@rntp/player 5.13.0 Android `TrackPlayerModule` /
+  `TrackPlayerPlaybackService` / `MainThreadMediaController`): setup stores a
+  new `PlayerConfig`, but the `SimpleCache` is built once in service
+  `onCreate` and `destroy()` only releases the controller, so a new size is
+  not guaranteed live in-process — UI copy: "Applies after the app is fully
+  closed" (no applied claim, no space-used figure). `clearCache()` removes
+  every key on a background thread with no player coordination (current-song
+  spans included), so Clear cache stops playback first (owner-approved).
+  Suites 764 green, `tsc --noEmit` clean.
 - Structural delta (feat/settings-redesign commit 1, header menu):
   +`components/ui/header-menu.tsx` (66, shared ellipsis dropdown over
   `@rn-primitives/dropdown-menu`: Account/Settings with `from` origin param) +
@@ -863,8 +882,8 @@ src/
 │   ├── marqueeDecision.ts        # marquee overflow decision (+ .test.ts)
 │   ├── RemoteSongListCard.tsx    # swipeable song row (gesture-handler + haptics)
 │   ├── SectionTabs.tsx           # generic segmented tab switcher
-│   └── ui/                       # shadcn-style primitives over @rn-primitives (13 files)
-│       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx
+│   └── ui/                       # shadcn-style primitives over @rn-primitives (14 files)
+│       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx  confirm-dialog.tsx
 │       ├── dialog.tsx  header-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
 ├── lib/                          # cross-cutting helpers (5 files)
@@ -947,13 +966,14 @@ src/features/
 │   ├── constants.ts              # layout metrics leaf (tab-bar offset, card height, list padding)
 │   ├── hooks/useMiniplayerSwipe.ts  # UI-thread text-block swipe (next/previous)
 │   └── screens/MiniplayerScreen.tsx
-├── playback/                     # audio engine + queue + radio + lists (89 files, largest slice)
+├── playback/                     # audio engine + queue + radio + lists (92 files, largest slice)
 │   ├── index.ts  types/index.ts  utils/playbackHelpers.ts  utils/streamHelpers.ts
 │   ├── utils/queueDrawerHelpers.ts  utils/resolvePayload.ts  utils/correctionResult.ts
 │   ├── utils/extractYoutubeId.ts  utils/correctionCaches.ts  utils/skipAvailability.ts
 │   ├── utils/queueSnapshotCache.ts (+ .test.ts)  utils/seekHold.ts (+ .test.ts)
 │   ├── utils/playerGradient.ts (+ .test.ts)  utils/songArtworkUri.ts
 │   ├── utils/playOrder.ts (+ .test.ts)  # app-owned shuffle planning
+│   ├── utils/cacheSize.ts (+ .test.ts)  # cache-size options/parse/apply decision
 │   ├── utils/listQueue.ts (+ .test.ts)  # list-mode payloads + tap planning
 │   ├── utils/*.test.ts (streamHelpers, queueDrawerHelpers, resolvePayload)
 │   ├── utils/*.test.ts (correctionResult, extractYoutubeId, correctionCaches)
@@ -969,7 +989,7 @@ src/features/
 │   ├── screens/PlayerScreen.tsx
 │   ├── services/index.ts  services/jobResolver.ts  services/jobCancellation.ts
 │   ├── services/nativeSync.ts (+ .test.ts)  services/playlistPendingService.ts (+ .test.ts)
-│   ├── services/rateLimit.ts (+ .test.ts)  services/playerSetup.ts
+│   ├── services/rateLimit.ts (+ .test.ts)  services/playerSetup.ts  services/cacheSizeStorage.ts
 │   ├── services/pollingResolver.ts  services/repeatManager.ts
 │   ├── services/smartQueueService.ts  services/songCorrectionService.ts
 │   ├── services/trackPlayerService.ts  services/queueLock.ts (+ .test.ts)
@@ -1014,8 +1034,9 @@ src/features/
 │   ├── utils/serverSwitch.ts  # shared performServerSwitch()
 │   ├── utils/setupNavigation.ts  utils/setupNavigation.test.ts  # guard decisions
 │   └── utils/sessionGeneration.ts  # refresh invalidation counter
-├── settings/                     # Settings hub (3 files)
-│   ├── index.ts  components/SettingsRow.tsx  screens/SettingsScreen.tsx
+├── settings/                     # Settings hub (5 files)
+│   ├── index.ts  components/SettingsRow.tsx  components/SettingsSection.tsx
+│   ├── components/CacheSizePicker.tsx  screens/SettingsScreen.tsx
 └── song/                         # deep links + sharing (4 files)
     ├── screens/SongDeepLinkRouteScreen.tsx  utils/shareSong.ts
     └── utils/shareLink.ts (+ .test.ts)  # external-id link builders + picker

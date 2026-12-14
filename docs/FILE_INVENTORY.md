@@ -591,6 +591,22 @@
 > Settings/Account/Server/Developers back navigates via the `from` param (tabs
 > default `initialRoute` backBehavior sent `router.back()` to Home).
 
+> Structural delta (uncommitted, feat/settings-redesign commit 2, Settings/Account/cache):
+> +`components/ui/confirm-dialog.tsx` (66, shared confirm dialog);
+> +`playback/utils/cacheSize.ts` (66, pure rules) + `cacheSize.test.ts` (101, 11 tests)
+> +`playback/services/cacheSizeStorage.ts` (37, `@sonic_cache_size_bytes`);
+> +`settings/components/SettingsSection.tsx` (26) + `CacheSizePicker.tsx` (63);
+> `playerSetup.ts` 114→139 (persisted cache size + shared in-flight setup);
+> `SettingsRow` is now a divider-free in-card row (93→117, optional `onPress`);
+> `SettingsScreen` 165→348 (grouped Playback/Server/Admin/About cards, cache
+> picker sheet, stop-first clear-cache); `ProfileScreen` 167→108 (initial
+> avatar, confirmed sign-out). Native check (@rntp/player 5.13 Android):
+> destroy+setup does not guarantee a cache rebuild with a new size in-process
+> (SimpleCache built once in service onCreate; destroy only releases the
+> controller), so the UI says "Applies after the app is fully closed";
+> `clearCache()` deletes every key with no player coordination, so Clear
+> cache stops playback first (owner-approved). Suites 764 green.
+
 ## `src/api` — 3 files, 637 lines
 
 | File | Lines | Responsibility |
@@ -631,7 +647,7 @@
 | `src/app/(tabs)/search/index.tsx` | 5 | Route wrapper rendering `SearchScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
-## `src/components` — 22 files, 2,323 lines
+## `src/components` — 23 files, 2,389 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -648,6 +664,7 @@
 | `src/components/ui/avatar.tsx` | 38 | Avatar/Image/Fallback primitives † |
 | `src/components/ui/button.tsx` | 106 | Button + text variants (`cva`) † |
 | `src/components/ui/card.tsx` | 52 | Card + header/title/description/content/footer † |
+| `src/components/ui/confirm-dialog.tsx` | 66 | Shared centered confirm dialog (Cancel outline + destructive/primary confirm) over `@rn-primitives/alert-dialog` |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
 | `src/components/ui/header-menu.tsx` | 66 | Shared far-right header ellipsis dropdown (Account/Settings entries, `from` origin param) over `@rn-primitives/dropdown-menu` |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
@@ -838,7 +855,7 @@
 | `src/features/miniplayer/hooks/useMiniplayerSwipe.ts` | 378 | UI-thread text-block swipe (next/previous; text-only follow + commit choreography, marquee pause, haptics) † |
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 317 | Persistent mini player (artwork crossfade + extracted-color background, marquee title/artist, toggle, playlist shortcut, swipe prev/next; progress bar owns its own position/duration subscription; geometry from `constants.ts`) |
 
-## `src/features/playback` — 89 files, 17,873 lines
+## `src/features/playback` — 92 files, 18,102 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -864,6 +881,8 @@
 | `src/features/playback/utils/skipAvailability.test.ts` | 213 | `node:test` (16): mid-queue, end+repeat variants, wrap needs a tail, radio states, list states, empty, null active |
 | `src/features/playback/utils/playerGradient.ts` | 338 | Palette→wash/gradient/tint derivation (vivid accent `controlTintFor`: s≥0.75, l≈0.6, grey→white, 3:1 guard against the mid-bright `#8c8c8c` worst case) |
 | `src/features/playback/utils/playerGradient.test.ts` | 462 | `node:test`: derived-wash/tint sweeps + vivid-accent cases (exact pins, grey-neutral, guard) |
+| `src/features/playback/utils/cacheSize.ts` | 66 | Pure cache-size rules: picker options (200 MB default–2 GB), stored-value parsing (missing/invalid → default), labels, apply-or-confirm decision |
+| `src/features/playback/utils/cacheSize.test.ts` | 101 | `node:test` (11): option round-trips, missing/malformed/off-list → default, whitespace, labels, apply-vs-confirm (idle/queued/loading) |
 | `src/features/playback/utils/seekHold.ts` | 18 | Pure post-release seek-hold release rule (1.5s tolerance / 1500ms timeout) |
 | `src/features/playback/utils/seekHold.test.ts` | 61 | `node:test` (4): within tolerance, pre-seek poll holds, timeout releases, null target |
 | `src/features/playback/utils/playOrder.ts` | 685 | Pure app-owned shuffle planning (zero imports): start order, toggle on/off + tap-reshuffle plans rebuilt over all songs (pending included), move sequencing, live-queue pending-insert positions (before-current unfloored, after-current floor-first rank search, manual-current anchor, armed-radio cap), current-order background picks, play-order ranks, drawer slot refill, manual-source rule, armed-radio tail pinning |
@@ -902,7 +921,8 @@
 | `src/features/playback/services/queueLock.test.ts` | 49 | `node:test` (3): bump monotonicity, cross-caller invalidation, stop invalidation |
 | `src/features/playback/services/nativeSync.ts` | 273 | Shared native→store resync (`syncPlayerFromNative` + `syncTrackMetadata` + `resolveStoreStatus`); lazy store imports for headless use |
 | `src/features/playback/services/nativeSync.test.ts` | 158 | `node:test` (8): `waitForNativeQueue` dead-player handling † |
-| `src/features/playback/services/playerSetup.ts` | 114 | `buildPlayerConfig()` (lazy, uses runtime server) + `setupPlayer()` (cache, notification, progressSync URL) + `recreatePlayer()` for server switch (restores the history-token header) |
+| `src/features/playback/services/playerSetup.ts` | 139 | `buildPlayerConfig(maxSizeBytes)` (lazy, runtime server + persisted cache size) + shared-in-flight `setupPlayer()` (cache, notification, progressSync URL) + `recreatePlayer()` for server switch/cache change (restores the history-token header) |
+| `src/features/playback/services/cacheSizeStorage.ts` | 37 | Per-device cache-size preference in AsyncStorage (`@sonic_cache_size_bytes`); invalid/unreadable → default; survives logout + server switch |
 | `src/features/playback/services/pollingResolver.ts` | 285 | `pollJobStatus()` backoff loop with busy/retryAfter handling + HTTP 429 wait (Retry-After honor, cancellable sleep, timeout-exempt) + generation-guarded `cancelAllJobPolling()` (incl. error/timeout paths) + expected-generation entry check + owner abort (cancellation error shared via `jobCancellation`) |
 | `src/features/playback/services/rateLimit.ts` | 92 | Pure 429 parsing: status check, Retry-After exact/suffixed/case-insensitive header, seconds/HTTP-date values, body fallback |
 | `src/features/playback/services/rateLimit.test.ts` | 181 | `node:test` (9): status detection, header variants, dates, arrays, body fallback, unparseable shapes |
@@ -945,11 +965,11 @@
 | `src/features/processing/utils/progress.ts` | 42 | `getDisplayStatus()` + time-based `getFakeProgress()` |
 | `src/features/processing/utils/song.ts` | 30 | `getArtistsText()`, `toRemoteSong()`, `formatDuration()` |
 
-## `src/features/profile` — 1 file, 167 lines
+## `src/features/profile` — 1 file, 108 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/profile/screens/ProfileScreen.tsx` | 167 | Account display + logout + version footer; origin-tab back via `from` param |
+| `src/features/profile/screens/ProfileScreen.tsx` | 108 | Account: initial avatar + name + email + confirmed Sign out; origin-tab back via `from` param |
 
 ## `src/features/search` — 25 files, 1,554 lines
 
@@ -1025,13 +1045,15 @@
 | `src/features/server/utils/sessionGeneration.ts` | 53 | Dependency-free session generation: `getSessionGeneration()` / `invalidateSession()` for refresh guards + `onSessionInvalidated()` settle hook |
 | `src/features/server/utils/adminStorageReset.ts` | 53 | `resetPlaybackForStorageChange()`: same-server playback/data reset (mirrors the playback half of `performServerSwitch`, incl. list-work cancel) while keeping tokens, auth state, and server URL |
 
-## `src/features/settings` — 3 files, 242 lines
+## `src/features/settings` — 5 files, 560 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/settings/index.ts` | 6 | Barrel (screen + row component) |
-| `src/features/settings/components/SettingsRow.tsx` | 93 | Reusable settings row: icon tile, label, description, optional count badge, chevron |
-| `src/features/settings/screens/SettingsScreen.tsx` | 165 | Settings hub: Account & Profile + Server Management entries + admin-only Storage, Manage Songs, and Users (pending badge) entries; focus refreshes the user quietly + reloads the badge; origin-tab back via `from` param |
+| `src/features/settings/components/SettingsRow.tsx` | 117 | Row inside a section card (no own border/divider): icon tile, label, description, optional count badge, chevron (optional; static when no `onPress`) |
+| `src/features/settings/components/SettingsSection.tsx` | 26 | Labelled group card (small section label above one rounded card; spacing only, no dividers) |
+| `src/features/settings/components/CacheSizePicker.tsx` | 63 | Bottom-sheet cache-size options (200 MB–2 GB, check on saved size) |
+| `src/features/settings/screens/SettingsScreen.tsx` | 348 | Settings hub: Playback (Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; origin-tab back via `from` param |
 
 ## `src/features/song` — 4 files, 432 lines
 
