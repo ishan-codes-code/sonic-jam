@@ -14,6 +14,8 @@ type PlaybackActions = {
   setQueueType: (type: QueueType) => void;
   setPlaylistMeta: (meta: { playlistId: string; total: number }) => void;
   clearPlaylistMeta: () => void;
+  setListMeta: (meta: { listId: string; total: number }) => void;
+  clearListMeta: () => void;
 
   // Status
   setStatus: (status: PlaybackStatus) => void;
@@ -62,6 +64,7 @@ type PlaybackActions = {
 const initialState: PlaybackState = {
   queueType: "manual",
   playlistMeta: null,
+  listMeta: null,
   manualInsertIndex: null,
   queueRevision: 0,
   activeIndex: null,
@@ -98,6 +101,17 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
       set((state) =>
         state.playlistMeta === null ? state : { playlistMeta: null },
       ),
+
+    setListMeta: (listMeta) =>
+      set((state) =>
+        state.listMeta?.listId === listMeta.listId &&
+        state.listMeta?.total === listMeta.total
+          ? state
+          : { listMeta },
+      ),
+
+    clearListMeta: () =>
+      set((state) => (state.listMeta === null ? state : { listMeta: null })),
 
     setStatus: (status) =>
       set((state) =>

@@ -1,27 +1,16 @@
 import { useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { randomStartIndex } from '@/features/playback/utils/playOrder';
-import type { PlaySongDto, PlaySongMetadata, PlaylistTrack } from '@/features/playback/types';
+import { buildListTrackPayload } from '@/features/playback/utils/listQueue';
+import type { PlaySongDto, PlaylistTrack } from '@/features/playback/types';
 import type { Collection, CollectionTrack } from '../types';
 import { usePlaybackStore } from '@/features/playback';
 
 // ── Collection playback: Play all + song-press handling ────────────
 // Split from CollectionScreen (move only). The screen owns data loading
-// and passes the loaded collection + player commands in.
-
-function buildMixTrackPayload(track: CollectionTrack): PlaySongMetadata | { songId: string } | null {
-    if (track.songId) return { songId: track.songId };
-    const seconds = Number(track.duration);
-    const base = {
-        trackName: track.title,
-        artistName: track.artist,
-        image: track.artwork,
-        duration: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined,
-    };
-    if (track.youtubeId) return { ...base, youtubeId: track.youtubeId };
-    if (track.trackKey) return { ...base, trackKey: track.trackKey };
-    return null;
-}
+// and passes the loaded collection + player commands in. Local playlists
+// play through the playlist path; albums, remote collections, and mixes
+// play as a list (from the tapped song onwards, resolving each row).
 
 
 export function useCollectionPlayback(deps: {
@@ -31,11 +20,13 @@ export function useCollectionPlayback(deps: {
     isThisQueueActive: boolean;
     play: (payload: PlaySongDto) => Promise<unknown>;
     playPlaylist: (songs: PlaylistTrack[], startIndex: number, playlistId: string, playbackToken?: string) => Promise<void>;
+    playList: (tracks: readonly CollectionTrack[], startIndex: number, listId: string, opts?: { allowExternalId?: boolean }) => Promise<void>;
     playNext: (payload: PlaySongDto) => Promise<void>;
     addToQueue: (payload: PlaySongDto) => Promise<void>;
     skipToPlaylistIndex: (songs: PlaylistTrack[], playlistIndex: number, playlistId: string, playbackToken?: string) => Promise<void>;
+    skipToListIndex: (tracks: readonly CollectionTrack[], listIndex: number, listId: string, opts?: { allowExternalId?: boolean }) => Promise<void>;
 }) {
-    const { collection, rawSongs, playbackToken, isThisQueueActive, play, playPlaylist, playNext, addToQueue, skipToPlaylistIndex } = deps;
+    const { collection, rawSongs, playbackToken, isThisQueueActive, play, playPlaylist, playList, playNext, addToQueue, skipToPlaylistIndex, skipToListIndex } = deps;
 
     // Stable queue handlers for the rows (rows must not call usePlayer()).
     const handlePlayNext = useCallback((payload: PlaySongDto) => {
@@ -52,47 +43,45 @@ export function useCollectionPlayback(deps: {
 
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
-        if (collection.isMix) {
-            // Mix play-all kicks off the first track by its own identity
-            // (songId / youtubeId / trackKey — never externalId).
-            const payload = buildMixTrackPayload(collection.tracks[0]);
-            if (payload) play(payload);
+        if (collection.isMix || collection.isRemote) {
+            // Album, remote collection, or mix — play as a list from track
+            // 1. Header Play with shuffle on starts on a random song (a tap
+            // starts on itself). Mix rows resolve by songId / youtubeId /
+            // trackKey — never externalId.
+            const start = usePlaybackStore.getState().shuffleEnabled
+                ? randomStartIndex(collection.tracks.length, Math.random)
+                : 0;
+            playList(collection.tracks, start, collection.id, { allowExternalId: !collection.isMix });
             return;
         }
 
-        if (!collection.isRemote && rawSongs?.length) {
+        if (rawSongs?.length) {
             // Local playlist — play the full queue at once. Header Play with
             // shuffle on starts on a random song (a tap starts on itself).
             const start = usePlaybackStore.getState().shuffleEnabled
                 ? randomStartIndex(rawSongs.length, Math.random)
                 : 0;
             playPlaylist(rawSongs, start, collection.id, playbackToken);
-        } else {
-            // Remote album — kick off the first track; subsequent tracks
-            // are played individually as the user taps them
-            const first = collection.tracks[0];
-            play({
-                trackName: first.title,
-                artistName: first.artist,
-                image: first.artwork,
-                externalId: first.id,
-                duration: Number(first.duration),
-            });
         }
-    }, [collection, rawSongs, playbackToken, play, playPlaylist]);
+        // Local playlist still loading its songs: nothing to play yet.
+    }, [collection, rawSongs, playbackToken, playList, playPlaylist]);
 
     // ── Song press ───────────────────────────────────────────────────────────
     const handleSongPress = useCallback((track: CollectionTrack) => {
-        if (collection?.isMix) {
-            // Mix tracks resolve by their own identity only: songId plays
-            // the server song; otherwise youtubeId/trackKey metadata —
-            // never externalId.
-            const payload = buildMixTrackPayload(track);
-            if (payload) play(payload);
+        const index = collection?.tracks.findIndex((t) => t.id === track.id) ?? -1;
+
+        if (collection && (collection.isMix || collection.isRemote) && index !== -1) {
+            // List tap: from that song onwards, resolving each row in play
+            // order. Mix rows resolve by their own identity only — never
+            // externalId.
+            const opts = { allowExternalId: !collection.isMix };
+            if (isThisQueueActive) {
+                void skipToListIndex(collection.tracks, index, collection.id, opts);
+            } else {
+                playList(collection.tracks, index, collection.id, opts);
+            }
             return;
         }
-
-        const index = collection?.tracks.findIndex((t) => t.id === track.id) ?? -1;
 
         if (collection && !collection.isRemote && rawSongs?.length && index !== -1) {
             if (isThisQueueActive) {
@@ -108,20 +97,11 @@ export function useCollectionPlayback(deps: {
             return;
         }
 
-        if (track.songId) {
-            // Local playlist track fallback — use server song id
-            play({ songId: track.songId });
-        } else {
-            // Remote iTunes track — use externalId (iTunes track id)
-            play({
-                trackName: track.title,
-                artistName: track.artist,
-                image: track.artwork,
-                externalId: track.id,
-                duration: Number(track.duration),
-            });
-        }
-    }, [play, playPlaylist, skipToPlaylistIndex, collection, isThisQueueActive, rawSongs, playbackToken]);
+        // Stale row or list still loading: play the single song by its own
+        // identity (mix rows never as externalId).
+        const payload = buildListTrackPayload(track, { allowExternalId: !collection?.isMix });
+        if (payload) play(payload);
+    }, [play, playPlaylist, playList, skipToPlaylistIndex, skipToListIndex, collection, isThisQueueActive, rawSongs, playbackToken]);
 
     return { handlePlay, handleSongPress, handlePlayNext, handleAddToQueue };
 }

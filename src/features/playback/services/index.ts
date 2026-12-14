@@ -31,6 +31,7 @@ export {
   JobPollingCancelledError,
   pollJobStatus,
 } from "./pollingResolver";
+export { cancelListQueueWork, resetListQueue } from "./listQueueService";
 export { PlaybackService } from "./trackPlayerService";
 export {
   cancelSmartQueueWork,

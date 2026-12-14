@@ -125,7 +125,7 @@ export type PlaybackStatus =
 
 export type ExtendedRepeatMode = "off" | "queue" | "track" | "once";
 
-export type QueueType = "playlist" | "radio" | "manual";
+export type QueueType = "playlist" | "radio" | "manual" | "list";
 
 export type SleepTimer = {
   type: "time" | "track";
@@ -138,6 +138,11 @@ export type PlaybackState = {
   queueType: QueueType;
   playlistMeta: {
     playlistId: string;
+    total: number;
+  } | null;
+  // Active album / remote collection / mix (list mode only, like playlistMeta).
+  listMeta: {
+    listId: string;
     total: number;
   } | null;
 

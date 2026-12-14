@@ -217,17 +217,27 @@ export interface SmartTrackStatus {
 }
 
 /**
- * Quiet "Adding more songs…" footer: radio mode only, while fewer than 7
- * songs are upcoming and the smart queue still holds a non-failed track.
- * Pending tracks alone never keep it on — a full upcoming list hides it no
- * matter how many tracks are still resolving.
+ * Quiet "Adding more songs…" footer: radio mode while fewer than 7 songs are
+ * upcoming and the smart queue still holds a non-failed track; list mode
+ * while the list still holds an uncommitted, non-failed entry. Pending
+ * tracks alone never keep it on — a full upcoming list hides it no matter
+ * how many tracks are still resolving. (List entries read ready only once
+ * committed, so ready — unlike radio's store-ready — never keeps it on.)
  */
 export function shouldShowAddingMore(args: {
   queueType: string;
   upcomingCount: number;
   smartTracks: readonly SmartTrackStatus[];
+  listEntries?: readonly SmartTrackStatus[];
 }): boolean {
-  if (args.queueType !== "radio") return false;
   if (args.upcomingCount >= 7) return false;
-  return args.smartTracks.some((track) => track.status !== "failed");
+  if (args.queueType === "radio") {
+    return args.smartTracks.some((track) => track.status !== "failed");
+  }
+  if (args.queueType === "list") {
+    return (args.listEntries ?? []).some(
+      (entry) => entry.status !== "ready" && entry.status !== "failed",
+    );
+  }
+  return false;
 }

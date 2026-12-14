@@ -78,6 +78,41 @@ describe('getSkipNextState', () => {
     );
   });
 
+  test('list with waiting/resolving/inserting entries shows loading at the end', () => {
+    for (const status of ['waiting', 'resolving', 'inserting'] as const) {
+      assert.equal(
+        getSkipNextState({
+          ...base,
+          activeIndex: 4,
+          queueType: 'list',
+          listEntries: [{ status }, { status: 'failed' }],
+        }),
+        'loading',
+      );
+    }
+  });
+
+  test('list with only ready/failed entries is disabled at the end', () => {
+    assert.equal(
+      getSkipNextState({
+        ...base,
+        activeIndex: 4,
+        queueType: 'list',
+        listEntries: [{ status: 'ready' }, { status: 'failed' }],
+      }),
+      'disabled',
+    );
+    assert.equal(
+      getSkipNextState({
+        ...base,
+        activeIndex: 4,
+        queueType: 'list',
+        listEntries: [],
+      }),
+      'disabled',
+    );
+  });
+
   test('radio with failed-only or no tracks is disabled at the end', () => {
     assert.equal(
       getSkipNextState({

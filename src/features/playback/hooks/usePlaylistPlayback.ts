@@ -2,6 +2,10 @@ import TrackPlayer from "@rntp/player";
 import { useCallback } from "react";
 import { resolveStream } from "../api/playbackApi";
 import { resetSmartQueueRadio } from "../services/smartQueueService";
+import {
+  cancelListQueueWork,
+  resetListQueue,
+} from "../services/listQueueService";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useJobStore } from "../store/useJobStore";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
@@ -146,8 +150,11 @@ export function usePlaylistPlayback(deps: {
         store.setStatus("loading");
 
         resetSmartQueueRadio();
+        cancelListQueueWork();
+        resetListQueue();
         store.setQueueType("playlist");
         store.setPlaylistMeta({ playlistId, total: songs.length });
+        store.clearListMeta();
         // ✅ Clear lock on hard reset
         queueOpLock.current = Promise.resolve();
 

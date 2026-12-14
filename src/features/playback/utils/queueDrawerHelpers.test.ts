@@ -152,7 +152,47 @@ describe('shouldShowAddingMore', () => {
     );
   });
 
-  test('hides outside radio mode', () => {
+  test('shows in list mode while entries are still uncommitted', () => {
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 1,
+        smartTracks: [],
+        listEntries: [track('waiting'), track('ready')],
+      }),
+      true,
+    );
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 0,
+        smartTracks: [],
+        listEntries: [track('inserting')],
+      }),
+      true,
+    );
+    // Ready list entries are already committed — only uncommitted ones count.
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 1,
+        smartTracks: [],
+        listEntries: [track('ready'), track('failed')],
+      }),
+      false,
+    );
+    assert.equal(
+      shouldShowAddingMore({
+        queueType: 'list',
+        upcomingCount: 0,
+        smartTracks: [],
+        listEntries: [],
+      }),
+      false,
+    );
+  });
+
+  test('hides outside radio and list mode', () => {
     for (const queueType of ['manual', 'playlist', '']) {
       assert.equal(
         shouldShowAddingMore({

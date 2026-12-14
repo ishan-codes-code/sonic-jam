@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import TrackPlayer from "@rntp/player";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
+import { useListQueueStore } from "../store/useListQueueStore";
 import {
   getSkipNextState,
   type SkipNextState,
@@ -23,6 +24,7 @@ export function useSkipNextState(): SkipNextState {
   const repeatMode = usePlaybackStore((s) => s.repeatMode);
   const queueType = usePlaybackStore((s) => s.queueType);
   const smartTracks = useSmartQueueStore((s) => s.tracks);
+  const listEntries = useListQueueStore((s) => s.entries);
   const [state, setState] = useState<SkipNextState>("enabled");
 
   useEffect(() => {
@@ -38,6 +40,7 @@ export function useSkipNextState(): SkipNextState {
           repeatMode,
           queueType,
           smartTracks,
+          listEntries,
         });
         setState((prev) => (prev === next ? prev : next));
       } catch {
@@ -47,7 +50,7 @@ export function useSkipNextState(): SkipNextState {
     return () => {
       cancelled = true;
     };
-  }, [queueRevision, activeIndex, activeSongId, repeatMode, queueType, smartTracks]);
+  }, [queueRevision, activeIndex, activeSongId, repeatMode, queueType, smartTracks, listEntries]);
 
   return state;
 }
