@@ -1,7 +1,10 @@
 import TrackPlayer from "@rntp/player";
 import { useCallback } from "react";
 import { resolveStream } from "../api/playbackApi";
-import { resetSmartQueueRadio } from "../services/smartQueueService";
+import {
+  cancelSmartQueueWork,
+  resetSmartQueueRadio,
+} from "../services/smartQueueService";
 import {
   cancelListQueueWork,
   resetListQueue,
@@ -149,6 +152,10 @@ export function usePlaylistPlayback(deps: {
         } as any);
         store.setStatus("loading");
 
+        // Both calls: reset alone does not bump the radio generation, so an
+        // in-flight handoff (or radio) fetch could otherwise init + commit
+        // stale tracks into the new queue after this reset.
+        cancelSmartQueueWork();
         resetSmartQueueRadio();
         cancelListQueueWork();
         resetListQueue();

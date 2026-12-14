@@ -48,6 +48,11 @@ function man(key: string): PlayOrderItem {
   return { key: `man-${key}`, manual: true, playlistIndex: null };
 }
 
+/** Armed-handoff radio commit (unmapped, not a user pick). */
+function ra(key: string): PlayOrderItem {
+  return { key: `radio-${key}`, manual: true, playlistIndex: null, radio: true };
+}
+
 /**
  * Independent native-rule simulator: splice-remove + splice-insert at `to`
  * (final index on every platform), active index tracked through the move.
@@ -231,6 +236,23 @@ describe('classifyPlayOrderItems', () => {
         ['a', false, 0],
         ['__missing-1', true, null],
         ['__missing-2', true, null],
+      ],
+    );
+  });
+
+  test('unmapped non-picks read radio; flagged and missing-id items do not', () => {
+    const items = classifyPlayOrderItems(
+      ['a', 'r1', 'b::manual-1', null],
+      [false, false, true, false],
+      ['a', 'b'],
+    );
+    assert.deepEqual(
+      items.map((item) => [item.key, item.manual, item.radio ?? false]),
+      [
+        ['a', false, false],
+        ['r1', true, true],
+        ['b::manual-1', true, false],
+        ['__missing-3', true, false],
       ],
     );
   });
@@ -471,6 +493,63 @@ describe('pendingInsertPosition', () => {
     );
   });
 
+  test('a resolving list song never lands after committed radio', () => {
+    // List [A, B, C], live [A(active), B, R1, R2] with R1/R2 armed radio:
+    // C@2 (rank 2, after everything) caps before R1 at position 2 — without
+    // the cap it would land at the end, after radio.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(
+          ['a', false],
+          ['b', false],
+          ['r1', false],
+          ['r2', false],
+        ),
+        activeIndex: 0,
+        playlistSongIds: ['a', 'b', 'c'],
+        playOrder: [0, 1, 2],
+        playlistIndex: 2,
+      }),
+      2,
+    );
+  });
+
+  test('the radio cap ignores manuals, missing ids, and before-ranked slots', () => {
+    // Before-ranked entry: B@1 (rank 1) with active C@2 lands before the
+    // current song at position 1 — the trailing radio never matters.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(
+          ['a', false],
+          ['c', false],
+          ['r1', false],
+        ),
+        activeIndex: 1,
+        playlistSongIds: ['a', 'b', 'c'],
+        playOrder: [0, 1, 2],
+        playlistIndex: 1,
+      }),
+      1,
+    );
+    // A null id and a flagged manual ahead of the radio do not cap: D@3
+    // still caps at the radio index (3), past both.
+    assert.equal(
+      pendingInsertPosition({
+        liveItems: liveQueue(
+          ['a', false],
+          [null, false],
+          ['m1', true],
+          ['r1', false],
+        ),
+        activeIndex: 0,
+        playlistSongIds: ['a', 'b', 'c', 'd'],
+        playOrder: [0, 1, 2, 3],
+        playlistIndex: 3,
+      }),
+      3,
+    );
+  });
+
   test('rejects an invalid play order or an out-of-range entry', () => {
     const base = {
       liveItems: liveQueue(['a', false]),
@@ -663,6 +742,24 @@ describe('planToggleOn', () => {
     assert.deepEqual(plan.playOrder, [0, 1, 2, 3]);
   });
 
+  test('armed radio pins after all list songs, never with the manuals', () => {
+    const items = [pl('a', 0), pl('b', 1), ra('1'), pl('c', 2)];
+    const plan = planToggleOn({
+      items,
+      activeIndex: 0,
+      playOrder: [0, 1, 2],
+      rand: randOne,
+    });
+    const final = applyMoves(
+      items.map((item) => item.key),
+      0,
+      plan.moves,
+    );
+    assert.deepEqual(final.keys, ['a', 'b', 'c', 'radio-1']);
+    assert.equal(final.activeIndex, 0);
+    assert.deepEqual(plan.playOrder, [0, 1, 2]);
+  });
+
   test('nothing upcoming means no moves and an untouched order', () => {
     const items = [pl('a', 0), pl('b', 1)];
     const plan = planToggleOn({
@@ -807,6 +904,23 @@ describe('planToggleOff', () => {
     // Earlier [A] lands after the played manual (Previous walks the playlist),
     // upcoming manual stays first.
     assert.deepEqual(final.keys, ['man-0', 'a', 'b', 'man-1', 'c']);
+    assert.deepEqual(plan.playOrder, [0, 1, 2]);
+  });
+
+  test('armed radio normalizes back to the tail', () => {
+    const items = [pl('c', 2), pl('a', 0), ra('1'), pl('b', 1)];
+    const plan = planToggleOff({
+      items,
+      activeIndex: 0,
+      playOrder: [2, 0, 1],
+    });
+    const final = applyMoves(
+      items.map((item) => item.key),
+      0,
+      plan.moves,
+    );
+    assert.deepEqual(final.keys, ['a', 'b', 'c', 'radio-1']);
+    assert.equal(final.activeIndex, 2);
     assert.deepEqual(plan.playOrder, [0, 1, 2]);
   });
 
@@ -1015,6 +1129,24 @@ describe('planTapReshuffle', () => {
       plan.moves,
     );
     assert.deepEqual(final.keys, ['man-0', 'b', 'man-1', 'c', 'x']);
+    assert.deepEqual(plan.playOrder, [1, 2, 0]);
+  });
+
+  test('armed radio pins after the reshuffled list', () => {
+    const items = [pl('a', 0), pl('b', 1), ra('1'), pl('c', 2)];
+    const plan = planTapReshuffle({
+      items,
+      activeIndex: 1,
+      playOrder: [0, 1, 2],
+      rand: randZero,
+    });
+    const final = applyMoves(
+      items.map((item) => item.key),
+      1,
+      plan.moves,
+    );
+    assert.deepEqual(final.keys, ['b', 'c', 'a', 'radio-1']);
+    assert.equal(final.activeIndex, 0);
     assert.deepEqual(plan.playOrder, [1, 2, 0]);
   });
 

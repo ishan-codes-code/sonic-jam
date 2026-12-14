@@ -112,3 +112,161 @@ export function planListTap(args: {
   if (entryStatus === null) return { action: "rebuild" };
   return { action: "resolve-then-skip", listIndex };
 }
+
+// --------------------------------------------------------------------------
+// Continue-into-radio handoff (pure decisions).
+//
+// When a list (playlist, album, mix — shuffled or not) is nearly finished,
+// radio arms: recommendations seeded from its last song in play order are
+// fetched early enough that the first radio commit lands before the list
+// ends. Once the last list song is current, the queue flips to radio and
+// behaves as radio does from then on. Radio must never repeat songs from
+// the list or the queue: recommendations carry no song id, so exclusions
+// compare on trackKey/youtubeId.
+// --------------------------------------------------------------------------
+
+/**
+ * Unplayed list songs remaining at which radio arms: with this many left
+ * (each minutes of audio), the fetch + enrich + first resolve lands before
+ * the list ends.
+ */
+export const RADIO_HANDOFF_ARM_REMAINING = 2;
+
+/** True when the list is nearly finished and radio should arm. */
+export function shouldArmRadioHandoff(remainingUnplayed: number): boolean {
+  return remainingUnplayed <= RADIO_HANDOFF_ARM_REMAINING;
+}
+
+/** True when nothing list-owned plays after the current song: flip to radio. */
+export function shouldFlipToRadio(remainingUnplayed: number): boolean {
+  return remainingUnplayed <= 0;
+}
+
+/**
+ * Unplayed list songs: live upcoming list copies (after the active item —
+ * manual picks and unmapped songs such as already-committed radio are not
+ * list songs) plus covered-but-unresolved entries ranked after the current
+ * song in play order (before-ranked ones insert behind the current song, so
+ * they never auto-play and must not hold the flip). The current rank
+ * mirrors pendingInsertPosition: a manual current anchors on the last list
+ * song before it, and -1 when there is nothing to compare against.
+ */
+export function countRemainingListSongs(args: {
+  liveSongIds: readonly (string | null)[];
+  manualFlags: readonly boolean[];
+  activeIndex: number | null;
+  /** Resolved song id per list index ("" until resolved). */
+  listSongIds: readonly string[];
+  playOrder: readonly number[];
+  /** Covered entry indices still resolving (waiting/resolving/inserting). */
+  unresolvedIndices: readonly number[];
+}): number {
+  const {
+    liveSongIds,
+    manualFlags,
+    activeIndex,
+    listSongIds,
+    playOrder,
+    unresolvedIndices,
+  } = args;
+  const ranks: number[] = new Array(playOrder.length);
+  playOrder.forEach((listIndex, rank) => {
+    ranks[listIndex] = rank;
+  });
+  const slotBySongId = new Map<string, number>();
+  listSongIds.forEach((songId, listIndex) => {
+    if (songId && !slotBySongId.has(songId)) {
+      slotBySongId.set(songId, listIndex);
+    }
+  });
+  const rankOfLive = (i: number): number | null => {
+    if (manualFlags[i] === true) return null;
+    const slot = slotBySongId.get(liveSongIds[i] ?? "");
+    if (slot === undefined) return null;
+    return ranks[slot] ?? null;
+  };
+  let currentRank = -1;
+  if (
+    activeIndex !== null &&
+    activeIndex >= 0 &&
+    activeIndex < liveSongIds.length
+  ) {
+    if (manualFlags[activeIndex] !== true) {
+      currentRank = rankOfLive(activeIndex) ?? -1;
+    } else {
+      for (let i = activeIndex - 1; i >= 0; i--) {
+        const rank = rankOfLive(i);
+        if (rank !== null) {
+          currentRank = rank;
+          break;
+        }
+      }
+    }
+  }
+  const base = activeIndex ?? -1;
+  let remaining = 0;
+  for (let i = base + 1; i < liveSongIds.length; i++) {
+    if (rankOfLive(i) !== null) remaining++;
+  }
+  for (const listIndex of unresolvedIndices) {
+    if ((ranks[listIndex] ?? -1) > currentRank) remaining++;
+  }
+  return remaining;
+}
+
+/**
+ * Seed song id for the handoff recommendations: the last song in play
+ * order, walking back past unresolved slots (""). Null when nothing in the
+ * list resolved yet (no transitions can be firing then — defensive).
+ */
+export function handoffSeedSongId(
+  listSongIds: readonly string[],
+  playOrder: readonly number[],
+): string | null {
+  for (let rank = playOrder.length - 1; rank >= 0; rank--) {
+    const songId = listSongIds[playOrder[rank]!];
+    if (songId) return songId;
+  }
+  return null;
+}
+
+/** Minimal song identity the exclusion matcher needs — `Song` satisfies it. */
+export interface HandoffSongIdentity {
+  trackKey?: string | null;
+  youtubeId?: string | null;
+}
+
+/** Minimal recommendation shape the exclusion matcher needs. */
+export interface HandoffRecommendation {
+  trackKey: string;
+  youtubeId?: string | null;
+}
+
+/**
+ * Recommendation trackKeys to exclude from the handoff radio: anything
+ * matching a known song (list songs + queued songs, both read from the
+ * track map) by trackKey or youtubeId. Null/blank identities never match.
+ */
+export function handoffExcludedTrackKeys(args: {
+  recs: readonly HandoffRecommendation[];
+  knownSongs: readonly HandoffSongIdentity[];
+}): string[] {
+  const keys = new Set<string>();
+  const tubes = new Set<string>();
+  for (const song of args.knownSongs) {
+    if (song.trackKey) keys.add(song.trackKey);
+    if (song.youtubeId) tubes.add(song.youtubeId);
+  }
+  const excluded: string[] = [];
+  for (const rec of args.recs) {
+    if (
+      keys.has(rec.trackKey) ||
+      (rec.youtubeId != null &&
+        rec.youtubeId !== "" &&
+        tubes.has(rec.youtubeId))
+    ) {
+      excluded.push(rec.trackKey);
+    }
+  }
+  return excluded;
+}

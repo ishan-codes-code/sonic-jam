@@ -16,7 +16,9 @@
 // Toggles and taps never re-add a removed song: every plan permutes items
 // already in the native queue, applied with moveMediaItem, never touching
 // the active item itself (its index may shift as other items move around it
-// — that is how the current song survives).
+// — that is how the current song survives). Armed-handoff radio commits pin
+// after all list songs: toggles and taps route around them, and resolving
+// list songs never insert after them (see the radio flag + the insert cap).
 //
 // moveMediaItem(from, to) lands the moved item at final index `to` on every
 // platform (verified: iOS QueueManager remove-then-insert, Android Media3
@@ -46,6 +48,13 @@ export interface PlayOrderItem {
   manual: boolean;
   /** Playlist position for playlist songs; null for manual items. */
   playlistIndex: number | null;
+  /**
+   * Armed-handoff radio commit: unmapped and not a user pick. Reads manual
+   * (it joins no permutation) but the planners pin it after all list songs
+   * instead of with the user manuals, and resolving list songs never insert
+   * after it. Absent (undefined) on hand-built items — same as false.
+   */
+  radio?: boolean;
 }
 
 /** A reorder plan: native moves plus the play order mirroring the result. */
@@ -157,10 +166,13 @@ export function resolvePlaylistIndices(
  * Builds planner items from a live queue snapshot: keys are the live media
  * ids — unique within the queue, since manual picks carry unique ids and
  * playlist songs are unique by backend index — plus the manual rule (flagged
- * manual, or unmapped — see above — which stays put with the manuals). Items
- * without any id get a positional fallback key: they match nothing across
- * snapshots but never collide within one. `liveSongIds` and `manualFlags`
- * align with the live queue by index.
+ * manual, or unmapped — see above — which stays put with the manuals).
+ * Unmapped items that are NOT user picks are armed-handoff radio commits:
+ * they read manual but carry the radio flag, so the planners pin them after
+ * all list songs instead of with the user manuals. Items without any id get
+ * a positional fallback key: they match nothing across snapshots but never
+ * collide within one, and they never read radio. `liveSongIds` and
+ * `manualFlags` align with the live queue by index.
  */
 export function classifyPlayOrderItems(
   liveSongIds: readonly (string | null)[],
@@ -173,6 +185,10 @@ export function classifyPlayOrderItems(
     return {
       key: songId || `__missing-${i}`,
       manual,
+      radio:
+        manualFlags[i] !== true &&
+        songId !== null &&
+        resolved[i] === null,
       playlistIndex: manual ? null : resolved[i],
     };
   });
@@ -196,8 +212,10 @@ export interface PendingInsertLiveItem {
  * first, then the rank boundary from that floor (else the end) — never
  * ahead of the upcoming manual picks. A manual current compares against
  * the last playlist song before it. Removed songs simply are not live.
- * Callers hold the run's insert chain, so each position derives from a queue
- * no other insert is shifting.
+ * Either way the position caps before the first armed radio commit (see
+ * below): a resolving list song plays before radio does. Callers hold the
+ * run's insert chain, so each position derives from a queue no other insert
+ * is shifting.
  */
 export function pendingInsertPosition(args: {
   liveItems: readonly PendingInsertLiveItem[];
@@ -261,7 +279,7 @@ export function pendingInsertPosition(args: {
   // always matches at or before the active item (or its anchor — both rank
   // above the entry), so the entry lands before the current song, in play
   // order.
-  if (entryRank < currentRank) return rankBoundaryFrom(0);
+  //
   // Ranked after it (or nothing to compare against): the manual floor first
   // — anything manual after the active item is an explicit user choice that
   // must play first — then the rank boundary from that floor, else the end.
@@ -276,7 +294,24 @@ export function pendingInsertPosition(args: {
       break;
     }
   }
-  return Math.max(rankBoundaryFrom(floor), floor);
+  const uncapped =
+    entryRank < currentRank
+      ? rankBoundaryFrom(0)
+      : Math.max(rankBoundaryFrom(floor), floor);
+  // Armed-radio cap: already-committed radio songs sit after all list
+  // songs, and a resolving list song plays before radio does — it must
+  // never land after them. Unmapped non-manual items are exactly those
+  // commits in list/playlist mode; pre-arm queues hold none, so the cap is
+  // a no-op there. Missing-id items never cap (they match nothing).
+  let cap = liveItems.length;
+  for (let i = 0; i < liveItems.length; i++) {
+    if (liveItems[i]!.manual || liveItems[i]!.songId === null) continue;
+    if (resolved[i] === null || resolved[i] === undefined) {
+      cap = i;
+      break;
+    }
+  }
+  return Math.min(uncapped, cap);
 }
 
 /**
@@ -478,7 +513,8 @@ function planMovesForDesired(
  * Toggle-on plan: everything up to and including the current song stays; the
  * upcoming manual picks stay first in their order; everything ranked after
  * the current song — live, pending, or vacant — is shuffled, and the live
- * upcoming playlist songs take that shuffled order. Emits no move at or
+ * upcoming playlist songs take that shuffled order. Armed radio commits pin
+ * after all list songs (never with the user manuals). Emits no move at or
  * before the active index. When the current song is manual (it has no rank),
  * the pinned prefix is whatever the played live playlist songs rank within.
  */
@@ -516,8 +552,9 @@ export function planToggleOn(args: {
     );
   const desired = [
     ...items.slice(0, activeIndex + 1),
-    ...upcoming.filter((item) => item.manual),
+    ...upcoming.filter((item) => item.manual && item.radio !== true),
     ...upcomingPlaylist,
+    ...upcoming.filter((item) => item.radio === true),
   ];
   return {
     moves: planMovesForDesired(items, activeIndex, desired),
@@ -532,7 +569,8 @@ export function planToggleOn(args: {
  * playlist songs go after when there is none). Earlier ones land before the
  * current song (after any played manuals, so Previous walks the playlist in
  * order), later ones after it; upcoming manuals stay first in their order.
- * The current song itself is never moved.
+ * Armed radio commits pin after all list songs (a user-dragged radio copy
+ * normalizes back to the tail). The current song itself is never moved.
  */
 export function planToggleOff(args: {
   items: readonly PlayOrderItem[];
@@ -574,11 +612,16 @@ export function planToggleOff(args: {
   );
   later.sort((a, b) => requiredPlaylistIndex(a) - requiredPlaylistIndex(b));
   const desired = [
-    ...items.slice(0, activeIndex).filter((item) => item.manual),
+    ...items
+      .slice(0, activeIndex)
+      .filter((item) => item.manual && item.radio !== true),
     ...earlier,
     active,
-    ...items.slice(activeIndex + 1).filter((item) => item.manual),
+    ...items
+      .slice(activeIndex + 1)
+      .filter((item) => item.manual && item.radio !== true),
     ...later,
+    ...items.filter((item, i) => i !== activeIndex && item.radio === true),
   ];
   return {
     moves: planMovesForDesired(items, activeIndex, desired),
@@ -591,7 +634,8 @@ export function planToggleOff(args: {
  * song (`activeIndex` is the post-skip index): the tapped song plays first
  * and every other song — played, upcoming, or still downloading — is
  * shuffled after it; upcoming manuals stay right after it in their order;
- * played manuals stay at the head.
+ * played manuals stay at the head; armed radio commits pin after all list
+ * songs.
  */
 export function planTapReshuffle(args: {
   items: readonly PlayOrderItem[];
@@ -624,10 +668,15 @@ export function planTapReshuffle(args: {
         nextRanks[requiredPlaylistIndex(b)],
     );
   const desired = [
-    ...items.slice(0, activeIndex).filter((item) => item.manual),
+    ...items
+      .slice(0, activeIndex)
+      .filter((item) => item.manual && item.radio !== true),
     active,
-    ...items.slice(activeIndex + 1).filter((item) => item.manual),
+    ...items
+      .slice(activeIndex + 1)
+      .filter((item) => item.manual && item.radio !== true),
     ...others,
+    ...items.filter((item) => item.radio === true),
   ];
   return {
     moves: planMovesForDesired(items, activeIndex, desired),

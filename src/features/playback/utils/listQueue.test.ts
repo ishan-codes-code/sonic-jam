@@ -13,7 +13,13 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildListTrackPayload,
+  countRemainingListSongs,
+  handoffExcludedTrackKeys,
+  handoffSeedSongId,
   planListTap,
+  RADIO_HANDOFF_ARM_REMAINING,
+  shouldArmRadioHandoff,
+  shouldFlipToRadio,
   type ListQueueTrack,
 } from './listQueue';
 
@@ -206,6 +212,158 @@ describe('planListTap', () => {
         songId: null,
       }),
       { action: 'rebuild' },
+    );
+  });
+});
+
+describe('radio handoff thresholds', () => {
+  test('arms at the threshold, flips at zero', () => {
+    assert.equal(RADIO_HANDOFF_ARM_REMAINING, 2);
+    assert.equal(shouldArmRadioHandoff(3), false);
+    assert.equal(shouldArmRadioHandoff(2), true);
+    assert.equal(shouldArmRadioHandoff(0), true);
+    assert.equal(shouldFlipToRadio(1), false);
+    assert.equal(shouldFlipToRadio(0), true);
+  });
+});
+
+describe('countRemainingListSongs', () => {
+  const ids = ['s0', 's1', 's2', 's3'];
+  const noManuals = [false, false, false, false];
+  const identity = [0, 1, 2, 3];
+
+  function count(overrides: {
+    liveSongIds?: readonly (string | null)[];
+    manualFlags?: readonly boolean[];
+    activeIndex?: number | null;
+    listSongIds?: readonly string[];
+    playOrder?: readonly number[];
+    unresolvedIndices?: readonly number[];
+  }): number {
+    return countRemainingListSongs({
+      liveSongIds: ids,
+      manualFlags: noManuals,
+      activeIndex: 1,
+      listSongIds: ids,
+      playOrder: identity,
+      unresolvedIndices: [],
+      ...overrides,
+    });
+  }
+
+  test('counts live upcoming list songs after the active item', () => {
+    assert.equal(count({}), 2);
+    assert.equal(count({ activeIndex: 3 }), 0);
+    assert.equal(count({ activeIndex: null }), 4);
+  });
+
+  test('manual picks and unmapped songs are not list songs', () => {
+    assert.equal(
+      count({ manualFlags: [false, false, true, false] }),
+      1,
+    );
+    assert.equal(
+      count({ liveSongIds: ['s0', 's1', 'radio-x', 's3'] }),
+      1,
+    );
+  });
+
+  test('after-ranked unresolved entries count, before-ranked do not', () => {
+    // Active s1 (rank 1): unresolved s3 (rank 3) will play, s0 (rank 0)
+    // inserts behind the current song and never auto-plays.
+    assert.equal(count({ unresolvedIndices: [3] }), 3);
+    assert.equal(count({ unresolvedIndices: [0] }), 2);
+    assert.equal(count({ unresolvedIndices: [0, 3] }), 3);
+  });
+
+  test('shuffled ranks drive the unresolved comparison, not positions', () => {
+    // Play order [1, 3, 0, 2]: active s1 is rank 0, so every unresolved
+    // entry counts.
+    assert.equal(
+      count({ playOrder: [1, 3, 0, 2], unresolvedIndices: [0, 2] }),
+      4,
+    );
+  });
+
+  test('a manual current anchors on the last list song before it', () => {
+    assert.equal(
+      count({
+        liveSongIds: ['s0', 'm1', 's2', 's3'],
+        manualFlags: [false, true, false, false],
+        activeIndex: 1,
+        unresolvedIndices: [0],
+      }),
+      2,
+    );
+  });
+
+  test('an unmapped current with no anchor counts every unresolved entry', () => {
+    assert.equal(
+      count({
+        liveSongIds: ['radio-x', 's1', 's2', 's3'],
+        activeIndex: 0,
+        unresolvedIndices: [0],
+      }),
+      4,
+    );
+  });
+});
+
+describe('handoffSeedSongId', () => {
+  test('seeds from the last song in play order', () => {
+    assert.equal(
+      handoffSeedSongId(['s0', 's1', 's2'], [2, 0, 1]),
+      's1',
+    );
+  });
+
+  test('walks back past unresolved slots', () => {
+    assert.equal(handoffSeedSongId(['s0', '', ''], [0, 1, 2]), 's0');
+  });
+
+  test('null when nothing resolved', () => {
+    assert.equal(handoffSeedSongId(['', ''], [0, 1]), null);
+  });
+});
+
+describe('handoffExcludedTrackKeys', () => {
+  const recs = [
+    { trackKey: 'k1', youtubeId: 'y1' },
+    { trackKey: 'k2', youtubeId: 'y2' },
+    { trackKey: 'k3', youtubeId: null },
+  ];
+
+  test('excludes by trackKey or youtubeId', () => {
+    assert.deepEqual(
+      handoffExcludedTrackKeys({
+        recs,
+        knownSongs: [{ trackKey: 'k1' }, { youtubeId: 'y2' }],
+      }),
+      ['k1', 'k2'],
+    );
+  });
+
+  test('keeps recommendations matching nothing', () => {
+    assert.deepEqual(
+      handoffExcludedTrackKeys({
+        recs,
+        knownSongs: [{ trackKey: 'other', youtubeId: 'other-tube' }],
+      }),
+      [],
+    );
+  });
+
+  test('null and blank identities never match', () => {
+    assert.deepEqual(
+      handoffExcludedTrackKeys({
+        recs: [{ trackKey: 'k3', youtubeId: '' }],
+        knownSongs: [{ trackKey: null, youtubeId: null }, {}],
+      }),
+      [],
+    );
+    assert.deepEqual(
+      handoffExcludedTrackKeys({ recs, knownSongs: [] }),
+      [],
     );
   });
 });
