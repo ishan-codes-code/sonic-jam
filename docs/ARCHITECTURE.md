@@ -863,6 +863,15 @@
   playback/processing/profile/server/settings/home/library/about; §4 outside search awaits the
   due re-baseline). Suites 764 green, `tsc --noEmit` clean, lint clean on touched files.
   Working tree: **340 files, 50,278 lines**. Re-baseline on commit.
+- Structural delta (feat/artist-search, iTunes artist discovery): +`search/components/ArtistListCard.tsx`
+  (65, 64px non-interactive artist rows: circular avatar + `Artist • genre` subtitle, no tap
+  affordance); `types` 61 (SearchEntity + `artist`, `ItunesArtistResult` metadata optional),
+  `itunesHelpers` 33→48 (pure artist mapper), `itunes.api` 66→89 (`searchItunesArtists`,
+  entity=musicArtist, no YTM fallback), `useSearchQuery` 48→51 (artist branch, per-entity keys),
+  `SearchSourceChips` 93→108 (+Artists pill, explicit selection checks), `SearchScreen` 298→306
+  (artist rows/empty-state/placeholder), `itunesHelpers.test` 81→131 (7 tests). Search tree (§4) +
+  inventory reconciled (28 files, 2,046 lines). Suites 767 green, `tsc --noEmit` clean, lint clean
+  on touched files. Working tree: **341 files, 50,457 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1091,7 +1100,7 @@ src/features/
 │   └── utils/progress.ts         # time-based getFakeProgress()
 ├── profile/                      # account screen (1 file)
 │   └── screens/ProfileScreen.tsx
-├── search/                       # search + history/recents (27 files)
+├── search/                       # search + history/recents (28 files)
 │   ├── index.ts  types/index.ts  api/itunes.api.ts  api/ytmSearch.api.ts
 │   ├── store/searchPrefsStore.ts  hooks/useRecentSongs.ts
 │   ├── hooks/useSearchHistory.ts  hooks/useSearchQuery.ts  hooks/useYtmSearchEnabled.ts
@@ -1099,7 +1108,8 @@ src/features/
 │   ├── utils/playPayload.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts
 │   ├── utils/*.test.ts (activeQuery, artwork, hydration, itunesHelpers, playPayload, searchWithFallback, ytmHelpers)
 │   ├── screens/SearchScreen.tsx
-│   └── components/AlbumListCard.tsx  components/SearchSourceChips.tsx  components/SearchResultsSkeleton.tsx
+│   └── components/AlbumListCard.tsx  components/ArtistListCard.tsx  components/SearchSourceChips.tsx
+        components/SearchResultsSkeleton.tsx
 ├── server/                       # runtime server config + setup/switch UI (39 files)
 │   ├── index.ts  api/serverValidation.ts  api/serverValidation.test.ts
 │   ├── api/setupApi.ts  api/setupApi.test.ts  # setup token/config/poll
@@ -1190,13 +1200,13 @@ layout constants (import-free leaf).
 | `src/features/playback` | 92 | 18,053 |
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 88 |
-| `src/features/search` | 27 | 1,867 |
+| `src/features/search` | 28 | 2,046 |
 | `src/features/server` | 40 | 13,084 |
 | `src/features/settings` | 5 | 487 |
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **340** | **50,278** |
+| **Total** | **341** | **50,457** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/utils/playOrder.test.ts` (1,170), `playback/services/playlistPendingService.test.ts` (1,111),

@@ -1,9 +1,10 @@
-import { CleanedSearchResult, ItunesAlbumResult, ItunesSongResult } from "../types";
+import { CleanedSearchResult, ItunesAlbumResult, ItunesArtistResult, ItunesSongResult } from "../types";
 import {
   formatDuration,
   upgradeArtwork,
   extractYear,
   mapItunesAlbumResult,
+  mapItunesArtistResult,
 } from "../utils/itunesHelpers";
 
 const ITUNES_BASE_URL = "https://itunes.apple.com/search";
@@ -63,4 +64,26 @@ export const searchItunesAlbums = async (
   return data.results
     .filter((item: ItunesAlbumResult) => item.wrapperType === "collection")
     .map(mapItunesAlbumResult);
+};
+
+export const searchItunesArtists = async (
+  query: string,
+  signal?: AbortSignal,
+): Promise<CleanedSearchResult[]> => {
+  if (!query.trim()) return [];
+
+  const response = await fetch(
+    `${ITUNES_BASE_URL}?term=${encodeURIComponent(query)}&media=music&entity=musicArtist&country=in&limit=20`,
+    { signal },
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch from iTunes API");
+  }
+
+  const data = await response.json();
+
+  return (data.results ?? [])
+    .filter((item: ItunesArtistResult) => item.wrapperType === "artist")
+    .map(mapItunesArtistResult);
 };

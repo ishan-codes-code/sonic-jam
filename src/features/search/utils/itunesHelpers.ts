@@ -1,4 +1,4 @@
-import type { CleanedSearchResult, ItunesAlbumResult } from '../types';
+import type { CleanedSearchResult, ItunesAlbumResult, ItunesArtistResult } from '../types';
 
 export const formatDuration = (ms: number): string => {
   if (!ms) return '0:00';
@@ -30,4 +30,19 @@ export const mapItunesAlbumResult = (
   year: extractYear(item.releaseDate),
   genre: item.primaryGenreName || '',
   type: 'album',
+});
+
+export const mapItunesArtistResult = (
+  item: ItunesArtistResult,
+): CleanedSearchResult => ({
+  id: String(item.artistId),
+  title: item.artistName ?? '',
+  artist: item.artistName ?? '',
+  album: '',
+  artwork: upgradeArtwork(item.artworkUrl100),
+  preview: '',
+  duration: '',
+  year: '',
+  genre: item.primaryGenreName || '',
+  type: 'artist',
 });
