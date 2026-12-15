@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -40,7 +40,7 @@ function ArtistHero({ name, genre, fansLabel, portraitUrl, fallbackArtwork, topI
                 <LinearGradient
                     colors={wash.colors}
                     locations={wash.locations}
-                    className="absolute inset-0"
+                    style={StyleSheet.absoluteFillObject}
                     pointerEvents="none"
                 />
                 <View className="flex-row items-center">
@@ -85,7 +85,7 @@ function ArtistHero({ name, genre, fansLabel, portraitUrl, fallbackArtwork, topI
             <LinearGradient
                 colors={['rgba(10,10,10,0.35)', 'rgba(10,10,10,0)', 'rgba(10,10,10,0.55)', '#0a0a0a']}
                 locations={[0, 0.4, 0.75, 1]}
-                className="absolute inset-0"
+                style={StyleSheet.absoluteFillObject}
                 pointerEvents="none"
             />
             <View className="absolute inset-x-0 bottom-0 px-4 pb-4">

@@ -129,7 +129,7 @@ export function ArtistScreen() {
         [insets.bottom],
     );
 
-    const isLoading = catalogQuery.isLoading;
+    const isLoading = catalogQuery.isPending;
     const isError = catalogQuery.isError || !id;
     const isEmpty = !isLoading && !isError && !!catalog && catalog.songs.length === 0 && catalog.releases.length === 0;
 

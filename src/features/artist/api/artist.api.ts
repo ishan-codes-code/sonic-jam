@@ -89,8 +89,9 @@ export async function fetchArtistCatalog(
 
 /**
  * Resolve an iTunes artistId from a bare name (Deezer related artists carry
- * no iTunes id). Prefers the best normalized name match, falls back to the
- * first result, and returns null when iTunes has no artist at all.
+ * no iTunes id). Only accepts an exact normalized name match — never falls
+ * back to the first result, so a mismatch can never load the wrong artist's
+ * catalog. Returns null when nothing matches.
  */
 export async function resolveItunesArtistByName(
   name: string,
@@ -101,7 +102,8 @@ export async function resolveItunesArtistByName(
   if (results.length === 0) return null;
 
   const target = normalizeArtistName(name);
-  const best = results.find((row) => normalizeArtistName(row.title) === target) ?? results[0];
+  const best = results.find((row) => normalizeArtistName(row.title) === target) ?? null;
+  if (!best) return null;
   return { artistId: best.id, name: best.title };
 }
 
