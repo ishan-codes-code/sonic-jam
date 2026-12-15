@@ -10,7 +10,7 @@ import {
     BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { X, Music, Search } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { useSearchQuery } from '../hooks/useSearchQuery';
@@ -24,7 +24,8 @@ import { HistorySongCard } from '@/features/history/components/HistorySongCard';
 import { HeaderMenu } from '@/components/ui/header-menu';
 import SearchSourceChips from '../components/SearchSourceChips';
 import SearchResultsSkeleton from '../components/SearchResultsSkeleton';
-import { CleanedSearchResult } from '../types';
+import AlbumListCard from '../components/AlbumListCard';
+import { CleanedSearchResult, SearchEntity } from '../types';
 import type { PlaySongMetadata } from '@/features/playback/types';
 import SongListCard from '../../../components/RemoteSongListCard';
 import { Icon } from '@/components/ui/icon';
@@ -43,10 +44,15 @@ const styles = StyleSheet.create({
 
 export default function SearchScreen() {
     const [localQuery, setLocalQuery] = useState('');
+    const [searchType, setSearchType] = useState<SearchEntity>('song');
     const queryRef = useRef('');
     queryRef.current = localQuery;
+    const router = useRouter();
     const { ytmEnabled } = useYtmSearchEnabled();
-    const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes');
+    const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes', searchType);
+    // Albums only exist on iTunes: while YouTube Music is selected the
+    // Songs/Albums filter hides and the screen behaves as Songs.
+    const showingAlbums = !ytmEnabled && searchType === 'album';
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
     const recentsHydrated = useSearchPrefsStore((s) => s.recents.hydrated);
     const { play, playNext, addToQueue } = usePlayer();
@@ -55,6 +61,20 @@ export default function SearchScreen() {
         addSong(song);
         play(buildPlayPayload(song));
     }, [addSong, play]);
+
+    // Albums open the remote collection screen — never play() or addSong(),
+    // so Recent Songs stays songs-only.
+    const handleAlbumPress = useCallback((album: CleanedSearchResult) => {
+        Keyboard.dismiss();
+        router.push({
+            pathname: '/collections/[id]',
+            params: { id: album.id, isRemote: 'true', from: 'search' },
+        });
+    }, [router]);
+
+    const handleSearchTypeChange = useCallback((entity: SearchEntity) => {
+        setSearchType(entity);
+    }, []);
 
     // Stable per-screen queue handlers for the rows (rows must not call
     // usePlayer() themselves).
@@ -127,13 +147,20 @@ export default function SearchScreen() {
     }), []);
 
     const renderItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
-        <SongListCard
-            song={item}
-            onPress={() => handleSongPlay(item)}
-            onPlayNext={handlePlayNext}
-            onAddToQueue={handleAddToQueue}
-        />
-    ), [handleSongPlay, handlePlayNext, handleAddToQueue]);
+        item.type === 'album' ? (
+            <AlbumListCard
+                album={item}
+                onPress={handleAlbumPress}
+            />
+        ) : (
+            <SongListCard
+                song={item}
+                onPress={() => handleSongPlay(item)}
+                onPlayNext={handlePlayNext}
+                onAddToQueue={handleAddToQueue}
+            />
+        )
+    ), [handleSongPlay, handleAlbumPress, handlePlayNext, handleAddToQueue]);
 
     const renderRecentItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
         <HistorySongCard
@@ -158,7 +185,7 @@ export default function SearchScreen() {
                     <TextInput
                         value={localQuery}
                         onChangeText={handleQueryChange}
-                        placeholder="Search songs..."
+                        placeholder={showingAlbums ? 'Search albums...' : 'Search songs...'}
                         placeholderTextColor="#9ca3af"
                         className="flex-1 text-white text-md h-full px-2"
                         keyboardType="default"
@@ -179,7 +206,9 @@ export default function SearchScreen() {
             </View>
 
             {/* ── Search source chips (only while a query is typed) ──────────── */}
-            {localQuery.trim().length > 0 && <SearchSourceChips />}
+            {localQuery.trim().length > 0 && (
+                <SearchSourceChips searchType={searchType} onSearchTypeChange={handleSearchTypeChange} />
+            )}
 
             {/* ── Content ────────────────────────────────────────────────────── */}
             <View className="flex-1">
@@ -213,9 +242,15 @@ export default function SearchScreen() {
 
                 ) : localQuery.trim().length > 0 && !isLoading ? (
                     <View className="flex-1 items-center pt-20 px-6">
-                        <Text className="text-lg font-medium text-foreground mb-2 text-center"> Your next 3-day obsession escaped our grasp.</Text>
+                        <Text className="text-lg font-medium text-foreground mb-2 text-center">
+                            {showingAlbums
+                                ? 'No albums in sight.'
+                                : 'Your next 3-day obsession escaped our grasp.'}
+                        </Text>
                         <Text className="text-muted-foreground text-center">
-                            We couldn't find anything for "{localQuery}".
+                            {showingAlbums
+                                ? `We couldn't find any albums for "${localQuery}".`
+                                : `We couldn't find anything for "${localQuery}".`}
                         </Text>
                     </View>
 
