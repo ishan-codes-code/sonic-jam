@@ -33,6 +33,23 @@ const stripPunctuation = (normalized: string): string =>
     .trim();
 
 /**
+ * Whether two artist names refer to the same artist: exact normalized match,
+ * or alphanumeric-only equality bridging hyphen/space/punctuation
+ * differences (e.g. "JAY Z" vs "JAŸ-Z", "AC/DC" vs "ACDC").
+ */
+export function isArtistNameEquivalent(a: string, b: string): boolean {
+  const normA = normalizeArtistName(a);
+  const normB = normalizeArtistName(b);
+  if (normA === normB) return true;
+
+  // Compare alphanumeric-only to bridge hyphen/space/punctuation differences
+  // (e.g. "JAY Z" vs "JAŸ-Z", "AC/DC" vs "ACDC")
+  const alphaA = normA.replace(/[^a-z0-9]/g, '');
+  const alphaB = normB.replace(/[^a-z0-9]/g, '');
+  return alphaA.length > 0 && alphaA === alphaB;
+}
+
+/**
  * Pick the Deezer candidate that is actually the requested artist. Exact
  * normalized match wins; otherwise a single punctuation-stripped match is
  * accepted. Anything else returns null so a wrong artist's portrait, fans,

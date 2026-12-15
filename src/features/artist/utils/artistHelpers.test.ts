@@ -16,6 +16,7 @@ import {
   chunkSongsIntoColumns,
   classifyReleaseKind,
   formatFanCount,
+  isArtistNameEquivalent,
   mapItunesLookupCollection,
   mapItunesLookupTrack,
   matchDeezerArtist,
@@ -84,6 +85,28 @@ describe('normalizeArtistName', () => {
 
   test('strips diacritics but keeps punctuation', () => {
     assert.equal(normalizeArtistName('Beyoncé!'), 'beyonce!');
+  });
+});
+
+describe('isArtistNameEquivalent', () => {
+  test('accepts exact matches across casing and whitespace', () => {
+    assert.equal(isArtistNameEquivalent('The Weeknd', 'the weeknd'), true);
+    assert.equal(isArtistNameEquivalent('  Adele  ', 'adele'), true);
+  });
+
+  test('bridges punctuation, hyphen, and spacing differences', () => {
+    assert.equal(isArtistNameEquivalent('JAY Z', 'JAŸ-Z'), true);
+    assert.equal(isArtistNameEquivalent('AC/DC', 'ACDC'), true);
+  });
+
+  test('rejects unrelated names', () => {
+    assert.equal(isArtistNameEquivalent('Adele', 'Hello Adele Tribute'), false);
+    assert.equal(isArtistNameEquivalent('Drake', 'Drake Bell'), false);
+  });
+
+  test('blank and punctuation-only names never match a real name', () => {
+    assert.equal(isArtistNameEquivalent('', 'adele'), false);
+    assert.equal(isArtistNameEquivalent('!!!', '???'), false);
   });
 });
 
