@@ -51,10 +51,10 @@ export default function SearchScreen() {
     const router = useRouter();
     const { ytmEnabled } = useYtmSearchEnabled();
     const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes', searchType);
-    // Albums and artists only exist on iTunes: while YouTube Music is
-    // selected the type filter hides and the screen behaves as Songs.
-    const showingAlbums = !ytmEnabled && searchType === 'album';
-    const showingArtists = !ytmEnabled && searchType === 'artist';
+    // Entity is the primary selector: the mode follows searchType directly
+    // (the source toggle only exists under Songs).
+    const showingAlbums = searchType === 'album';
+    const showingArtists = searchType === 'artist';
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
     const recentsHydrated = useSearchPrefsStore((s) => s.recents.hydrated);
     const { play, playNext, addToQueue } = usePlayer();
@@ -71,6 +71,25 @@ export default function SearchScreen() {
         router.push({
             pathname: '/collections/[id]',
             params: { id: album.id, isRemote: 'true', from: 'search' },
+        });
+    }, [router]);
+
+    // Artists open the Artist page in the search stack — also never play()
+    // or addSong(), so Recent Songs stays songs-only. Deezer rows carry a
+    // Deezer id, so they resolve by name on the Artist page ('resolve') while
+    // the portrait + name render on frame 1; iTunes-fallback rows (source
+    // undefined, the historical iTunes default) pass their numeric iTunes id
+    // straight through.
+    const handleArtistPress = useCallback((artist: CleanedSearchResult) => {
+        Keyboard.dismiss();
+        router.push({
+            pathname: '/(tabs)/search/artist/[id]',
+            params: {
+                id: artist.source === 'deezer' ? 'resolve' : artist.id,
+                name: artist.title,
+                genre: artist.genre,
+                artwork: artist.artwork ?? '',
+            },
         });
     }, [router]);
 
@@ -155,7 +174,7 @@ export default function SearchScreen() {
                 onPress={handleAlbumPress}
             />
         ) : item.type === 'artist' ? (
-            <ArtistListCard artist={item} />
+            <ArtistListCard artist={item} onPress={handleArtistPress} />
         ) : (
             <SongListCard
                 song={item}
@@ -164,7 +183,7 @@ export default function SearchScreen() {
                 onAddToQueue={handleAddToQueue}
             />
         )
-    ), [handleSongPlay, handleAlbumPress, handlePlayNext, handleAddToQueue]);
+    ), [handleSongPlay, handleAlbumPress, handleArtistPress, handlePlayNext, handleAddToQueue]);
 
     const renderRecentItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
         <HistorySongCard

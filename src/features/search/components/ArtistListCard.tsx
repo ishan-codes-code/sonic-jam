@@ -1,10 +1,13 @@
-import React from 'react';
-import { View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { View, Pressable, Platform } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Image } from 'expo-image';
 import { User } from 'lucide-react-native';
 import { CleanedSearchResult } from '../types';
 import { getListArtworkUrl } from '../utils/artwork';
+
+// ─── Module-level constants ────────────────────────────────────────────────────
+const ANDROID_RIPPLE = { color: 'rgba(255,255,255,0.08)', borderless: false } as const;
 
 const areEqual = (prev: ArtistListCardProps, next: ArtistListCardProps) =>
     prev.artist.id === next.artist.id &&
@@ -14,22 +17,42 @@ const areEqual = (prev: ArtistListCardProps, next: ArtistListCardProps) =>
 
 interface ArtistListCardProps {
     artist: CleanedSearchResult;
+    onPress: (artist: CleanedSearchResult) => void;
 }
 
-// Artist rows for iTunes artist discovery. Deliberately a plain View: there
-// is no artist destination yet, so the row offers no tap affordance at all
-// (no Pressable, ripple, gestures, queue actions, or drawer). Row geometry
-// (64px) matches the song/album rows so the list's getItemLayout stays
-// accurate. The artwork branch is ready for a future enrichment that fills
-// artist images; iTunes musicArtist search omits them today.
-const ArtistListCard = React.memo(({ artist }: ArtistListCardProps) => {
+// Artist rows for iTunes artist discovery. A tap opens the Artist page — a
+// plain Pressable with no swipe gestures, queue actions, or drawer. Row
+// geometry (64px) matches the song/album rows so the list's getItemLayout
+// stays accurate. The artwork branch is ready for a future enrichment that
+// fills artist images; iTunes musicArtist search omits them today.
+const ArtistListCard = React.memo(({ artist, onPress }: ArtistListCardProps) => {
+    // Latest Ref Pattern so the memoized row never re-renders on parent
+    // callbacks while never calling a stale onPress.
+    const onPressRef = useRef(onPress);
+
+    useEffect(() => {
+        onPressRef.current = onPress;
+    });
+
+    const handlePress = useCallback(() => {
+        onPressRef.current(artist);
+    }, [artist]);
+
     const subtitle = ['Artist', artist.genre]
         .filter((part) => part && part.length > 0)
         .join(' • ');
 
     return (
         <View className="w-full" style={{ height: 64 }}>
-            <View className="flex-row items-center">
+            <Pressable
+                onPress={handlePress}
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={`Open artist ${artist.title}`}
+                android_ripple={Platform.OS === 'android' ? ANDROID_RIPPLE : undefined}
+                className="flex-row items-center"
+                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+            >
                 {/* Avatar */}
                 <View className="w-12 h-12 rounded-full bg-secondary/50 items-center justify-center ml-4 mr-3 overflow-hidden">
                     {artist.artwork ? (
@@ -55,7 +78,7 @@ const ArtistListCard = React.memo(({ artist }: ArtistListCardProps) => {
                         {subtitle}
                     </Text>
                 </View>
-            </View>
+            </Pressable>
         </View>
     );
 }, areEqual);

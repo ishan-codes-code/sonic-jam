@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { BackHandler, View, ActivityIndicator, Platform } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { mapHomeSectionToCollection, useCollection } from '../hooks/useCollection';
 import { useCollectionPlayback } from '../hooks/useCollectionPlayback';
@@ -18,7 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useArtworkColors, FALLBACK_ARTWORK_COLORS } from '@/features/artwork-colors';
 import { LinearGradient } from 'expo-linear-gradient';
-import AnimatedPressable from '@/components/AnimatedPressable';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { AlertCircle, RefreshCw, Music2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
@@ -85,16 +85,25 @@ export const CollectionScreen = () => {
         || listMeta?.listId === collection?.id;
 
     const router = useRouter();
+    const navigation = useNavigation();
 
     // ── Back (single handler for header arrow + Android hardware back) ───────
     // Callers pass from=home|library|search; goBack navigates to that tab
-    // (never push). Without `from` (deep link): albums and mixes go Home,
-    // playlists go Library — decided from the loaded collection when known,
-    // else from the mix/isRemote params while it loads.
+    // (never push). from=artist (Artist page discography) switches to the
+    // search tab WITHOUT resetting its nested stack, landing back on the
+    // Artist page with state and scroll intact. Without `from` (deep link):
+    // albums and mixes go Home, playlists go Library — decided from the
+    // loaded collection when known, else from the mix/isRemote params.
     const fromTab: CollectionFromTab | undefined =
         from === 'home' || from === 'library' || from === 'search' ? from : undefined;
 
     const goBack = useCallback(() => {
+        if (from === 'artist') {
+            // Tab switch only: router.navigate('/search') would pop the search
+            // stack back to index and lose the Artist page.
+            navigation.navigate('search' as never);
+            return;
+        }
         const tab: CollectionFromTab =
             fromTab ??
             (collection
@@ -105,7 +114,7 @@ export const CollectionScreen = () => {
                     ? 'home'
                     : 'library');
         router.navigate(FROM_TAB_HREF[tab]);
-    }, [fromTab, collection, isMix, isRemoteVal, router]);
+    }, [from, fromTab, collection, isMix, isRemoteVal, router, navigation]);
 
     const goBackRef = useRef(goBack);
     goBackRef.current = goBack;
@@ -283,10 +292,10 @@ export const CollectionScreen = () => {
                     <Icon as={AlertCircle} size={40} className="text-muted-foreground" />
                 </View>
                 <Text className="text-foreground text-lg font-display mb-2 text-center">
-                    Couldn't load collection
+                    {"Couldn't load collection"}
                 </Text>
                 <Text className="text-muted-foreground text-sm text-center mb-8">
-                    It might be unavailable or there's a connection issue.
+                    {"It might be unavailable or there's a connection issue."}
                 </Text>
                 <AnimatedPressable
                     onPress={() => refetch()}
