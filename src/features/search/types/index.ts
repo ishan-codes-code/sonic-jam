@@ -22,8 +22,8 @@ export interface ItunesSongResult extends BaseItunesResult {
 
 export interface ItunesArtistResult extends BaseItunesResult {
   wrapperType: "artist";
-  artistType: string;
-  primaryGenreName: string;
+  artistType?: string;
+  primaryGenreName?: string;
   artworkUrl100?: string;
 }
 
@@ -39,7 +39,7 @@ export interface ItunesAlbumResult extends BaseItunesResult {
 }
 
 /** Which iTunes entity the Search screen is querying. YTM only returns songs. */
-export type SearchEntity = "song" | "album";
+export type SearchEntity = "song" | "album" | "artist";
 
 export interface CleanedSearchResult {
   id: string;

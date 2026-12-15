@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { searchItunes, searchItunesAlbums } from '../api/itunes.api';
+import { searchItunes, searchItunesAlbums, searchItunesArtists } from '../api/itunes.api';
 import { searchYtm } from '../api/ytmSearch.api';
 import { searchWithFallback } from '../utils/searchWithFallback';
 import { getActiveQuery } from '../utils/activeQuery';
@@ -26,7 +26,7 @@ export const useSearchQuery = (
     const activeQuery = getActiveQuery(query, debouncedQuery);
 
     // The backend /search endpoint only returns songs, so a YTM source always
-    // resolves to song results even while the (hidden) Albums filter is set.
+    // resolves to song results even while the (hidden) type filter is set.
     const effectiveEntity: SearchEntity = source === 'ytm' ? 'song' : entity;
 
     return useQuery({
@@ -35,10 +35,13 @@ export const useSearchQuery = (
             if (source === 'ytm') {
                 return searchYtm(activeQuery, signal);
             }
-            // Albums come straight from iTunes: YTM returns no albums, so
-            // there is nothing to fall back to.
+            // Albums and artists come straight from iTunes: YTM returns
+            // songs only, so there is nothing to fall back to.
             if (effectiveEntity === 'album') {
                 return searchItunesAlbums(activeQuery, signal);
+            }
+            if (effectiveEntity === 'artist') {
+                return searchItunesArtists(activeQuery, signal);
             }
             return searchWithFallback(activeQuery, signal, searchItunes, searchYtm);
         },

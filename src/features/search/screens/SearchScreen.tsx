@@ -25,6 +25,7 @@ import { HeaderMenu } from '@/components/ui/header-menu';
 import SearchSourceChips from '../components/SearchSourceChips';
 import SearchResultsSkeleton from '../components/SearchResultsSkeleton';
 import AlbumListCard from '../components/AlbumListCard';
+import ArtistListCard from '../components/ArtistListCard';
 import { CleanedSearchResult, SearchEntity } from '../types';
 import type { PlaySongMetadata } from '@/features/playback/types';
 import SongListCard from '../../../components/RemoteSongListCard';
@@ -50,9 +51,10 @@ export default function SearchScreen() {
     const router = useRouter();
     const { ytmEnabled } = useYtmSearchEnabled();
     const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes', searchType);
-    // Albums only exist on iTunes: while YouTube Music is selected the
-    // Songs/Albums filter hides and the screen behaves as Songs.
+    // Albums and artists only exist on iTunes: while YouTube Music is
+    // selected the type filter hides and the screen behaves as Songs.
     const showingAlbums = !ytmEnabled && searchType === 'album';
+    const showingArtists = !ytmEnabled && searchType === 'artist';
     const { recentSongs, addSong, removeSong, clearRecent } = useRecentSongs();
     const recentsHydrated = useSearchPrefsStore((s) => s.recents.hydrated);
     const { play, playNext, addToQueue } = usePlayer();
@@ -152,6 +154,8 @@ export default function SearchScreen() {
                 album={item}
                 onPress={handleAlbumPress}
             />
+        ) : item.type === 'artist' ? (
+            <ArtistListCard artist={item} />
         ) : (
             <SongListCard
                 song={item}
@@ -185,7 +189,7 @@ export default function SearchScreen() {
                     <TextInput
                         value={localQuery}
                         onChangeText={handleQueryChange}
-                        placeholder={showingAlbums ? 'Search albums...' : 'Search songs...'}
+                        placeholder={showingAlbums ? 'Search albums...' : showingArtists ? 'Search artists...' : 'Search songs...'}
                         placeholderTextColor="#9ca3af"
                         className="flex-1 text-white text-md h-full px-2"
                         keyboardType="default"
@@ -245,12 +249,16 @@ export default function SearchScreen() {
                         <Text className="text-lg font-medium text-foreground mb-2 text-center">
                             {showingAlbums
                                 ? 'No albums in sight.'
-                                : 'Your next 3-day obsession escaped our grasp.'}
+                                : showingArtists
+                                    ? 'No artists in sight.'
+                                    : 'Your next 3-day obsession escaped our grasp.'}
                         </Text>
                         <Text className="text-muted-foreground text-center">
                             {showingAlbums
                                 ? `We couldn't find any albums for "${localQuery}".`
-                                : `We couldn't find anything for "${localQuery}".`}
+                                : showingArtists
+                                    ? `We couldn't find any artists for "${localQuery}".`
+                                    : `We couldn't find anything for "${localQuery}".`}
                         </Text>
                     </View>
 

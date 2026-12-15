@@ -24,9 +24,12 @@ function SearchSourceChips({ searchType, onSearchTypeChange }: SearchSourceChips
     const selectYtm = useCallback(() => setYtmEnabled(true), [setYtmEnabled]);
     const selectSongs = useCallback(() => onSearchTypeChange('song'), [onSearchTypeChange]);
     const selectAlbums = useCallback(() => onSearchTypeChange('album'), [onSearchTypeChange]);
+    const selectArtists = useCallback(() => onSearchTypeChange('artist'), [onSearchTypeChange]);
 
     const itunesSelected = !ytmEnabled;
     const songsSelected = searchType === 'song';
+    const albumsSelected = searchType === 'album';
+    const artistsSelected = searchType === 'artist';
 
     return (
         <View className="gap-2 px-4 py-2">
@@ -56,8 +59,8 @@ function SearchSourceChips({ searchType, onSearchTypeChange }: SearchSourceChips
                     </Text>
                 </Pressable>
             </View>
-            {/* Songs | Albums only applies to iTunes — the backend /search
-                endpoint behind YouTube Music returns songs alone. */}
+            {/* Songs | Albums | Artists only applies to iTunes — the backend
+                /search endpoint behind YouTube Music returns songs alone. */}
             {itunesSelected && (
                 <View className="flex-row gap-2">
                     <Pressable
@@ -75,13 +78,25 @@ function SearchSourceChips({ searchType, onSearchTypeChange }: SearchSourceChips
                     <Pressable
                         onPress={selectAlbums}
                         accessibilityRole="radio"
-                        accessibilityState={{ selected: !songsSelected }}
+                        accessibilityState={{ selected: albumsSelected }}
                         accessibilityLabel="Search albums"
-                        className={cn(CHIP_BASE, !songsSelected ? 'bg-amber-400' : 'bg-[#282828]')}
+                        className={cn(CHIP_BASE, albumsSelected ? 'bg-amber-400' : 'bg-[#282828]')}
                         style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
                     >
-                        <Text className={cn(LABEL_BASE, !songsSelected ? 'text-black' : 'text-[#9ca3af]')}>
+                        <Text className={cn(LABEL_BASE, albumsSelected ? 'text-black' : 'text-[#9ca3af]')}>
                             Albums
+                        </Text>
+                    </Pressable>
+                    <Pressable
+                        onPress={selectArtists}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: artistsSelected }}
+                        accessibilityLabel="Search artists"
+                        className={cn(CHIP_BASE, artistsSelected ? 'bg-amber-400' : 'bg-[#282828]')}
+                        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                    >
+                        <Text className={cn(LABEL_BASE, artistsSelected ? 'text-black' : 'text-[#9ca3af]')}>
+                            Artists
                         </Text>
                     </Pressable>
                 </View>

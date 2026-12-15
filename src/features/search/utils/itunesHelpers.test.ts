@@ -1,6 +1,6 @@
 // --------------------------------------------------------------------------
-// Tests for mapItunesAlbumResult: iTunes album search items -> album-typed
-// CleanedSearchResult rows.
+// Tests for mapItunesAlbumResult and mapItunesArtistResult: iTunes album /
+// artist search items -> album/artist-typed CleanedSearchResult rows.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -11,8 +11,8 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mapItunesAlbumResult } from './itunesHelpers';
-import type { ItunesAlbumResult } from '../types';
+import { mapItunesAlbumResult, mapItunesArtistResult } from './itunesHelpers';
+import type { ItunesAlbumResult, ItunesArtistResult } from '../types';
 
 function makeAlbum(overrides: Partial<ItunesAlbumResult> = {}): ItunesAlbumResult {
   return {
@@ -77,5 +77,55 @@ describe('mapItunesAlbumResult', () => {
     assert.equal(row.artist, '');
     assert.equal(row.album, '');
     assert.equal(row.type, 'album');
+  });
+});
+
+function makeArtist(overrides: Partial<ItunesArtistResult> = {}): ItunesArtistResult {
+  return {
+    wrapperType: 'artist',
+    artistId: 789,
+    artistName: 'The Weeknd',
+    artistType: 'Artist',
+    primaryGenreName: 'R&B/Soul',
+    artworkUrl100: 'https://example.com/art/100x100bb.jpg',
+    ...overrides,
+  };
+}
+
+describe('mapItunesArtistResult', () => {
+  test('maps a full item', () => {
+    assert.deepEqual(mapItunesArtistResult(makeArtist()), {
+      id: '789',
+      title: 'The Weeknd',
+      artist: 'The Weeknd',
+      album: '',
+      artwork: 'https://example.com/art/600x600bb.jpg',
+      preview: '',
+      duration: '',
+      year: '',
+      genre: 'R&B/Soul',
+      type: 'artist',
+    });
+  });
+
+  test('missing genre and artwork degrade to row defaults', () => {
+    const row = mapItunesArtistResult(
+      makeArtist({ primaryGenreName: undefined, artworkUrl100: undefined }),
+    );
+
+    assert.equal(row.genre, '');
+    assert.equal(row.artwork, undefined);
+    assert.equal(row.type, 'artist');
+  });
+
+  test('missing artistName degrades to empty strings without crashing', () => {
+    const row = mapItunesArtistResult(
+      makeArtist({ artistName: undefined as unknown as string }),
+    );
+
+    assert.equal(row.id, '789');
+    assert.equal(row.title, '');
+    assert.equal(row.artist, '');
+    assert.equal(row.type, 'artist');
   });
 });
