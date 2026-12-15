@@ -55,7 +55,7 @@ export interface CleanedSearchResult {
   /** Exact duration in seconds when the source provided one. Absent on rows persisted before this field existed. */
   durationSec?: number;
   /** Which backend produced this row. Undefined means iTunes (the historical default). */
-  source?: 'itunes' | 'ytm';
+  source?: 'itunes' | 'ytm' | 'deezer';
   /** YouTube video id. Set on 'ytm' rows (where it equals `id`); absent on iTunes rows. */
   youtubeId?: string;
 }

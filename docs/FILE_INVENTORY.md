@@ -709,6 +709,18 @@
 > 28/2,079, collections 10/1,679. Suites 792 green, `tsc --noEmit` clean, lint
 > clean on touched files.
 > Working tree: **356 files, 52,381 lines**. Re-baseline on commit.
+>
+> Structural delta (uncommitted, feat/artist-page follow-up, chip hierarchy +
+> Deezer artist search): +`search/api/deezerSearch.api.ts` (27,
+> `searchDeezerArtists`) +`search/utils/deezerHelpers.ts` (32, pure Deezer → row
+> mapper) +`deezerHelpers.test.ts` (75, 4 tests); `types/index.ts` 61 (row
+> source + `deezer`), `useSearchQuery.ts` 51→56 (entity-first keys, Deezer→iTunes
+> artist fallback), `SearchSourceChips.tsx` 108→110 (entity row primary, source
+> row Songs-only), `SearchScreen.tsx` 316→325 (ungated mode flags, Deezer rows
+> resolve-by-name with portrait on frame 1). Search section reconciled (31
+> files, 2,229 lines). Suites 796 green, `tsc --noEmit` clean, lint clean on
+> touched files.
+> Working tree: **359 files, 52,531 lines**. Re-baseline on commit.
 
 ## `src/api` — 3 files, 637 lines
 
@@ -1086,14 +1098,15 @@
 |------|------:|----------------|
 | `src/features/profile/screens/ProfileScreen.tsx` | 88 | Account: initial avatar + name + email + confirmed Sign out |
 
-## `src/features/search` — 28 files, 2,079 lines
+## `src/features/search` — 31 files, 2,229 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/search/index.ts` | 4 | Barrel (types, screen, search/history hooks) |
-| `src/features/search/types/index.ts` | 61 | `CleanedSearchResult` + raw iTunes shapes (`ItunesAlbumResult`, `ItunesArtistResult` with optional metadata, 3-entity `SearchEntity`) |
+| `src/features/search/types/index.ts` | 61 | `CleanedSearchResult` (source + `deezer`) + raw iTunes shapes (`ItunesAlbumResult`, `ItunesArtistResult` with optional metadata, 3-entity `SearchEntity`) |
 | `src/features/search/api/itunes.api.ts` | 89 | `searchItunes()` + `searchItunesAlbums()` (entity=album, collection-only) + `searchItunesArtists()` (entity=musicArtist, artist-only) + result cleaning |
 | `src/features/search/api/ytmSearch.api.ts` | 20 | `searchYtm()` (`GET /search`, limit 15) + `mapYtmResult` re-export |
+| `src/features/search/api/deezerSearch.api.ts` | 27 | `searchDeezerArtists()` (`/search/artist`, limit 20) + `mapDeezerArtistSearchResult` re-export |
 | `src/features/search/store/searchPrefsStore.ts` | 135 | Zustand recents + YTM-toggle cache: once-per-slice AsyncStorage hydration (user-write-wins, failed-read retry), sync writes + persist |
 | `src/features/search/utils/itunesHelpers.ts` | 48 | `formatDuration()`, `upgradeArtwork()`, `extractYear()`, pure `mapItunesAlbumResult()` + `mapItunesArtistResult()` |
 | `src/features/search/utils/itunesHelpers.test.ts` | 131 | `node:test` (7): album full/missing/year/names + artist full/missing genre+artwork/missing name |
@@ -1101,6 +1114,8 @@
 | `src/features/search/utils/activeQuery.test.ts` | 29 | `node:test` (3): debounce passthrough, cleared/whitespace input |
 | `src/features/search/utils/artwork.ts` | 27 | `getListArtworkUrl()` list-size (192px) YTM/iTunes rewrites |
 | `src/features/search/utils/artwork.test.ts` | 60 | `node:test` (6): YTM/iTunes rewrites, small-size + other-URL passthrough, empty |
+| `src/features/search/utils/deezerHelpers.ts` | 32 | `DeezerArtistSearchItem` type + pure Deezer → row mapper (portrait preference chain) |
+| `src/features/search/utils/deezerHelpers.test.ts` | 75 | `node:test` (4): full item, portrait fallback chain, missing pictures, missing name |
 | `src/features/search/utils/hydration.ts` | 51 | Pure hydration ordering: stored-vs-user-write precedence, failed reads stay retryable |
 | `src/features/search/utils/hydration.test.ts` | 110 | `node:test` (9): apply/missing/write ordering/failure passthrough/retry |
 | `src/features/search/utils/playPayload.ts` | 67 | `durationToSeconds()` + `buildPlayPayload()` search-row → play payload |
@@ -1111,10 +1126,10 @@
 | `src/features/search/utils/ytmHelpers.test.ts` | 64 | `node:test` (2): full item, null degradation |
 | `src/features/search/hooks/useRecentSongs.ts` | 25 | Recents selector over the prefs store (persistence owned by `store/searchPrefsStore.ts`) |
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
-| `src/features/search/hooks/useSearchQuery.ts` | 51 | Debounced (300ms) search query (iTunes + YTM fallback, forced-YTM source, iTunes album/artist entities with per-entity keys, live-input active query) |
+| `src/features/search/hooks/useSearchQuery.ts` | 56 | Debounced (300ms) search query (entity-first keys; songs iTunes + YTM fallback / forced-YTM, albums iTunes-only, artists Deezer→iTunes fallback; live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/SearchScreen.tsx` | 316 | Single search screen (title + HeaderMenu header, inline input with no auto-focus, source + Songs/Albums/Artists chips while typing, song/album/artist results + recents with stable row callbacks, album taps open the remote collection, artist taps open the Artist page, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
-| `src/features/search/components/SearchSourceChips.tsx` | 108 | Memoized iTunes/YouTube Music source chips + Songs/Albums/Artists filter (iTunes only; className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
+| `src/features/search/screens/SearchScreen.tsx` | 325 | Single search screen (title + HeaderMenu header, inline input with no auto-focus, entity + Songs-only source chips while typing, song/album/artist results + recents with stable row callbacks, album taps open the remote collection, Deezer artist taps resolve-by-name on the Artist page, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
+| `src/features/search/components/SearchSourceChips.tsx` | 110 | Memoized Songs/Albums/Artists entity chips + iTunes/YouTube Music source row (Songs only; className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 | `src/features/search/components/AlbumListCard.tsx` | 89 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; no gestures/queue/drawer) |
 | `src/features/search/components/ArtistListCard.tsx` | 88 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page, no gestures/queue/drawer) |

@@ -64,6 +64,9 @@ All backend endpoints require Bearer auth.
   Region is hardcoded to `in` (India) on search/enrichment calls.
 - Deezer public API (`api.deezer.com/search/artist` + `/artist/:id/related`, no auth) enriches the
   Artist page with portrait, fan count, and related artists (`artist/api/artist.api.ts`, fail-open
-  with a 7s timeout; candidates must name-match via `matchDeezerArtist()` before use).
+  with a 7s timeout; candidates must name-match via `matchDeezerArtist()` before use). The same
+  `/search/artist` endpoint powers artist rows on the Search screen (`searchDeezerArtists()` in
+  `search/api/deezerSearch.api.ts`, pure mapping in `search/utils/deezerHelpers.ts`), with
+  `searchItunesArtists()` as fallback via `searchWithFallback`.
 - Version/update config comes from a GitHub Raw JSON (`app-config-sonic`) — shape `VersionConfig` in
   `app-validations/services/versionService.ts`. This gates maintenance/force/OTA screens, not music data.

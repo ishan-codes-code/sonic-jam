@@ -882,6 +882,14 @@
   §4 tree + §5 boundaries + inventory reconciled (artist 14/1,876, app 27/1,139, search 28/2,079,
   collections 10/1,679). Suites 792 green, `tsc --noEmit` clean, lint clean on touched files.
   Working tree: **356 files, 52,381 lines**. Re-baseline on commit.
+- Structural delta (feat/artist-page follow-up, chip hierarchy + Deezer artist search):
+  +`search/api/deezerSearch.api.ts` (27, `searchDeezerArtists`) +`search/utils/deezerHelpers.ts`
+  (32, pure Deezer → row mapper) +`deezerHelpers.test.ts` (75, 4 tests); `types` 61 (row source +
+  `deezer`), `useSearchQuery` 51→56 (entity-first keys, Deezer→iTunes artist fallback),
+  `SearchSourceChips` 108→110 (entity row primary, source row Songs-only), `SearchScreen` 316→325
+  (ungated mode flags, Deezer rows resolve-by-name with portrait on frame 1). Search tree (§4) +
+  inventory reconciled (31 files, 2,229 lines). Suites 796 green, `tsc --noEmit` clean, lint clean
+  on touched files. Working tree: **359 files, 52,531 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1118,13 +1126,13 @@ src/features/
 │   └── utils/progress.ts         # time-based getFakeProgress()
 ├── profile/                      # account screen (1 file)
 │   └── screens/ProfileScreen.tsx
-├── search/                       # search + history/recents (28 files)
-│   ├── index.ts  types/index.ts  api/itunes.api.ts  api/ytmSearch.api.ts
+├── search/                       # search + history/recents (31 files)
+│   ├── index.ts  types/index.ts  api/itunes.api.ts  api/ytmSearch.api.ts  api/deezerSearch.api.ts
 │   ├── store/searchPrefsStore.ts  hooks/useRecentSongs.ts
 │   ├── hooks/useSearchHistory.ts  hooks/useSearchQuery.ts  hooks/useYtmSearchEnabled.ts
 │   ├── utils/itunesHelpers.ts  utils/activeQuery.ts  utils/artwork.ts  utils/hydration.ts
-│   ├── utils/playPayload.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts
-│   ├── utils/*.test.ts (activeQuery, artwork, hydration, itunesHelpers, playPayload, searchWithFallback, ytmHelpers)
+│   ├── utils/playPayload.ts  utils/searchWithFallback.ts  utils/ytmHelpers.ts  utils/deezerHelpers.ts
+│   ├── utils/*.test.ts (activeQuery, artwork, deezerHelpers, hydration, itunesHelpers, playPayload, searchWithFallback, ytmHelpers)
 │   ├── screens/SearchScreen.tsx
 │   └── components/AlbumListCard.tsx  components/ArtistListCard.tsx  components/SearchSourceChips.tsx
         components/SearchResultsSkeleton.tsx
@@ -1221,13 +1229,13 @@ layout constants (import-free leaf).
 | `src/features/playback` | 92 | 18,053 |
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 88 |
-| `src/features/search` | 28 | 2,079 |
+| `src/features/search` | 31 | 2,229 |
 | `src/features/server` | 40 | 13,084 |
 | `src/features/settings` | 5 | 487 |
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **356** | **52,381** |
+| **Total** | **359** | **52,531** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/utils/playOrder.test.ts` (1,170), `playback/services/playlistPendingService.test.ts` (1,111),
