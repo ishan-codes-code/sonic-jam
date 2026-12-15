@@ -58,8 +58,12 @@ All backend endpoints require Bearer auth.
 
 - iTunes Search (`itunes.apple.com/search`), iTunes Lookup (`itunes.apple.com/lookup`), and Apple RSS
   charts (`rss.marketingtools.apple.com/api/v2/in/music/…`) are called directly with `fetch`/`axios`
-  (no auth headers). Response mapping lives in `search/api/itunes.api.ts`, `collections/api/collections.api.ts`,
+  (no auth headers). Response mapping lives in `search/api/itunes.api.ts`, `artist/api/artist.api.ts`
+  (Lookup catalog + pure mappers in `artist/utils/artistHelpers.ts`), `collections/api/collections.api.ts`,
   `home/api/feed.api.ts`, plus inline copies in `smartQueueService.ts` and `SongDeepLinkRouteScreen.tsx`.
   Region is hardcoded to `in` (India) on search/enrichment calls.
+- Deezer public API (`api.deezer.com/search/artist` + `/artist/:id/related`, no auth) enriches the
+  Artist page with portrait, fan count, and related artists (`artist/api/artist.api.ts`, fail-open
+  with a 7s timeout; candidates must name-match via `matchDeezerArtist()` before use).
 - Version/update config comes from a GitHub Raw JSON (`app-config-sonic`) — shape `VersionConfig` in
   `app-validations/services/versionService.ts`. This gates maintenance/force/OTA screens, not music data.

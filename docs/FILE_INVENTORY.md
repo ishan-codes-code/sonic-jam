@@ -695,6 +695,20 @@
 > files, 2,046 lines). Suites 767 green, `tsc --noEmit` clean, lint clean on
 > touched files.
 > Working tree: **341 files, 50,457 lines**. Re-baseline on commit.
+>
+> Structural delta (uncommitted, feat/artist-page, Artist detail page):
+> +`src/features/artist/` slice (14 files, 1,876: types, pure `artistHelpers`
+> + test (25 tests), `artist.api` (iTunes Lookup catalog + resolve-by-name +
+> fail-open Deezer enrichment), `useArtist` hooks (30min stale), hero/sticky
+> header/song-row/top-songs/discography/related/skeleton components,
+> `ArtistScreen`) +`app/(tabs)/search/artist/[id].tsx` route (5) registered in
+> the search nested Stack (`_layout` 16→17); `ArtistListCard` 65→88 (tap opens
+> Artist page), `SearchScreen` 306→316 (`handleArtistPress`), `CollectionScreen`
+> 361→370 (`from=artist` tab-switch back + 3 zero-behavior lint fixes). Sections
+> reconciled: artist 14/1,876 (new), app 27/1,139 (header corrected), search
+> 28/2,079, collections 10/1,679. Suites 792 green, `tsc --noEmit` clean, lint
+> clean on touched files.
+> Working tree: **356 files, 52,381 lines**. Re-baseline on commit.
 
 ## `src/api` — 3 files, 637 lines
 
@@ -704,7 +718,7 @@
 | `src/api/requestPolicy.ts` | 87 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) |
 | `src/api/requestPolicy.test.ts` | 182 | `node:test` (13): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics) |
 
-## `src/app` — 27 files, 1,141 lines
+## `src/app` — 27 files, 1,139 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -731,7 +745,8 @@
 | `src/app/(tabs)/home/_layout.tsx` | 85 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur off, fade, back-to-Feed) |
 | `src/app/(tabs)/home/index.tsx` | 31 | Feed tab: renders `HomeFeedScreen` with `play()` wiring (pads under top tabBar) |
 | `src/app/(tabs)/home/recents.tsx` | 24 | Recents tab: renders `HistoryScreen` + invalidates listening-history on focus (tab stays mounted) |
-| `src/app/(tabs)/search/_layout.tsx` | 16 | Search nested-stack shell (`index` only) |
+| `src/app/(tabs)/search/_layout.tsx` | 17 | Search nested-stack shell (`index` + `artist/[id]`, slide-from-right) |
+| `src/app/(tabs)/search/artist/[id].tsx` | 5 | Route wrapper rendering `ArtistScreen` |
 | `src/app/(tabs)/search/index.tsx` | 5 | Route wrapper rendering `SearchScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 
@@ -801,6 +816,25 @@
 | `src/features/app-validations/services/versionService.test.ts` | 221 | `node:test`: fetch timeout + cached fallback + fail-open |
 | `src/features/app-validations/store/versionStore.ts` | 54 | Version/OTA status + update-progress state |
 
+## `src/features/artist` — 14 files, 1,876 lines
+
+| File | Lines | Responsibility |
+|------|------:|----------------|
+| `src/features/artist/index.ts` | 3 | Public barrel (types, screen, hooks) |
+| `src/features/artist/types/index.ts` | 51 | `ArtistCatalog`, `ArtistRelease` + `ReleaseKind`, Deezer candidate/related/enrichment shapes |
+| `src/features/artist/utils/artistHelpers.ts` | 158 | Pure `normalizeArtistName()`, `matchDeezerArtist()`, `formatFanCount()`, `chunkSongsIntoColumns()`, `classifyReleaseKind()`, `sortArtistReleases()`, Lookup track/collection mappers |
+| `src/features/artist/utils/artistHelpers.test.ts` | 304 | `node:test` (25): fan counts, chunking, name normalize/match, release classify/sort, both Lookup mappers |
+| `src/features/artist/api/artist.api.ts` | 185 | `fetchArtistCatalog()` (parallel Lookup song+album), `resolveItunesArtistByName()`, fail-open `fetchDeezerArtistEnrichment()` (7s merged timeout) |
+| `src/features/artist/hooks/useArtist.ts` | 52 | `useArtistCatalog()` (`'resolve'`-by-name branch) + `useArtistEnrichment()` (retry-free, independent; 30min stale) |
+| `src/features/artist/components/ArtistHero.tsx` | 105 | Portrait hero (300px image + scrim + 32px name) or compact gradient-wash header with 72px badge |
+| `src/features/artist/components/ArtistStickyHeader.tsx` | 172 | Static-blur sticky header (opacity-only UI-thread fades, always-visible back button) |
+| `src/features/artist/components/ArtistSongRow.tsx` | 180 | Memoized gesture-free 64px song row (ripple press, long-press + ⋮ open `OptionsDrawer`) |
+| `src/features/artist/components/ArtistTopSongsSection.tsx` | 128 | 100vw paging song columns (4×64px, dots update on momentum end only) |
+| `src/features/artist/components/ArtistDiscographySection.tsx` | 106 | Horizontal 160px release rail (`year • kind` subtitles, exact-stride layout) |
+| `src/features/artist/components/ArtistRelatedSection.tsx` | 96 | Horizontal circular-portrait rail (Deezer related, hidden when empty) |
+| `src/features/artist/components/ArtistSkeleton.tsx` | 112 | Static loading skeleton (hero block + rows + cards, no animation) |
+| `src/features/artist/screens/ArtistScreen.tsx` | 224 | Artist page: frame-1 params header, catalog + enrichment queries, artwork prefetch, loading/error/empty states, release/related navigation |
+
 ## `src/features/artwork-colors` — 3 files, 243 lines
 
 | File | Lines | Responsibility |
@@ -834,7 +868,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 10 files, 1,670 lines
+## `src/features/collections` — 10 files, 1,679 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -847,7 +881,7 @@
 | `src/features/collections/hooks/useCollection.ts` | 163 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) + pure `mapHomeSectionToCollection` |
 | `src/features/collections/hooks/useCollectionPlayback.ts` | 107 | Collection playback (split from `CollectionScreen`): Play-all (local via `playPlaylist`, mixes + remote as a list via `playList`, shuffle random starts) + song-press handling (identity taps via `skipToPlaylistIndex` / `skipToListIndex`, single-song identity fallback) + row queue handlers |
 | `src/features/collections/hooks/useCollectionActions.tsx` | 218 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`), delete (`confirmDelete`), remove song (`handleRemoveSong` + queue sync), share + more-press drawer; owns edit/delete modal state |
-| `src/features/collections/screens/CollectionScreen.tsx` | 361 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler`; playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset) |
+| `src/features/collections/screens/CollectionScreen.tsx` | 370 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset) |
 
 ## `src/features/drawer` — 5 files, 272 lines
 
@@ -1052,7 +1086,7 @@
 |------|------:|----------------|
 | `src/features/profile/screens/ProfileScreen.tsx` | 88 | Account: initial avatar + name + email + confirmed Sign out |
 
-## `src/features/search` — 28 files, 2,046 lines
+## `src/features/search` — 28 files, 2,079 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1079,11 +1113,11 @@
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
 | `src/features/search/hooks/useSearchQuery.ts` | 51 | Debounced (300ms) search query (iTunes + YTM fallback, forced-YTM source, iTunes album/artist entities with per-entity keys, live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/SearchScreen.tsx` | 306 | Single search screen (title + HeaderMenu header, inline input with no auto-focus, source + Songs/Albums/Artists chips while typing, song/album/artist results + recents with stable row callbacks, album taps open the remote collection, artist rows non-interactive, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
+| `src/features/search/screens/SearchScreen.tsx` | 316 | Single search screen (title + HeaderMenu header, inline input with no auto-focus, source + Songs/Albums/Artists chips while typing, song/album/artist results + recents with stable row callbacks, album taps open the remote collection, artist taps open the Artist page, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
 | `src/features/search/components/SearchSourceChips.tsx` | 108 | Memoized iTunes/YouTube Music source chips + Songs/Albums/Artists filter (iTunes only; className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 | `src/features/search/components/AlbumListCard.tsx` | 89 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; no gestures/queue/drawer) |
-| `src/features/search/components/ArtistListCard.tsx` | 65 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; plain View, no tap affordance) |
+| `src/features/search/components/ArtistListCard.tsx` | 88 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page, no gestures/queue/drawer) |
 
 ## `src/features/server` — 40 files, 13,065 lines
 

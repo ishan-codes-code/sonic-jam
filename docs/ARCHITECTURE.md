@@ -872,6 +872,16 @@
   (artist rows/empty-state/placeholder), `itunesHelpers.test` 81→131 (7 tests). Search tree (§4) +
   inventory reconciled (28 files, 2,046 lines). Suites 767 green, `tsc --noEmit` clean, lint clean
   on touched files. Working tree: **341 files, 50,457 lines**. Re-baseline on commit.
+- Structural delta (feat/artist-page, Artist detail page): +`src/features/artist/` slice (14 files,
+  1,876: types, pure `artistHelpers` + test (25 tests), `artist.api` (iTunes Lookup catalog +
+  resolve-by-name + fail-open Deezer enrichment), `useArtist` hooks (30min stale), hero/sticky
+  header/song-row/top-songs/discography/related/skeleton components, `ArtistScreen`) +`app/(tabs)/
+  search/artist/[id].tsx` route (5) registered in the search nested Stack (`_layout` 16→17);
+  `ArtistListCard` 65→88 (tap opens Artist page), `SearchScreen` 306→316 (`handleArtistPress`),
+  `CollectionScreen` 361→370 (`from=artist` tab-switch back + 3 zero-behavior lint fixes).
+  §4 tree + §5 boundaries + inventory reconciled (artist 14/1,876, app 27/1,139, search 28/2,079,
+  collections 10/1,679). Suites 792 green, `tsc --noEmit` clean, lint clean on touched files.
+  Working tree: **356 files, 52,381 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -953,8 +963,9 @@ src/
 │       │   ├── index.tsx         # → HomeFeedScreen (+ play wiring)
 │       │   └── recents.tsx       # → HistoryScreen
 │       ├── search/
-│       │   ├── _layout.tsx       # nested stack shell
-│       │   └── index.tsx         # → SearchScreen (single screen)
+│       │   ├── _layout.tsx       # nested stack shell (index + artist/[id])
+│       │   ├── index.tsx         # → SearchScreen (single screen)
+│       │   └── artist/[id].tsx   # → ArtistScreen (id or 'resolve' + name)
 │       ├── collections/
 │       │   └── [id].tsx          # → CollectionScreen (hidden tab)
 │       ├── song/
@@ -1000,6 +1011,13 @@ src/features/
 │   ├── services/versionService.ts     # GitHub Raw config, checkAppVersion()
 │   ├── services/versionService.test.ts  # node:test: timeout + cache fallback
 │   └── store/versionStore.ts
+├── artist/                       # artist detail page (14 files)
+│   ├── index.ts  types/index.ts  api/artist.api.ts  hooks/useArtist.ts
+│   ├── utils/artistHelpers.ts (+ .test.ts)  # fan counts, chunking, Deezer match, release sort, Lookup mappers
+│   ├── components/ArtistHero.tsx  components/ArtistStickyHeader.tsx  components/ArtistSongRow.tsx
+│   ├── components/ArtistTopSongsSection.tsx  components/ArtistDiscographySection.tsx
+│   ├── components/ArtistRelatedSection.tsx  components/ArtistSkeleton.tsx
+│   └── screens/ArtistScreen.tsx
 ├── artwork-colors/               # artwork palette extraction (3 files)
 │   ├── index.ts  hooks/useArtworkColors.ts  services/artworkColorService.ts
 ├── auth/                         # authentication (21 files)
@@ -1139,6 +1157,7 @@ src/features/
 | `Toast` | Toast UI + imperative singleton | Business logic; feature-specific copy lives at call sites |
 | `about` | Developer/about content | App settings |
 | `app-validations` | Version/maintenance/OTA gating, remote config fetch | Backend music data |
+| `artist` | Artist detail page (iTunes Lookup catalog + Deezer enrichment + hero/sections UI) | Playback engine (calls `usePlayer`), collection detail rendering (pushes `collections` with `from=artist`), search state |
 | `artwork-colors` | Palette extraction + cache | Any playback or queue state |
 | `auth` | Login/signup/logout/session, token storage + refresh, user object | Playback, navigation decisions (guard lives in `app/`) |
 | `collections` | Unified collection detail (remote album OR local playlist) | Playlist mutation (owned by `library`) |
@@ -1159,7 +1178,8 @@ src/features/
 Known boundary crossings (do not widen without an ADR): `library` invalidates `collections` query keys;
 `collections` reads/mixes the `home` `['home', section]` queries for personalised mixes;
 `processing` reads `playback` job store; `playback/smartQueue` imports `search` utils; `collections` calls
-`libraryApi`; `miniplayer` opens `library` drawers; `apiClient` imports the Toast singleton;
+`libraryApi`; `artist` imports `search` utils/types (iTunes mapping, artwork URLs, play payloads) and pushes
+`collections` with `from=artist`; `miniplayer` opens `library` drawers; `apiClient` imports the Toast singleton;
 `playback`↔`lyrics`: PlayerScreen composes the lyrics view, corrections invalidate `lyricsKeys` via the
 exported key factory, and the synced list seeks via `usePlayer`; tab lists import the `miniplayer`
 layout constants (import-free leaf).
@@ -1183,14 +1203,15 @@ layout constants (import-free leaf).
 | Area | Files | Lines |
 |------|------:|------:|
 | `src/api` | 3 | 637 |
-| `src/app` | 26 | 1,133 |
+| `src/app` | 27 | 1,139 |
 | `src/components` | 24 | 2,561 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 142 |
 | `src/features/app-validations` | 7 | 1,051 |
+| `src/features/artist` | 14 | 1,876 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,031 |
-| `src/features/collections` | 10 | 1,670 |
+| `src/features/collections` | 10 | 1,679 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
@@ -1200,13 +1221,13 @@ layout constants (import-free leaf).
 | `src/features/playback` | 92 | 18,053 |
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 88 |
-| `src/features/search` | 28 | 2,046 |
+| `src/features/search` | 28 | 2,079 |
 | `src/features/server` | 40 | 13,084 |
 | `src/features/settings` | 5 | 487 |
 | `src/features/song` | 4 | 432 |
 | `src/lib` | 4 | 234 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **341** | **50,457** |
+| **Total** | **356** | **52,381** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,287),
 `playback/utils/playOrder.test.ts` (1,170), `playback/services/playlistPendingService.test.ts` (1,111),

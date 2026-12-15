@@ -12,6 +12,7 @@ export default function SearchLayout() {
             }}
         >
             <Stack.Screen name="index" />
+            <Stack.Screen name="artist/[id]" options={{ animation: 'slide_from_right' }} />
         </Stack>
     );
 }

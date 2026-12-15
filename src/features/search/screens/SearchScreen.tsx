@@ -74,6 +74,16 @@ export default function SearchScreen() {
         });
     }, [router]);
 
+    // Artists open the Artist page in the search stack — also never play()
+    // or addSong(), so Recent Songs stays songs-only.
+    const handleArtistPress = useCallback((artist: CleanedSearchResult) => {
+        Keyboard.dismiss();
+        router.push({
+            pathname: '/(tabs)/search/artist/[id]',
+            params: { id: artist.id, name: artist.title, genre: artist.genre },
+        });
+    }, [router]);
+
     const handleSearchTypeChange = useCallback((entity: SearchEntity) => {
         setSearchType(entity);
     }, []);
@@ -155,7 +165,7 @@ export default function SearchScreen() {
                 onPress={handleAlbumPress}
             />
         ) : item.type === 'artist' ? (
-            <ArtistListCard artist={item} />
+            <ArtistListCard artist={item} onPress={handleArtistPress} />
         ) : (
             <SongListCard
                 song={item}
@@ -164,7 +174,7 @@ export default function SearchScreen() {
                 onAddToQueue={handleAddToQueue}
             />
         )
-    ), [handleSongPlay, handleAlbumPress, handlePlayNext, handleAddToQueue]);
+    ), [handleSongPlay, handleAlbumPress, handleArtistPress, handlePlayNext, handleAddToQueue]);
 
     const renderRecentItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
         <HistorySongCard
