@@ -85,9 +85,9 @@ export type CorrectionResult =
 /**
  * A playlist track as served by GET /playlist/:id/songs. Ready tracks carry
  * a playable `streamUrl`; tracks whose file is missing (Local backend)
- * carry `streamUrl: ''` plus the `jobId` to resolve before playback. The
- * `jobId` is the download job for that track — poll the job endpoint, then
- * play the returned song.
+ * carry `streamUrl: ''` plus a `jobId` marker — but no job exists for it.
+ * The client starts the download on demand (POST /song/play { songId }),
+ * then plays the returned song.
  */
 export type PlaylistTrack = Song & {
   jobId?: string;

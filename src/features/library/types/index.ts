@@ -21,7 +21,8 @@ export type PlaylistSong = Song & {
   position?: number;
   /**
    * Present only on missing-file tracks (Local backend): the track's
-   * `streamUrl` is '' and this job must resolve before playback.
+   * `streamUrl` is '' and its download must start on demand (POST
+   * /song/play { songId }) before playback. Names no live job.
    */
   jobId?: string;
 };

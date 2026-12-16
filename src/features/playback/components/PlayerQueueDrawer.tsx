@@ -28,6 +28,7 @@ import {
   syncListPlayOrderAfterDrawerMove,
   topUpActiveListResolveWindow,
 } from "../services/listQueueService";
+import { topUpActivePlaylistResolveWindow } from "../services/playlistPendingService";
 import {
   getCachedQueueSnapshot,
   setCachedQueueSnapshot,
@@ -187,9 +188,10 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         await TrackPlayer.removeMediaItem(liveIndex);
         usePlaybackStore.getState().notifyQueueUpdate();
         // Removing upcoming songs frees window slots (removing every one
-        // must not strand playback at the end of the live queue). No-ops
-        // outside list mode.
+        // must not strand playback at the end of the live queue). Each
+        // no-ops outside its own mode.
         topUpActiveListResolveWindow();
+        topUpActivePlaylistResolveWindow();
       } catch (e) {
         console.error("[PlayerQueueDrawer] Failed to remove track:", e);
       }

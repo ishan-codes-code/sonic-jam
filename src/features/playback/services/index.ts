@@ -14,6 +14,7 @@ export {
   resolvePlaylistEntryInBackground,
   setPlaylistPlayOrder,
   startPlaylistRun,
+  topUpActivePlaylistResolveWindow,
   withPlaylistInsertChain,
 } from "./playlistPendingService";
 export type {

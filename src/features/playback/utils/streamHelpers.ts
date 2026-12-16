@@ -4,9 +4,10 @@
 //
 // Single source of truth for "is this track playable right now": a track is
 // playable only with a non-blank stream URL. A Local backend returns playlist
-// tracks whose file is missing as `streamUrl: ''` plus the `jobId` to poll —
-// those must resolve through the job endpoint before they may enter the
-// native queue. Also plans song-tap inserts and stale-tail trims from queue
+// tracks whose file is missing as `streamUrl: ''` plus a `jobId` marker —
+// no job exists for it, so the client starts the download on demand (POST
+// /song/play { songId }) before those may enter the native queue. Also plans
+// song-tap inserts and stale-tail trims from queue
 // snapshots, and owns the manual media-id format (mint + parse in one place,
 // so the marker is defined once). This module stays dependency-free so the
 // node:test suite next to it executes the EXACT predicates the player runs.
@@ -24,8 +25,8 @@ export function hasUsableStreamUrl(value: unknown): boolean {
 }
 
 /**
- * Trimmed job id, or null when there is nothing to poll. A blank or
- * non-string jobId can never resolve, so it reads as unplayable.
+ * Trimmed pending marker, or null when the track carries none. A blank or
+ * non-string jobId flags nothing for download, so it reads as unplayable.
  */
 export function normalizeJobId(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -34,9 +35,9 @@ export function normalizeJobId(value: unknown): string | null {
 }
 
 /**
- * True for a missing-file playlist track: no usable stream URL, but a job id
- * to resolve it with. Ready tracks (usable URL) and unplayable tracks (no URL
- * and no job) both read false.
+ * True for a missing-file playlist track: no usable stream URL, but a job-id
+ * marker flagging it for on-demand download. Ready tracks (usable URL) and
+ * unplayable tracks (no URL and no marker) both read false.
  */
 export function isPendingPlaylistTrack(track: PlaylistStreamEntry): boolean {
   return (
@@ -48,11 +49,11 @@ export function isPendingPlaylistTrack(track: PlaylistStreamEntry): boolean {
 export interface PartitionedPlaylist<T> {
   /** Immediately playable, in playlist order. */
   ready: { track: T; index: number }[];
-  /** Missing file with a job to poll, in playlist order. */
+  /** Missing file with a download to start on demand, in playlist order. */
   pending: { track: T; index: number }[];
   /**
-   * No usable URL and no job to resolve it with: skipped always, never
-   * enqueued, never polled.
+   * No usable URL and no pending marker: skipped always, never enqueued,
+   * never resolved.
    */
   unplayable: { track: T; index: number }[];
 }

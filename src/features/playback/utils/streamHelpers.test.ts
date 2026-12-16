@@ -79,7 +79,7 @@ describe('isPendingPlaylistTrack', () => {
       }),
       false,
     );
-    // Unplayable: no URL and no job to resolve it with.
+    // Unplayable: no URL and no pending marker to start a download from.
     assert.equal(
       isPendingPlaylistTrack({ streamUrl: '', jobId: '' }),
       false,

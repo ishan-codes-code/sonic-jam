@@ -14,7 +14,7 @@ import { playbackApi } from "./playback.api";
 
 export async function resolveStream(
   payload: PlaySongDto,
-  options?: { onJob?: (jobId: string) => void },
+  options?: { onJob?: (jobId: string) => void; shouldAbort?: () => boolean },
 ): Promise<ResolvedStream> {
   if (!payload || typeof payload !== "object") {
     throw new Error(
@@ -49,7 +49,10 @@ export async function resolveStream(
 
   if (response.type === "job") {
     options?.onJob?.(response.jobId);
-    return resolveJob(response.jobId, generation);
+    // shouldAbort (playlist pending-track runs) aborts polling with
+    // JobPollingCancelledError, like a server switch — the run going stale
+    // stops the poll instead of landing a foreign stream.
+    return resolveJob(response.jobId, generation, options?.shouldAbort);
   }
 
   // response.type === 'ready'

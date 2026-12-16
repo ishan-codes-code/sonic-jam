@@ -23,12 +23,12 @@ import { PlaylistListItem } from '../components/PlaylistListItem';
 import { AddPlaylistModal } from '../components/AddPlaylistModal';
 import { LibrarySkeleton } from '../components/LibrarySkeleton';
 import { LibraryEmptyState } from '../components/LibraryEmptyState';
-import { LibraryFavoritesCard } from '../components/LibraryFavoritesCard';
 import { DeletePlaylistDialog } from '../components/DeletePlaylistDialog';
+import { isFavoritesPlaylist, orderFavoritesFirst } from '../utils/favoritesFirst';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import AnimatedPressable from '@/components/AnimatedPressable';
 import { Icon } from '@/components/ui/icon';
-import { ArrowUpDown, LayoutGrid, List, Pencil, Share2, Trash2 } from 'lucide-react-native';
+import { ArrowUpDown, LayoutGrid, List, Pencil, Trash2 } from 'lucide-react-native';
 
 export const LibraryScreen = () => {
   const router = useRouter();
@@ -53,8 +53,14 @@ export const LibraryScreen = () => {
   const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
   const [playlistToEdit, setPlaylistToEdit] = useState<Playlist | null>(null);
 
-  const favorites = playlists.find((p: Playlist) => p.id === user?.favoritesPlaylistId);
-  const userPlaylists = playlists.filter((p: Playlist) => p.id !== user?.favoritesPlaylistId);
+  // Favorites first, the rest in their current order — one list, both layouts.
+  const orderedPlaylists = orderFavoritesFirst(playlists, user?.favoritesPlaylistId);
+  const isFavorite = (playlist: Playlist) =>
+    isFavoritesPlaylist(playlist, user?.favoritesPlaylistId);
+  // Favorites always exists: with no other playlists the compact add-playlist
+  // hint renders under it instead of the full-screen empty state.
+  const hasOnlyFavorites =
+    orderedPlaylists.length > 0 && orderedPlaylists.every(isFavorite);
 
   const handleCreatePlaylist = async (data: { name: string; description?: string; isPublic: boolean }) => {
     try {
@@ -110,11 +116,6 @@ export const LibraryScreen = () => {
 
     const actions = [
       {
-        label: 'Share ',
-        icon: <Icon as={Share2} size={20} className='text-foreground' />,
-        onPress: () => close()
-      },
-      {
         label: "Edit Playlist",
         icon: <Icon as={Pencil} size={20} className='text-foreground' />,
         onPress: () => {
@@ -169,7 +170,7 @@ export const LibraryScreen = () => {
       />
 
       <FlatList
-        data={userPlaylists}
+        data={orderedPlaylists}
         key={layout}
         numColumns={layout === 'grid' ? 3 : 1}
         keyExtractor={(item) => item.id}
@@ -180,17 +181,14 @@ export const LibraryScreen = () => {
         ListEmptyComponent={
           <LibraryEmptyState onAddPress={() => setShowModal(true)} />
         }
+        ListFooterComponent={
+          hasOnlyFavorites ? (
+            <LibraryEmptyState compact onAddPress={() => setShowModal(true)} />
+          ) : null
+        }
         ListHeaderComponent={
           <View>
-            {favorites && (
-              <LibraryFavoritesCard
-                favorites={favorites}
-                onPress={() => navigateToPlaylist(favorites.id)}
-                onLongPress={() => handleLongPress(favorites)}
-              />
-            )}
-
-            {userPlaylists.length > 0 && (
+            {orderedPlaylists.length > 0 && (
               <View className="mb-4 flex-row items-center justify-between">
                 <AnimatedPressable
                   hitSlopSize={12}
@@ -221,21 +219,27 @@ export const LibraryScreen = () => {
             )}
           </View>
         }
-        renderItem={({ item }: { item: Playlist }) => (
-          layout === 'grid' ? (
+        renderItem={({ item }: { item: Playlist }) => {
+          // Favorites has no menu (the server blocks edit/public/delete for
+          // it): long-press does nothing — no haptic, no drawer.
+          const favorite = isFavorite(item);
+          const onLongPress = favorite ? undefined : () => handleLongPress(item);
+          return layout === 'grid' ? (
             <PlaylistGridItem
               playlist={item}
+              isFavorite={favorite}
               onPress={() => navigateToPlaylist(item.id)}
-              onLongPress={() => handleLongPress(item)}
+              onLongPress={onLongPress}
             />
           ) : (
             <PlaylistListItem
               playlist={item}
+              isFavorite={favorite}
               onPress={() => navigateToPlaylist(item.id)}
-              onLongPress={() => handleLongPress(item)}
+              onLongPress={onLongPress}
             />
-          )
-        )}
+          );
+        }}
       />
 
 

@@ -1,10 +1,14 @@
 import {
   isPlaylistOrderValid,
-  nextBackgroundPick,
   pendingInsertPosition,
   type PendingInsertLiveItem,
 } from "../utils/playOrder";
-import type { HandoffSongIdentity } from "../utils/listQueue";
+import {
+  PLAYLIST_RESOLVE_WINDOW,
+  planListResolveWindow,
+  type HandoffSongIdentity,
+  type ListTapEntryStatus,
+} from "../utils/listQueue";
 import {
   isJobPollingCancelled,
   JobPollingCancelledError,
@@ -13,23 +17,32 @@ import {
 // --------------------------------------------------------------------------
 // Playlist pending-track resolution (Local backend missing files).
 //
-// A playlist track with `streamUrl: ''` + `jobId` resolves through the SAME
-// single-song job poller (`resolveJob`), then slots into the native queue at
-// its play-order position. Module-level run state (not per-hook): a
-// playPlaylist()/play()/stop() from ANY component — or a server switch —
-// invalidates in-flight resolutions before they can touch a replaced queue.
+// A playlist track with `streamUrl: ''` + `jobId` carries NO live job: the
+// backend stopped starting downloads at playlist load, so the client starts
+// each download on demand through the SAME single-song pipeline lists use
+// (`resolveStream({ songId })`: POST /song/play; 'ready' inserts without
+// polling, 'job' registers in the shared job store and polls), then slots
+// the song into the native queue at its play-order position. Module-level run
+// state (not per-hook): a playPlaylist()/play()/stop() from ANY component —
+// or a server switch — invalidates in-flight resolutions before they can
+// touch a replaced queue.
 //
 // Entry lifecycle: pending → resolving → inserting → ready, with failed for
 // terminal resolution/insertion failures. An entry reads ready ONLY after its
 // native insertion succeeds. Each entry owns at most one in-flight pipeline
 // promise: a tap racing a background resolution joins the same pipeline —
-// one poll per job, one insertion per entry — instead of inserting twice or
-// rebuilding the playlist. Terminal failure releases ownership so a retry
+// one resolve per song, one insertion per entry — instead of inserting twice
+// or rebuilding the playlist. Terminal failure releases ownership so a retry
 // starts fresh.
 //
-// Background entries resolve one at a time in current play order — re-picked
-// after every entry settles, so a mid-download toggle redirects the rest of
-// the queue (taps still start immediately and join/share in-flight work).
+// Background entries resolve one at a time through the resolve-ahead window:
+// only the next PLAYLIST_RESOLVE_WINDOW unplayed songs in current play order
+// resolve eagerly (same rank/window planner as lists — ready-at-load rows
+// hold their slots, failed and removed ones slide past), re-planned after
+// every entry settles, so a mid-download toggle redirects the rest of the
+// queue (taps still start immediately and join/share in-flight work).
+// Entries beyond the window stay pending with no network call until playback
+// advances, a tap starts them, or a toggle/reorder re-aims the window.
 // Native insertions are additionally serialized per run: positions derive
 // from a live queue snapshot, so a tap racing the background queue cannot
 // compute from a stale snapshot and misorder the queue.
@@ -45,8 +58,8 @@ import {
 // This module stays dependency-light (relative-only imports, no native
 // modules, no stores, no song/track types) so node:test executes this EXACT
 // orchestration code. All heavy effects arrive through injected deps (see
-// PlaylistPendingDeps): production wires the real poller, stores, track
-// builder, and RNTP calls once in usePlayer.ts.
+// PlaylistPendingDeps): production wires the real resolver, stores, track
+// builder, and RNTP calls once in usePlaylistPlayback.ts.
 // --------------------------------------------------------------------------
 
 export type PlaylistEntryState =
@@ -58,7 +71,11 @@ export type PlaylistEntryState =
 
 export interface PlaylistPendingEntry<T = unknown> {
   playlistIndex: number;
-  jobId: string;
+  /**
+   * Backend song id — the download starts on demand from this
+   * (`POST /song/play { songId }`). The track's `jobId` is only the
+   * pending-ness marker from the playlist payload: no job exists for it.
+   */
   songId: string;
   state: PlaylistEntryState;
   /**
@@ -79,9 +96,18 @@ export interface PlaylistPendingResolved<S = unknown> {
  * shape, `T` the native track shape (production: `Song`/`PlaybackTrack`).
  */
 export interface PlaylistPendingDeps<S = unknown, T = unknown> {
-  pollJob(
-    jobId: string,
-    shouldAbort: () => boolean,
+  /**
+   * Start (or fetch) one entry's download: `resolveStream({ songId })`
+   * semantics — POST /song/play; 'ready' resolves with no polling, 'job'
+   * fires `onJob` synchronously (pre-poll, like resolveStream) and then
+   * polls. `shouldAbort` (run currency) aborts the poll.
+   */
+  resolveDownload(
+    songId: string,
+    callbacks: {
+      shouldAbort: () => boolean;
+      onJob: (jobId: string) => void;
+    },
   ): Promise<PlaylistPendingResolved<S>>;
   registerJob(jobId: string, songId: string): void;
   createTrack(song: S, playbackToken: string): Promise<T>;
@@ -125,8 +151,10 @@ export interface PlaylistRun<S = unknown, T = unknown> {
   playOrder: number[];
   /** Pending entries by playlist index. */
   entries: Map<number, PlaylistPendingEntry<T>>;
-  /** In-flight polls by jobId — one poll per job, however many entries (or taps) share it. */
-  jobs: Map<string, Promise<PlaylistPendingResolved<S>>>;
+  /** In-flight download resolves by songId — one resolve per song, however many entries (or taps) share it. */
+  downloads: Map<string, Promise<PlaylistPendingResolved<S>>>;
+  /** True while this run's single background resolve loop is running. */
+  resolveLoopActive: boolean;
   deps: PlaylistPendingDeps<S, T>;
   /**
    * True once the initial queue has settled (loaded, or definitively
@@ -146,7 +174,6 @@ export interface PlaylistRun<S = unknown, T = unknown> {
 
 export interface PlaylistPendingInput {
   playlistIndex: number;
-  jobId: string;
   songId: string;
 }
 
@@ -191,7 +218,8 @@ export function startPlaylistRun<S, T>(
         { ...entry, state: "pending" as const, pipeline: null },
       ]),
     ),
-    jobs: new Map(),
+    downloads: new Map(),
+    resolveLoopActive: false,
     deps,
     joinable: false,
     insertChain: Promise.resolve(),
@@ -311,22 +339,29 @@ export async function withPlaylistInsertChain<S, T>(
   }
 }
 
-function getOrPollJob<S, T>(
+function getOrResolveDownload<S, T>(
   run: PlaylistRun<S, T>,
   entry: PlaylistPendingEntry<T>,
+  onJob?: (jobId: string) => void,
 ): Promise<PlaylistPendingResolved<S>> {
-  const inFlight = run.jobs.get(entry.jobId);
+  const inFlight = run.downloads.get(entry.songId);
   if (inFlight) return inFlight;
-  // First poller registers the job in the shared job store (the loading
-  // indicator reads progress from there); joiners reuse the same promise.
-  run.deps.registerJob(entry.jobId, entry.songId);
-  const created = run.deps.pollJob(entry.jobId, () =>
-    !isPlaylistRunCurrent(run),
-  );
-  run.jobs.set(entry.jobId, created);
+  const created = run.deps.resolveDownload(entry.songId, {
+    shouldAbort: () => !isPlaylistRunCurrent(run),
+    // Fires synchronously when the POST returns { type: 'job' } (pre-poll,
+    // like resolveStream): the first resolver registers the job in the
+    // shared job store (the loading indicator reads progress from there)
+    // and hands the job id to the owning caller (start/tap pending-job
+    // pointer); joiners reuse the same promise. 'ready' never fires this.
+    onJob: (jobId) => {
+      run.deps.registerJob(jobId, entry.songId);
+      onJob?.(jobId);
+    },
+  });
+  run.downloads.set(entry.songId, created);
   const settle = () => {
-    if (run.jobs.get(entry.jobId) === created) {
-      run.jobs.delete(entry.jobId);
+    if (run.downloads.get(entry.songId) === created) {
+      run.downloads.delete(entry.songId);
     }
   };
   void created.then(settle, settle);
@@ -334,16 +369,22 @@ function getOrPollJob<S, T>(
 }
 
 /**
- * Resolve one pending entry through the shared job poller (busy retries,
- * timeouts, and failure marking included). A failed entry retries on the
- * next call. Throws the poll error, or JobPollingCancelledError when the
- * run was superseded or the server switched. Touches no queue state — the
+ * Resolve one pending entry on demand (POST /song/play { songId }: 'ready'
+ * returns with no polling, 'job' polls — busy retries, timeouts, and
+ * failure marking included). A failed entry retries on the next call.
+ * Throws the resolve error, or JobPollingCancelledError when the run was
+ * superseded or the server switched. Touches no queue state — the
  * start-track path inserts the result into the initial queue itself, while
  * background and tap paths go through ensurePlaylistEntryInserted.
+ * `opts.onJob` fires only when this call starts the download AND the POST
+ * returns a job (joiners' callbacks are ignored): the pending-job pointer
+ * belongs to the starting caller only — background resolutions register
+ * their jobs in the shared job store but never touch the pointer.
  */
 export async function resolvePlaylistEntry<S, T>(
   run: PlaylistRun<S, T>,
   playlistIndex: number,
+  opts?: { onJob?: (jobId: string) => void },
 ): Promise<PlaylistPendingResolved<S>> {
   const entry = run.entries.get(playlistIndex);
   if (!entry) {
@@ -356,7 +397,7 @@ export async function resolvePlaylistEntry<S, T>(
     entry.state = "resolving";
   }
   try {
-    return await getOrPollJob(run, entry);
+    return await getOrResolveDownload(run, entry, opts?.onJob);
   } catch (error) {
     if (!isPlaylistRunCurrent(run) || isJobPollingCancelled(error)) {
       throw error;
@@ -370,17 +411,20 @@ export async function resolvePlaylistEntry<S, T>(
  * Resolve one pending entry and insert it at its playlist-order position,
  * joining the in-flight pipeline when one exists. The claim is synchronous:
  * the first caller owns the pipeline while every later caller (background
- * task, tap, double tap) awaits the same promise — one poll per job, one
+ * loop, tap, double tap) awaits the same promise — one resolve per song, one
  * native insertion per entry, no competing rebuilds. The entry reads ready
  * only after the insertion succeeds; terminal failure releases ownership so
  * a retry starts fresh. Throws the resolve/insert error, or
  * JobPollingCancelledError when the run was superseded or the server
  * switched (stale work never inserts into, marks, or notifies a replaced
  * queue). Callers join joinable runs only (see isPlaylistRunJoinable).
+ * `opts.onJob` (tap pending-job pointer) fires only for the pipeline owner
+ * when the POST returns a job; joiners' callbacks are ignored.
  */
 export function ensurePlaylistEntryInserted<S, T>(
   run: PlaylistRun<S, T>,
   playlistIndex: number,
+  opts?: { onJob?: (jobId: string) => void },
 ): Promise<T> {
   const entry = run.entries.get(playlistIndex);
   if (!entry) {
@@ -396,7 +440,7 @@ export function ensurePlaylistEntryInserted<S, T>(
     // duplicate. (The tap path skips ready entries before reaching here.)
     return Promise.reject(new Error("Playlist entry is already inserted"));
   }
-  const pipeline = runEntryPipeline(run, entry);
+  const pipeline = runEntryPipeline(run, entry, opts?.onJob);
   entry.pipeline = pipeline;
   // Release ownership on terminal failure so a retry starts fresh (clearing
   // a dead run's entry is harmless). Fulfilled pipelines stay: late joiners
@@ -413,9 +457,12 @@ export function ensurePlaylistEntryInserted<S, T>(
 async function runEntryPipeline<S, T>(
   run: PlaylistRun<S, T>,
   entry: PlaylistPendingEntry<T>,
+  onJob?: (jobId: string) => void,
 ): Promise<T> {
   try {
-    const resolved = await resolvePlaylistEntry(run, entry.playlistIndex);
+    const resolved = await resolvePlaylistEntry(run, entry.playlistIndex, {
+      onJob,
+    });
     if (!isPlaylistRunCurrent(run)) {
       throw new JobPollingCancelledError();
     }
@@ -462,6 +509,9 @@ async function runEntryPipeline<S, T>(
       }
       entry.state = "ready";
       run.deps.notifyQueueUpdate();
+      // A landed song frees a window slot (no-op while the background loop
+      // owns this pipeline — it re-plans after its await settles).
+      resolvePlaylistEntriesInBackground(run);
       return track;
     } finally {
       releaseInsert();
@@ -472,6 +522,11 @@ async function runEntryPipeline<S, T>(
     }
     entry.state = "failed";
     run.deps.notifyEntryFailed?.(run);
+    // The failure changes the remaining count (failed entries are skipped)
+    // and frees no slot it never held — still, the window slides past it,
+    // so re-plan (the loop re-plans after its own await settles; this
+    // covers tap-owned pipelines landing with no loop running).
+    resolvePlaylistEntriesInBackground(run);
     throw error;
   }
 }
@@ -494,34 +549,92 @@ export function resolvePlaylistEntryInBackground<S, T>(
 }
 
 /**
- * Fire-and-forget background resolution of several entries, strictly one at
- * a time in current play order: each entry's poll starts only after the
- * previous entry has fully landed (or terminally failed), so queued entries
- * never burn their poll timeout while waiting, and one failed download never
- * starves the rest of the playlist. The next entry is re-picked from the
- * CURRENT play order after every entry settles, so a toggle that lands
- * mid-download redirects the rest of the queue; the in-flight entry is never
- * cancelled. Taps bypass the queue — ensure() starts (or joins) immediately
- * — and the chain simply joins tap-owned pipelines when it reaches them.
- * Stops silently on a superseded run. Never throws.
+ * Map one run entry to the window planner's status. `pending` is the
+ * planner's `waiting` (startable now); every other state maps 1:1.
+ */
+function toWindowStatus(state: PlaylistEntryState): ListTapEntryStatus {
+  return state === "pending" ? "waiting" : state;
+}
+
+/**
+ * Fire-and-forget background resolution through the resolve-ahead window:
+ * keep the next PLAYLIST_RESOLVE_WINDOW unplayed songs in current play order
+ * resolved or resolving, strictly one at a time — each entry's download
+ * starts only after the previous entry has fully landed (or terminally
+ * failed), so queued entries never burn their poll timeout while waiting,
+ * and one failed download never starves the rest of the playlist. One
+ * serial loop per run: concurrent kicks (transition + tap + toggle +
+ * failure) join the running loop, which re-plans from a fresh snapshot
+ * after every entry settles, so a toggle that lands mid-download redirects
+ * the rest of the queue and a failure slides the window forward (failed
+ * entries hold no slot; the in-flight entry is never cancelled). Taps
+ * bypass the loop — ensure() starts (or joins) immediately — and the loop
+ * simply joins tap-owned pipelines when it reaches them. Entries beyond the
+ * window stay pending with no network call. Callers: playlist start, track
+ * transitions (foreground + headless), playlist taps, shuffle toggles,
+ * drawer reorders/removals, entry landings and failures. Stops silently on
+ * a superseded run. Never throws.
  */
 export function resolvePlaylistEntriesInBackground<S, T>(
   run: PlaylistRun<S, T>,
-  playlistIndices: readonly number[],
 ): void {
-  const remaining = new Set(playlistIndices);
+  if (!isPlaylistRunJoinable(run) || run.resolveLoopActive) return;
+  run.resolveLoopActive = true;
   void (async () => {
-    while (remaining.size > 0) {
-      if (!isPlaylistRunCurrent(run)) return;
-      const next = nextBackgroundPick(remaining, run.playOrder);
-      if (next === null) return;
-      remaining.delete(next);
-      try {
-        await ensurePlaylistEntryInserted(run, next);
-      } catch (error) {
-        if (!isPlaylistRunCurrent(run) || isJobPollingCancelled(error)) return;
-        // Recorded on the entry (tap retries); continue with the next one.
+    try {
+      while (isPlaylistRunCurrent(run)) {
+        let snapshot: {
+          items: PendingInsertLiveItem[];
+          activeIndex: number | null;
+        };
+        try {
+          snapshot = await run.deps.getLiveQueueSnapshot();
+        } catch {
+          // Bridge failed: taps retry, and the next trigger re-plans.
+          break;
+        }
+        if (!isPlaylistRunCurrent(run)) break;
+        const total = run.playOrder.length;
+        const entries: { listIndex: number; status: ListTapEntryStatus }[] =
+          new Array(total);
+        for (let i = 0; i < total; i++) {
+          const state = run.entries.get(i)?.state;
+          // No entry means a ready-at-load row (or an unplayable one): read
+          // it as ready and let the planner's live check decide — live
+          // rows hold their window slots, removed ones slide past.
+          entries[i] = {
+            listIndex: i,
+            status: state === undefined ? "ready" : toWindowStatus(state),
+          };
+        }
+        const picks = planListResolveWindow({
+          liveSongIds: snapshot.items.map((item) => item.songId),
+          manualFlags: snapshot.items.map((item) => item.manual),
+          activeIndex: snapshot.activeIndex,
+          listSongIds: run.songIds,
+          playOrder: run.playOrder,
+          entries,
+          windowSize: PLAYLIST_RESOLVE_WINDOW,
+        });
+        if (picks.length === 0) break;
+        try {
+          await ensurePlaylistEntryInserted(run, picks[0]!);
+        } catch (error) {
+          if (!isPlaylistRunCurrent(run) || isJobPollingCancelled(error)) {
+            break;
+          }
+          // Recorded on the entry (tap retries). Loop re-plans: failed
+          // holds no slot.
+        }
       }
+    } finally {
+      run.resolveLoopActive = false;
     }
   })();
+}
+
+/** Kick the active playlist run's window, if any (drawer paths have no run). */
+export function topUpActivePlaylistResolveWindow(): void {
+  const run = getActivePlaylistRun();
+  if (run) resolvePlaylistEntriesInBackground(run);
 }

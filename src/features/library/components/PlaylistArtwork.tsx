@@ -2,16 +2,26 @@ import React from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/icon';
-import { Disc3 } from 'lucide-react-native';
+import { Disc3, Heart } from 'lucide-react-native';
 
 interface PlaylistArtworkProps {
   thumbnailUrl?: string[] | null;
   size?: number;
   /** Identifies system-generated playlists (e.g. Liked Songs). Reserved for styling. */
   isSystem?: boolean;
+  /** Favorites cover: a heart tile on a solid surface colour (thumbnails ignored). */
+  isFavorite?: boolean;
 }
 
-export const PlaylistArtwork = ({ thumbnailUrl, size }: PlaylistArtworkProps) => {
+export const PlaylistArtwork = ({ thumbnailUrl, size, isFavorite }: PlaylistArtworkProps) => {
+
+  if (isFavorite) {
+    return (
+      <View className="w-full h-full items-center justify-center bg-secondary">
+        <Icon as={Heart} size={size ? size * 0.5 : 24} className="fill-foreground text-foreground" />
+      </View>
+    );
+  }
 
   const hasThumbnails = (thumbnailUrl?.length ?? 0) > 0;
 

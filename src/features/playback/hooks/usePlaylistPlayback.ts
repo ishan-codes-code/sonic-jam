@@ -13,7 +13,6 @@ import {
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useJobStore } from "../store/useJobStore";
 import { createPlaybackTrack } from "../utils/playbackHelpers";
-import { resolveJob } from "../services/jobResolver";
 import {
   hasUsableStreamUrl,
   nearestReadyIndex,
@@ -64,11 +63,16 @@ import type {
 // Split from usePlayer (move only). Owns the production pending-track
 // deps for startPlaylistRun.
 
-// Production effects for playlist pending-track pipelines: the shared job
-// poller, job registration, track building, track-map mirror + queue
-// revision, and the live queue snapshot/insert calls.
+// Production effects for playlist pending-track pipelines: on-demand
+// download start (POST /song/play { songId } — 'ready' without polling,
+// 'job' registered + polled), job registration, track building, track-map
+// mirror + queue revision, and the live queue snapshot/insert calls.
 const playlistPendingDeps: PlaylistPendingDeps<Song, PlaybackTrack> = {
-  pollJob: (jobId, shouldAbort) => resolveJob(jobId, undefined, shouldAbort),
+  resolveDownload: (songId, callbacks) =>
+    resolveStream(
+      { songId },
+      { onJob: callbacks.onJob, shouldAbort: callbacks.shouldAbort },
+    ),
   registerJob: (jobId, songId) =>
     useJobStore.getState().addJob(jobId, { payload: { songId } }),
   createTrack: (song, playbackToken) =>
@@ -118,12 +122,13 @@ export function usePlaylistPlayback(deps: {
   // ── Playlist: Play ───────────────────────────────────────────
   // Pending-track aware: ready tracks enqueue immediately in play order
   // (playlist order, or tapped/random first + shuffled rest when shuffle
-  // started on) while missing-file tracks (streamUrl '' + jobId) resolve
-  // through the shared job poller — the start track awaited, the rest in the
-  // background — and slot into the native queue at their play-order positions
-  // as they complete. Empty URLs never enter the native queue. Playlists
-  // without pending tracks (all R2 playlists) follow the pre-existing path
-  // exactly.
+  // started on) while missing-file tracks (streamUrl '' + jobId, with no
+  // live job behind that id) start their downloads on demand through
+  // POST /song/play { songId } — the start track awaited, the rest through
+  // the resolve-ahead window in the background — and slot into the native
+  // queue at their play-order positions as they complete. Empty URLs never
+  // enter the native queue. Playlists without pending tracks (all R2
+  // playlists) follow the pre-existing path exactly.
   const playPlaylist = useCallback(
     async (
       songs: PlaylistTrack[],
@@ -192,7 +197,6 @@ export function usePlaylistPlayback(deps: {
           songs.length,
           partition.pending.map((entry) => ({
             playlistIndex: entry.index,
-            jobId: normalizeJobId(entry.track.jobId) ?? "",
             songId: entry.track.id,
           })),
           playlistPendingDeps,
@@ -239,13 +243,12 @@ export function usePlaylistPlayback(deps: {
         }
         if (!isRunCurrent()) return;
 
+        // The window planner reads the run's entries + the live queue, so the
+        // start track needs no exclusion: a resolved start holds its window
+        // slot, a failed one slides past (tap retries), and a ready start
+        // was never an entry.
         const resolveRestInBackground = () => {
-          resolvePlaylistEntriesInBackground(
-            run,
-            partition.pending
-              .map((entry) => entry.index)
-              .filter((index) => index !== effectiveStart),
-          );
+          resolvePlaylistEntriesInBackground(run);
         };
 
         // Resolve-then-play when the start track is pending: the queue cannot
@@ -287,13 +290,20 @@ export function usePlaylistPlayback(deps: {
             effectiveStart = fallback;
             startSong = songs[effectiveStart];
           } else {
-            store.setPendingJobId(startJobId);
+            // The track's jobId marks it pending but names no live job — the
+            // real job id arrives via onJob once POST /song/play starts the
+            // download ('ready' never sets the pointer). The starting op
+            // owns the pointer, like the single-play path.
             toastImperative.show({
               type: "info",
               text1: "Downloading track...",
             });
             try {
-              const resolved = await resolvePlaylistEntry(run, effectiveStart);
+              const resolved = await resolvePlaylistEntry(run, effectiveStart, {
+                onJob: (jobId) => {
+                  if (isCurrent()) store.setPendingJobId(jobId);
+                },
+              });
               if (!isRunCurrent()) return;
               startSong = resolved.song;
               startTrack = await createPlaybackTrack(
@@ -433,8 +443,10 @@ export function usePlaylistPlayback(deps: {
         markPlaylistRunJoinable(run);
         if (isCurrent()) store.notifyQueueUpdate();
 
-        // Pending tracks resolve without blocking playback; each one slots
-        // into the native queue (and queue traversal) as it completes.
+        // The next few songs in play order resolve ahead without blocking
+        // playback; each one slots into the native queue (and queue
+        // traversal) as it completes. The window tops itself up from here
+        // (transitions, taps, toggles…).
         resolveRestInBackground();
 
         // A toggle that landed mid-load — including while the start track was
@@ -464,6 +476,8 @@ export function usePlaylistPlayback(deps: {
           } catch (error) {
             console.error("[playPlaylist] delayed shuffle error:", error);
           }
+          // The order may have changed under the running loop: re-aim it.
+          resolvePlaylistEntriesInBackground(run);
         }
       } catch (error) {
         if (isJobPollingCancelled(error)) return;
@@ -482,11 +496,12 @@ export function usePlaylistPlayback(deps: {
   // playlists generally), where playlist positions and native queue indices
   // diverge. Ready tracks skip by song identity + occurrence (live queue
   // read — robust against shifts and duplicate songs); pending tracks join
-  // the entry's in-flight pipeline (never a duplicate poll or insertion) and
-  // skip once it lands; failed tracks retry. With shuffle on, the tapped
+  // the entry's in-flight pipeline (never a duplicate download or insertion)
+  // and skip once it lands; failed tracks retry. With shuffle on, the tapped
   // song plays and every other playlist song is reshuffled after it. Falls
   // back to a full playlist rebuild when the live queue no longer belongs to
-  // this playlist run, or the run's initial queue has not settled yet.
+  // this playlist run, or the run's initial queue has not settled yet. Every
+  // settled tap path re-aims the resolve-ahead window.
   const skipToPlaylistIndex = useCallback(
     async (
       songs: PlaylistTrack[],
@@ -564,6 +579,8 @@ export function usePlaylistPlayback(deps: {
           // the queue drifted (manual removal) — rebuild from here.
           if (await skipToLiveSong(target.id)) {
             await reshuffleAfterTap();
+            // New current song (and maybe a new order): re-aim the window.
+            resolvePlaylistEntriesInBackground(run);
             return;
           }
           await playPlaylist(songs, playlistIndex, playlistId, playbackToken);
@@ -580,8 +597,12 @@ export function usePlaylistPlayback(deps: {
 
         // Pending, resolving, inserting, or failed: join the entry pipeline
         // (a tap racing the background work awaits the same operation — one
-        // poll, one insertion), then skip to the inserted track.
-        store.setPendingJobId(normalizeJobId(target.jobId));
+        // resolve, one insertion), then skip to the inserted track. The
+        // track's jobId marks it pending but names no live job — the real
+        // job id arrives via onJob once POST /song/play starts the download
+        // ('ready' never sets the pointer). Ours to clear only while the run
+        // still owns the store — a superseding playlist may have set its own
+        // pending job.
         toastImperative.show({
           type: "info",
           text1:
@@ -590,22 +611,29 @@ export function usePlaylistPlayback(deps: {
               : "Downloading track...",
         });
         try {
-          const track = await ensurePlaylistEntryInserted(run, playlistIndex);
+          const track = await ensurePlaylistEntryInserted(run, playlistIndex, {
+            // The tap owns no play op: the pending-job pointer clears with
+            // the run instead (see finally below).
+            onJob: (jobId) => {
+              if (isPlaylistRunCurrent(run)) store.setPendingJobId(jobId);
+            },
+          });
           if (!isPlaylistRunCurrent(run)) return;
           if (!(await skipToLiveSong(track.song.id))) {
             await playPlaylist(songs, playlistIndex, playlistId, playbackToken);
           } else {
             await reshuffleAfterTap();
+            resolvePlaylistEntriesInBackground(run);
           }
         } finally {
-          // Ours to clear only while the run still owns the store — a
-          // superseding playlist may have set its own pending job.
           if (isPlaylistRunCurrent(run)) store.setPendingJobId(null);
         }
       } catch (error) {
         if (isJobPollingCancelled(error)) return;
         console.error("[skipToPlaylistIndex]", error);
         if (isPlaylistRunCurrent(run)) store.setPendingJobId(null);
+        // The tapped entry just failed: it holds no window slot anymore.
+        resolvePlaylistEntriesInBackground(run);
         toastImperative.show({
           type: "error",
           text1: "Couldn't download this track.",
@@ -666,6 +694,8 @@ export function usePlaylistPlayback(deps: {
     } catch (error) {
       console.error("[usePlayer] toggleShuffle reorder error:", error);
     }
+    // The play order changed: the window now follows the new order.
+    resolvePlaylistEntriesInBackground(run);
   }, []);
 
   return { playPlaylist, skipToPlaylistIndex, toggleShuffle };

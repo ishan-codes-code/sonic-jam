@@ -18,10 +18,16 @@ All backend endpoints require Bearer auth.
   + `createdAt`/`updatedAt`. NOTE: `thumbnailUrl` here is typed `string | string[] | null`, while base
   `Playlist` types it `string[] | null` — inconsistent, do not assume one shape.
   `PlaylistSong` is `Song` + `position?` + `jobId?`. On a Local backend a track whose file is
-  missing arrives as `streamUrl: ""` with `jobId: "<youtubeId>"` (a download was started):
-  the client resolves it through `GET /song/job/:jobId` (shared poller, one poll per job)
-  and inserts the returned song — with its own playback token — at its playlist-order
-  position; empty URLs never enter the native queue (`usePlayer.playPlaylist()` +
+  missing arrives as `streamUrl: ""` with a `jobId` marker — but no job exists for it
+  (the backend no longer starts downloads at playlist load). The client starts each
+  download on demand through `POST /song/play { songId }` (`resolveStream`: `ready`
+  inserts with no polling, `job` registers in the shared job store and polls
+  `GET /song/job/:jobId`, one resolve per song) and inserts the returned song — with
+  its own playback token — at its playlist-order position; empty URLs never enter the
+  native queue. Only the next `PLAYLIST_RESOLVE_WINDOW` (5) unplayed songs in current
+  play order resolve eagerly in the background (one at a time, same planner as lists);
+  entries beyond the window stay pending until playback advances, a tap starts them,
+  or a toggle/reorder re-aims the window (`usePlaylistPlayback.playPlaylist()` +
   `playlistPendingService.ts`, predicates in `utils/streamHelpers.ts`).
 - `POST /playlist/song/add` body `{ playlistId, songId }` → `{ message: string }`.
 - `DELETE /playlist/:playlistId/song/:songId` → `{ message: string }`.
