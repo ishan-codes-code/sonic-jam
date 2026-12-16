@@ -151,8 +151,8 @@ export const LibraryScreen = () => {
   };
 
   const handleDeletePlaylist = (playlist: Playlist) => {
-    // Favorites can never be deleted (defense in depth: the menu never
-    // opens for it, so this only fires on stale state).
+    // Favorites can never be deleted (defense in depth: the menu item is
+    // already gated, so this only fires on stale state).
     if (!canDeletePlaylist(playlist, user?.favoritesPlaylistId)) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     close();
@@ -183,8 +183,8 @@ export const LibraryScreen = () => {
   const handleLongPress = (playlist: Playlist) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    // This menu only ever opens for non-Favorites playlists (Favorites gets no
-    // long-press handler), so Share / Stop sharing need no Favorites check.
+    // Every playlist gets Share / Edit / Stop-sharing (when public) —
+    // including Favorites. Only Delete is withheld from it (gated below).
     const actions = [
       {
         label: 'Share',
@@ -304,10 +304,10 @@ export const LibraryScreen = () => {
           </View>
         }
         renderItem={({ item }: { item: Playlist }) => {
-          // Favorites has no menu (the server blocks edit/public/delete for
-          // it): long-press does nothing — no haptic, no drawer.
+          // Favorites gets the same long-press menu (Share / Edit / Stop
+          // sharing); only Delete is withheld from it, inside the menu.
           const favorite = isFavorite(item);
-          const onLongPress = favorite ? undefined : () => handleLongPress(item);
+          const onLongPress = () => handleLongPress(item);
           return layout === 'grid' ? (
             <PlaylistGridItem
               playlist={item}

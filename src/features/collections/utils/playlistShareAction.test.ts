@@ -17,29 +17,12 @@ import {
 
 const base: PlaylistShareInput = {
   isOwner: true,
-  isSystem: false,
   isPublic: false,
   shareId: null,
   trackCount: 3,
 };
 
 describe('playlistShareAction', () => {
-  test('system playlists hide Share (even when public)', () => {
-    assert.deepEqual(
-      playlistShareAction({ ...base, isSystem: true }),
-      { kind: 'hide' },
-    );
-    assert.deepEqual(
-      playlistShareAction({
-        ...base,
-        isSystem: true,
-        isPublic: true,
-        shareId: 'Ab3dEf7hJ2',
-      }),
-      { kind: 'hide' },
-    );
-  });
-
   test('zero songs guard before anything (owner or not)', () => {
     assert.deepEqual(
       playlistShareAction({ ...base, trackCount: 0 }),

@@ -12,7 +12,6 @@ import { useLibrary } from '@/features/library/hooks/useLibrary';
 import type { Playlist } from '@/features/library/types';
 import { shareActionErrorMessage } from '@/features/library/utils/shareErrors';
 import { sharePlaylist } from '@/features/library/utils/sharePlaylist';
-import { isFavoritesPlaylist } from '@/features/library/utils/favoritesFirst';
 import { canDeletePlaylist } from '@/features/library/utils/playlistGuards';
 import { playlistShareAction } from '../utils/playlistShareAction';
 import type { Collection, CollectionTrack } from '../types';
@@ -106,24 +105,17 @@ export function useCollectionActions(deps: {
         collection && !collection.isMix && collection.type === 'playlist' && !collection.isRemote
             ? playlistShareAction({
                 isOwner: !!user?.id && user.id === collection.user?.id,
-                // Favorites is never shareable: either signal alone (the
-                // system flag or the user's favorites id) hides Share.
-                isSystem: isFavoritesPlaylist(
-                    { id: collection.id, isSystem: collection.isSystem },
-                    user?.favoritesPlaylistId,
-                ),
                 isPublic: !!collection.isPublic,
                 shareId: collection.shareId,
                 trackCount: collection.tracks.length,
             })
             : null;
-    const canShare = shareAction !== null && shareAction.kind !== 'hide';
+    // Favorites shares like every other playlist (only Delete is withheld).
+    const canShare = shareAction !== null;
 
     const handleSharePress = useCallback(() => {
         if (!collection || !shareAction) return;
         switch (shareAction.kind) {
-            case 'hide':
-                return;
             case 'empty':
                 toast.error('Add a song first');
                 return;
@@ -174,8 +166,7 @@ export function useCollectionActions(deps: {
 
         const actions: ActionItem[] = [];
 
-        // System playlists (Favorites) get no Share; everyone else resolves
-        // through the same decision the header button runs.
+        // Same share decision the header button runs (Favorites included).
         if (canShare) {
             actions.push({
                 label: 'Share',
@@ -188,12 +179,8 @@ export function useCollectionActions(deps: {
         }
 
         const mappedPlaylist: Playlist = toActionPlaylist(collection);
-        // Favorites gets no Edit/Delete here (the server blocks both for it),
-        // matching the Library long-press menu. Either signal alone — the
-        // system flag or the user's favorites id — identifies it.
-        const isFavorites = isFavoritesPlaylist(mappedPlaylist, user?.favoritesPlaylistId);
 
-        if (isOwner && !isFavorites) {
+        if (isOwner) {
             actions.push({
                 label: "Edit Playlist",
                 icon: <Icon as={Pencil} size={20} className='text-foreground' />,

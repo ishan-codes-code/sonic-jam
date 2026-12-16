@@ -32,7 +32,7 @@ interface CollectionHeaderProps {
     onMorePress?: () => void;
     /** Playlist share press (same decision as the More-drawer Share item). */
     onSharePress: () => void;
-    /** False for system playlists (Favorites): no Share button. */
+    /** False outside the local-playlist detail (remote/mix/album): no Share button. */
     canShare: boolean;
 }
 

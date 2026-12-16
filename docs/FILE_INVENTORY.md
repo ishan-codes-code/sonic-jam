@@ -808,6 +808,24 @@
 > components 24/2,584 (absorbs a 10-line pre-existing header slip: true HEAD
 > was 2,561), collections 12/1,905, library 27/2,528, search 31/2,232.
 > Working tree: **378 files, 55,109 lines**. Re-baseline on commit.
+>
+> Structural delta (uncommitted, feat/playlist-ondemand-library, Favorites
+> shares + modal size restore): Favorites shares and edits like every
+> playlist — only Delete stays withheld. `playlistShareAction` drops the
+> 'hide' branch + `isSystem` input (43, test 86, 4 tests); the Library
+> long-press menu opens for Favorites (Share/Edit/Stop-sharing, Delete still
+> gated + confirms refuse); the collection drawer shows Share + Edit for the
+> owner on Favorites with no Delete; the edit form shows the Public switch
+> for system playlists but keeps NAME read-only ("Favorites can't be
+> renamed") and never sends it (`useCollectionActions` 297→284).
+> `AddPlaylistModal` restored to the original size (full-width card,
+> original field heights, description min-h 80, no ScrollView/max-h: the
+> scrollbar was the multiline TextInput's native Android indicator past its
+> height cap — the box now grows unbounded with text, maxLength bounding it
+> — 234→237). Share dialog unchanged (already scrollbar-free). Suites 862
+> green, `tsc --noEmit` clean. Sections reconciled: collections 12/1,871,
+> library 27/2,531. Working tree: **378 files, 55,078 lines**. Re-baseline
+> on commit.
 
 ## `src/api` — 3 files, 707 lines
 
@@ -972,7 +990,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 12 files, 1,905 lines
+## `src/features/collections` — 12 files, 1,871 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -984,9 +1002,9 @@
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 164 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids + playlist `shareId`) + pure `mapHomeSectionToCollection` |
 | `src/features/collections/hooks/useCollectionPlayback.ts` | 107 | Collection playback (split from `CollectionScreen`): Play-all (local via `playPlaylist`, mixes + remote as a list via `playList`, shuffle random starts) + song-press handling (identity taps via `skipToPlaylistIndex` / `skipToListIndex`, single-song identity fallback) + row queue handlers |
-| `src/features/collections/hooks/useCollectionActions.tsx` | 297 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`, refuses non-deletable), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper, Favorites hidden by id-or-flag) + more-press drawer (no Edit/Delete for Favorites); owns edit/delete/share modal state |
-| `src/features/collections/utils/playlistShareAction.ts` | 47 | Pure detail-screen share decision (hide/sheet/dialog/empty/unavailable, zero imports) |
-| `src/features/collections/utils/playlistShareAction.test.ts` | 103 | `node:test` (5): system hide, empty guard, sheet (owner + reshare), owner dialog, non-owner legacy toast |
+| `src/features/collections/hooks/useCollectionActions.tsx` | 284 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`, refuses non-deletable), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper, Favorites shares) + more-press drawer (Share + Edit for the owner on Favorites, no Delete); owns edit/delete/share modal state |
+| `src/features/collections/utils/playlistShareAction.ts` | 43 | Pure detail-screen share decision (sheet/dialog/empty/unavailable, zero imports; system playlists share) |
+| `src/features/collections/utils/playlistShareAction.test.ts` | 86 | `node:test` (4): empty guard, sheet (owner + reshare), owner dialog, non-owner legacy toast |
 | `src/features/collections/screens/CollectionScreen.tsx` | 386 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state, incl. share dialog); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset) |
 
 ## `src/features/drawer` — 5 files, 272 lines
@@ -1030,7 +1048,7 @@
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
-## `src/features/library` — 27 files, 2,528 lines
+## `src/features/library` — 27 files, 2,531 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1038,7 +1056,7 @@
 | `src/features/library/types/index.ts` | 92 | `Playlist` (+`shareId`), `CreatePlaylistPayload` (create lands private) vs `PlayListReqPayload` (update keeps `isPublic`), payloads, `PlaylistWithSongs` (+`playbackToken`, +`shareId`), `PlaylistSong` (+pending `jobId` marker — names no live job), shared-preview/save shapes |
 | `src/features/library/api/library.api.ts` | 91 | `libraryApi`: playlist CRUD + song add/remove + lookups + shared `preview`/`save` |
 | `src/features/library/hooks/useLibrary.ts` | 116 | Playlists query + all playlist mutations with invalidation |
-| `src/features/library/screens/LibraryScreen.tsx` | 359 | Library tab screen: Favorites first in the same list (both layouts), no Favorites menu, Share/Edit/Stop-sharing/Delete menu for the rest (publish dialog + returned-`shareId` sheet, 0-song guard; Delete gated + confirm refuses via `canDeletePlaylist`), Recents row + compact empty hint † |
+| `src/features/library/screens/LibraryScreen.tsx` | 359 | Library tab screen: Favorites first in the same list (both layouts), same long-press menu for Favorites (Share/Edit/Stop-sharing; Delete gated + confirm refuses via `canDeletePlaylist`), publish dialog + returned-`shareId` sheet + 0-song guard for the rest, Recents row + compact empty hint † |
 | `src/features/library/screens/SharedPlaylistScreen.tsx` | 350 | `/p/[id]` shared preview: id validation, preview query (skeleton/not-found/unavailable/generic), collage hero, static track rows, save-to-library → invalidate + replace to the new collection † |
 | `src/features/library/utils/favoritesFirst.ts` | 54 | Pure Favorites-first ordering (`isFavoritesPlaylist` + `orderFavoritesFirst`, zero imports) |
 | `src/features/library/utils/favoritesFirst.test.ts` | 74 | `node:test` (7): id/system matching, nulls, order stability, no-match passthrough |
@@ -1051,7 +1069,7 @@
 | `src/features/library/utils/playlistFormLimits.test.ts` | 53 | `node:test` (5): caps, counter hidden/shown boundary, description cap, garbage |
 | `src/features/library/utils/playlistGuards.ts` | 27 | `canDeletePlaylist()` (false for Favorites by id or system flag; else true) |
 | `src/features/library/utils/playlistGuards.test.ts` | 57 | `node:test` (5): system veto, id veto with/without flag, ordinary, unknown id, nullish |
-| `src/features/library/components/AddPlaylistModal.tsx` | 234 | Create/edit-playlist modal in the Delete-dialog language (card, centered header, equal footer buttons, app-idiom labels, shared field styling, 150/255 maxLength + near-limit counter, keyboard-safe scroll, create-only autofocus; edit keeps "Public link" + hint, hidden for system) † |
+| `src/features/library/components/AddPlaylistModal.tsx` | 237 | Create/edit-playlist modal (original size: full-width card, base field heights, description min-h 80 growing unbounded — no scrollbar; app-idiom labels, shared field styling, 150/255 maxLength + near-limit counter, equal footer buttons, create-only autofocus, tidy "Public link" row incl. system; system NAME read-only, never sent) † |
 | `src/features/library/components/AddToPlaylistDrawer.tsx` | 131 | Bottom-sheet song→playlist picker † |
 | `src/features/library/components/DeletePlaylistDialog.tsx` | 78 | Delete confirmation dialog † |
 | `src/features/library/components/SharePlaylistDialog.tsx` | 37 | Publish-and-share confirmation on shared `ConfirmDialog` (amber, pending spinner, haptic) † |

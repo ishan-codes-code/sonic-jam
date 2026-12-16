@@ -986,6 +986,20 @@
   `tsc --noEmit` clean. Sections reconciled: components 24/2,584 (absorbs a 10-line
   pre-existing header slip: true HEAD was 2,561), collections 12/1,905, library 27/2,528,
   search 31/2,232. Working tree: **378 files, 55,109 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-ondemand-library, Favorites shares + modal size
+  restore): Favorites shares and edits like every playlist — only Delete stays
+  withheld. `playlistShareAction` drops the 'hide' branch + `isSystem` input (43,
+  test 86, 4 tests); the Library long-press menu opens for Favorites (Share/Edit/
+  Stop-sharing, Delete still gated + confirms refuse); the collection drawer shows
+  Share + Edit for the owner on Favorites with no Delete; the edit form shows the
+  Public switch for system playlists but keeps NAME read-only ("Favorites can't be
+  renamed") and never sends it (`useCollectionActions` 297→284). `AddPlaylistModal`
+  restored to the original size (full-width card, original field heights, description
+  min-h 80, no ScrollView/max-h: the scrollbar was the multiline TextInput's native
+  Android indicator past its height cap — the box now grows unbounded with text,
+  maxLength bounding it — 234→237). Share dialog unchanged (already scrollbar-free).
+  Suites 862 green, `tsc --noEmit` clean. Sections reconciled: collections 12/1,871,
+  library 27/2,531. Working tree: **378 files, 55,078 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1329,11 +1343,11 @@ layout constants (import-free leaf).
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,031 |
-| `src/features/collections` | 12 | 1,905 |
+| `src/features/collections` | 12 | 1,871 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
-| `src/features/library` | 27 | 2,528 |
+| `src/features/library` | 27 | 2,531 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
 | `src/features/playback` | 92 | 18,441 |
@@ -1345,7 +1359,7 @@ layout constants (import-free leaf).
 | `src/features/song` | 4 | 434 |
 | `src/lib` | 7 | 462 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **378** | **55,109** |
+| **Total** | **378** | **55,078** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),

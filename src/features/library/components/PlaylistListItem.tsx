@@ -7,7 +7,7 @@ import type { Playlist } from '../types';
 interface PlaylistListItemProps {
   playlist: Playlist;
   onPress: () => void;
-  /** Omitted when the item has no menu (Favorites): long-press does nothing. */
+  /** Long-press menu (Share / Edit / Stop sharing; Delete withheld for Favorites). */
   onLongPress?: () => void;
   /** Favorites cover: heart tile instead of thumbnails. */
   isFavorite?: boolean;
