@@ -223,6 +223,7 @@ export default function TabLayout() {
       <Tabs.Screen name="library" />
       <Tabs.Screen name="collections/[id]" options={{ href: null, freezeOnBlur: false, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
       <Tabs.Screen name="song/[id]" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
+      <Tabs.Screen name="p/[id]" options={{ href: null, sceneStyleInterpolator: detailPushSceneStyleInterpolator }} />
 
     </Tabs>
     {/* Miniplayer lives here (authenticated only, as it did in the root

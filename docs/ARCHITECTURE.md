@@ -915,6 +915,31 @@
   skeleton 33→30). Suites 810 green, `tsc --noEmit` clean. Library tree (§4) + inventory
   reconciled (16 files, 1,347 lines); playback 92/18,441; §7 absorbs +41 pre-existing artist
   drift from `release/4.0`. Working tree: **360 files, 53,086 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-ondemand-library, playlist sharing): backend sharing
+  contract implemented. `Playlist`/`PlaylistWithSongs` gain `shareId: string|null`; create
+  payload split (`CreatePlaylistPayload`, no `isPublic` — creates land private) while update
+  keeps it; `libraryApi` gains `previewSharedPlaylist` + `saveSharedPlaylist` (`types` 54→92,
+  `api` 70→91). `SHARE_LINK_BASE` moved song → neutral `src/lib/shareLinkBase.ts` (7; no new
+  boundary crossing) with a relative-import note (tsc never rewrites `@/` in test emit).
+  New pure `library/utils`: `playlistShareLink` (87: build/validate/parse https + sonic://
+  forms, loose `/p/<id>` intent mapper) + test (140, 11 tests), `shareErrors` (62: code/status
+  readers + action messages) + test (105, 8 tests), `sharePlaylist` (44: native sheet).
+  Global error toast stays silent for sharing failures: URL suppression for
+  `/playlist/shared/*` + code suppression for `SHARING_*`/`SHARE_NOT_FOUND` on the shared
+  PATCH URL (`requestPolicy` 87→111 + test 182→224 (13→15), `apiClient` 368→372). Library
+  long-press gains Share (sheet for public, publish dialog for private, 0-song toast without
+  calling) + Stop sharing; publish uses the returned `shareId` (`LibraryScreen` 268→349,
+  +`SharePlaylistDialog` 69). `AddPlaylistModal` drops the create-mode Public switch; edit
+  mode keeps it relabelled "Public link" + hint, mapped failure toasts at both edit call
+  sites (modal 196→198, `useCollectionActions` 218→222; `Collection`/`mapPlaylistToCollection`
+  thread `shareId`). Receiving: `/(tabs)/p/[id]` route (10) + tab registration rendering
+  `SharedPlaylistScreen` (350: id validation, preview query, collage hero, static track rows,
+  save → invalidate + replace to the new collection), `+native-intent.ts` (22) rewriting
+  `sonic://playlist/<id>` → `/p/<id>`; logged-out links behave like song links (/login, then
+  /home — not stuck, target not preserved). Suites 831 green, `tsc --noEmit` clean. Sections
+  reconciled: app 29/1,172, api 3/707, collections 10/1,686, library 23/2,347, lib 5/241,
+  song 4/434; §4 absorbs the stale features header (19/277 → true 20/308). Working tree:
+  **370 files, 54,205 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -977,11 +1002,12 @@ Line counts per file are in `docs/FILE_INVENTORY.md`. Structure:
 src/
 ├── api/                          # shared network layer (3 files)
 │   └── apiClient.ts              # axios instance, BASE_URL/MEDIA_URL (runtime-settable), token + device interceptors, 401 queue, toasts
-├── app/                          # expo-router routes: thin wrappers + layouts (27 files)
+├── app/                          # expo-router routes: thin wrappers + layouts (29 files)
 │   ├── _layout.tsx               # RootLayout: providers, guards (Version/Server/Auth), Stack, player setup
 │   ├── index.tsx                 # default → /login redirect
 │   ├── player.tsx                # → PlayerScreen (full-screen modal)
 │   ├── notification.click.tsx    # notification tap → /player redirect
+│   ├── +native-intent.ts         # sonic://playlist/<id> → /p/<id> system-path redirect
 │   ├── (auth)/
 │   │   ├── _layout.tsx           # auth stack (login, signup, server-setup, setup-wizard)
 │   │   ├── login.tsx             # → LoginScreen
@@ -1003,6 +1029,8 @@ src/
 │       │   └── [id].tsx          # → CollectionScreen (hidden tab)
 │       ├── song/
 │       │   └── [id].tsx          # → SongDeepLinkRouteScreen (hidden tab)
+│       ├── p/
+│       │   └── [id].tsx          # → SharedPlaylistScreen (hidden tab)
 │   ├── settings/
 │   │   ├── index.tsx         # → SettingsScreen (root stack, slide_from_right)
 │   │   ├── account.tsx       # → ProfileScreen
@@ -1022,12 +1050,13 @@ src/
 │       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx  confirm-dialog.tsx
 │       ├── dialog.tsx  dropdown-menu.tsx  header-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
-├── lib/                          # cross-cutting helpers (4 files)
+├── lib/                          # cross-cutting helpers (5 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   ├── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
+│   ├── shareLinkBase.ts          # SHARE_LINK_BASE (neutral home for song + playlist links)
 ├── global.css                    # NativeWind entry (59 lines)
-└── features/                     # vertical feature slices (19 features, 277 files)
+└── features/                     # vertical feature slices (20 features, 308 files)
 ```
 ```text
 src/features/
@@ -1089,15 +1118,18 @@ src/features/
 │       components/HorizontalSongCard.tsx  components/TabHeader.tsx
 │       components/MadeForYouSection.tsx  components/MixCard.tsx
 │       components/BecauseYouPlayedSection.tsx
-├── library/                      # playlists (16 files)
+├── library/                      # playlists + sharing (23 files)
 │   ├── index.ts  types/index.ts  api/library.api.ts  hooks/useLibrary.ts
-│   ├── screens/LibraryScreen.tsx
+│   ├── screens/LibraryScreen.tsx  screens/SharedPlaylistScreen.tsx
 │   ├── utils/favoritesFirst.ts (+ .test.ts)  # Favorites-first ordering
+│   ├── utils/playlistShareLink.ts (+ .test.ts)  # /p/ link build/parse/intent map
+│   ├── utils/shareErrors.ts (+ .test.ts)  # sharing code readers + messages
+│   ├── utils/sharePlaylist.ts  # native share sheet for playlists
 │   └── components/AddPlaylistModal.tsx  components/AddToPlaylistDrawer.tsx
 │       components/DeletePlaylistDialog.tsx  components/LibraryEmptyState.tsx
 │       components/LibraryHeader.tsx  components/LibrarySkeleton.tsx
 │       components/PlaylistArtwork.tsx  components/PlaylistGridItem.tsx
-│       components/PlaylistListItem.tsx
+│       components/PlaylistListItem.tsx  components/SharePlaylistDialog.tsx
 ├── lyrics/                       # synced/plain lyrics in the player (18 files)
 │   ├── index.ts  types/index.ts  api/lyricsApi.ts  api/lyricsKeys.ts
 │   ├── hooks/useLyrics.ts  store/useLyricsViewStore.ts
@@ -1198,7 +1230,7 @@ src/features/
 | `drawer` | Global bottom-sheet host + store | Drawer content (owned by callers) |
 | `history` | Listening-history queries + screen | Progress reporting (owned by `playback`) |
 | `home` | Feed charts + continue-listening + personalised sections/mix cards | Playback engine (calls `usePlayer`); mix detail rendering (owned by `collections`) |
-| `library` | Playlist CRUD + playlist screens | Collection detail rendering (owned by `collections`) |
+| `library` | Playlist CRUD + playlist screens + playlist share links (build/parse/intent map) + shared-preview screen | Collection detail rendering (owned by `collections`) |
 | `lyrics` | Lyrics fetch + view state + synced follow/seek + plain display | Playback engine (seeks via `usePlayer`), player layout (PlayerScreen composes) |
 | `miniplayer` | Persistent mini-player UI | Playback state (reads `playback` store) |
 | `playback` | Player setup, queue, jobs, smart radio, sync, player screens | Playlist persistence, search |
@@ -1207,7 +1239,7 @@ src/features/
 | `search` | iTunes search, search history/recents | Playback (calls `usePlayer`) |
 | `settings` | Settings hub list UI only (`SettingsScreen` + `SettingsRow`); links out to owning features | Account UI (owned by `profile`), server UI/logic (owned by `server`) |
 | `server` | Runtime server URL: normalize/validate, AsyncStorage persistence, connection validation, setup screen + gate state, Server Management screen + switch orchestration (`performServerSwitch` + session generation, incl. the atomic session reset) | Auth session mechanics, playback engine internals (both called, not owned) |
-| `song` | Deep-link resolution + share-link building | Player UI |
+| `song` | Song deep-link resolution + song share-link building | Player UI; playlist links (owned by `library`), shared link host (in `src/lib/`) |
 
 Known boundary crossings (do not widen without an ADR): `library` invalidates `collections` query keys;
 `collections` reads/mixes the `home` `['home', section]` queries for personalised mixes;
@@ -1227,6 +1259,7 @@ layout constants (import-free leaf).
 | Shared interactive UI | `src/components/*.tsx` | Only when used by ≥2 features |
 | Theme/tokens | `src/lib/theme.ts` | `NAV_THEME`; NativeWind classes reference `tailwind.config.js` tokens |
 | Class merging | `src/lib/utils.ts` | `cn()`; use everywhere instead of manual joins |
+| Share-link host | `src/lib/shareLinkBase.ts` | `SHARE_LINK_BASE`; neutral home (song + playlist links build on it, neither feature owns it) |
 | Global styles | `src/global.css` | NativeWind entry; keep minimal |
 | Toast access | `src/features/Toast/` | `useToast()` in React, `toastImperative` outside React |
 | Bottom sheet | `src/features/drawer/` | `useBottomSheet().open(node, snapPoints)` |
@@ -1236,8 +1269,8 @@ layout constants (import-free leaf).
 
 | Area | Files | Lines |
 |------|------:|------:|
-| `src/api` | 3 | 637 |
-| `src/app` | 27 | 1,139 |
+| `src/api` | 3 | 707 |
+| `src/app` | 29 | 1,172 |
 | `src/components` | 24 | 2,561 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 142 |
@@ -1245,11 +1278,11 @@ layout constants (import-free leaf).
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,031 |
-| `src/features/collections` | 10 | 1,679 |
+| `src/features/collections` | 10 | 1,686 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
-| `src/features/library` | 16 | 1,347 |
+| `src/features/library` | 23 | 2,347 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
 | `src/features/playback` | 92 | 18,441 |
@@ -1258,10 +1291,10 @@ layout constants (import-free leaf).
 | `src/features/search` | 31 | 2,229 |
 | `src/features/server` | 40 | 13,084 |
 | `src/features/settings` | 5 | 487 |
-| `src/features/song` | 4 | 432 |
-| `src/lib` | 4 | 234 |
+| `src/features/song` | 4 | 434 |
+| `src/lib` | 5 | 241 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **360** | **53,086** |
+| **Total** | **370** | **54,205** |
 
 Largest files (watch for growth): `playback/services/playlistPendingService.test.ts` (1,372),
 `server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (1,155),

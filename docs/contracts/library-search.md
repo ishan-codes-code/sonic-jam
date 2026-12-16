@@ -7,11 +7,18 @@ All backend endpoints require Bearer auth.
 ## Playlists — **[Confirmed]**
 
 - `Playlist`: `{ id, name, description: string|null, thumbnailUrl: string[]|null, isPublic: boolean,
-  createdAt: string, isSystem: boolean, songCount?: number }`.
+  createdAt: string, isSystem: boolean, songCount?: number, shareId: string|null }`
+  (`/:id` and `/:id/songs` include `shareId` too; `isPublic` means "published").
 - `GET /playlist/getAll` → `Playlist[]`.
 - `GET /playlist/:playlistId` → `Playlist`.
-- `POST /playlist/create` body `{ name, description: string|null, isPublic }` → `Playlist`.
-- `PATCH /playlist/:playlistId` body partial create-payload → `Playlist`.
+- `POST /playlist/create` body `{ name, description: string|null }` → `Playlist`. ALWAYS creates
+  private (`isPublic` is ignored — the client no longer sends it).
+- `PATCH /playlist/:playlistId` body partial `{ name, description, isPublic }` → `Playlist`.
+  `{ isPublic: true }` publishes (needs ≥1 song, else 400) and returns the playlist incl. `shareId`;
+  `{ isPublic: false }` unpublishes.
+- Sharing failures carry `{ message, code }`: 503 `SHARING_UNAVAILABLE`, 429
+  `SHARING_RATE_LIMITED`, 404 `SHARE_NOT_FOUND` (client maps codes to copy in
+  `library/utils/shareErrors.ts`; the global error toast stays silent for them).
 - `DELETE /playlist/:playlistId` → `{ message: string }`.
 - `GET /playlist/:playlistId/songs` → `PlaylistWithSongs`: playlist fields + `user: { id, name, email }`
   + `tracks: PlaylistSong[]` + **`playbackToken: string`** (scoped token the client reuses for every track it queues)
@@ -33,6 +40,15 @@ All backend endpoints require Bearer auth.
 - `DELETE /playlist/:playlistId/song/:songId` → `{ message: string }`.
   404 `"Song not found in playlist"` is benign (double-tap/race) and intentionally un-toasted.
 - `GET /playlist/song/:songId` → `string[]` (playlist IDs containing the song).
+- `GET /playlist/shared/:shareId/preview` → `{ name, description, tracks, trackCount }` with
+  `tracks: [{ youtubeId, trackName, artists: string[], albumName?, duration, image?, externalId? }]`
+  (metadata only — audio resolves when played). Powers `/p/[id]` (`SharedPlaylistScreen`).
+- `POST /playlist/shared/:shareId/save` → `{ id, name, trackCount }`: creates a private copy
+  (name collisions become `"Name (2)"`); the client invalidates `userPlaylists` and replaces
+  to the new collection.
+- Share link: `https://music-sonic.vercel.app/p/<shareId>` (`SHARE_LINK_BASE` in `src/lib/`,
+  id pattern `^[A-Za-z0-9]{10}$`); `sonic://playlist/<shareId>` links rewrite to `/p/<shareId>`
+  via `+native-intent` (pure mapper + link helpers in `library/utils/playlistShareLink.ts`).
 
 ## Listening history — **[Confirmed]**
 

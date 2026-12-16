@@ -12,6 +12,7 @@ import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import { useLibrary } from '@/features/library/hooks/useLibrary';
 import type { Playlist } from '@/features/library/types';
+import { shareActionErrorMessage } from '@/features/library/utils/shareErrors';
 import type { Collection, CollectionTrack } from '../types';
 
 // ── Collection actions: rename / delete / remove / share ───────────
@@ -50,7 +51,9 @@ export function useCollectionActions(deps: {
             toast.success('Playlist updated');
             refetch();
         } catch (error) {
-            toast.error('Failed to update playlist');
+            // The form stays open (nothing was saved); sharing failures map
+            // to their own copy, everything else to the generic fallback.
+            toast.error(shareActionErrorMessage(error, { isPublish: data.isPublic === true }));
         }
     };
 
@@ -118,6 +121,7 @@ export function useCollectionActions(deps: {
             isPublic: collection.isPublic ?? false,
             createdAt: collection.releaseDate ?? '',
             isSystem: collection.isSystem ?? false,
+            shareId: collection.shareId ?? null,
         };
 
         if (isOwner) {

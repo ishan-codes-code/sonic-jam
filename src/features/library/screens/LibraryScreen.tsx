@@ -24,11 +24,14 @@ import { AddPlaylistModal } from '../components/AddPlaylistModal';
 import { LibrarySkeleton } from '../components/LibrarySkeleton';
 import { LibraryEmptyState } from '../components/LibraryEmptyState';
 import { DeletePlaylistDialog } from '../components/DeletePlaylistDialog';
+import { SharePlaylistDialog } from '../components/SharePlaylistDialog';
 import { isFavoritesPlaylist, orderFavoritesFirst } from '../utils/favoritesFirst';
+import { shareActionErrorMessage } from '../utils/shareErrors';
+import { sharePlaylist } from '../utils/sharePlaylist';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import AnimatedPressable from '@/components/AnimatedPressable';
 import { Icon } from '@/components/ui/icon';
-import { ArrowUpDown, LayoutGrid, List, Pencil, Trash2 } from 'lucide-react-native';
+import { ArrowUpDown, LayoutGrid, Link2Off, List, Pencil, Share2, Trash2 } from 'lucide-react-native';
 
 export const LibraryScreen = () => {
   const router = useRouter();
@@ -52,6 +55,8 @@ export const LibraryScreen = () => {
   const [showModal, setShowModal] = useState(false);
   const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
   const [playlistToEdit, setPlaylistToEdit] = useState<Playlist | null>(null);
+  const [playlistToShare, setPlaylistToShare] = useState<Playlist | null>(null);
+  const [isSharing, setIsSharing] = useState(false);
 
   // Favorites first, the rest in their current order — one list, both layouts.
   const orderedPlaylists = orderFavoritesFirst(playlists, user?.favoritesPlaylistId);
@@ -62,12 +67,12 @@ export const LibraryScreen = () => {
   const hasOnlyFavorites =
     orderedPlaylists.length > 0 && orderedPlaylists.every(isFavorite);
 
-  const handleCreatePlaylist = async (data: { name: string; description?: string; isPublic: boolean }) => {
+  const handleCreatePlaylist = async (data: { name: string; description?: string }) => {
     try {
+      // Creates always land private; publishing is a separate PATCH.
       await createPlaylist({
         name: data.name,
         description: data.description ?? null,
-        isPublic: data.isPublic
       });
       setShowModal(false);
       toast.success('Playlist created');
@@ -86,7 +91,61 @@ export const LibraryScreen = () => {
       setPlaylistToEdit(null);
       toast.success('Playlist updated');
     } catch (error) {
-      toast.error('Failed to update playlist');
+      // The form stays open (nothing was saved); sharing failures map to
+      // their own copy, everything else to the generic fallback.
+      toast.error(shareActionErrorMessage(error, { isPublish: data.isPublic === true }));
+    }
+  };
+
+  const handleSharePress = (playlist: Playlist) => {
+    close();
+    // Publishing needs at least one song — checked before any dialog or call.
+    if ((playlist.songCount ?? 0) === 0) {
+      toast.error('Add a song first');
+      return;
+    }
+    if (playlist.isPublic && playlist.shareId) {
+      void sharePlaylist({ shareId: playlist.shareId, name: playlist.name });
+      return;
+    }
+    // Private (or a stale public row without an id): confirm publishing.
+    setPlaylistToShare(playlist);
+  };
+
+  const confirmShare = async () => {
+    if (!playlistToShare || isSharing) return;
+    setIsSharing(true);
+    try {
+      const updated = await updatePlaylist({
+        playlistId: playlistToShare.id,
+        payload: { isPublic: true },
+      });
+      setPlaylistToShare(null);
+      // The mutation already refreshed the list; share the returned id
+      // (fresh even if the dialog's copy went stale).
+      if (updated.shareId) {
+        await sharePlaylist({ shareId: updated.shareId, name: updated.name });
+      } else {
+        toast.error('Something went wrong. Try again later.');
+      }
+    } catch (error) {
+      // The dialog stays open for a retry; nothing was published.
+      toast.error(shareActionErrorMessage(error, { isPublish: true }));
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handleStopSharing = async (playlist: Playlist) => {
+    close();
+    try {
+      await updatePlaylist({
+        playlistId: playlist.id,
+        payload: { isPublic: false },
+      });
+      toast.success('Playlist is private again');
+    } catch (error) {
+      toast.error(shareActionErrorMessage(error));
     }
   };
 
@@ -114,7 +173,14 @@ export const LibraryScreen = () => {
   const handleLongPress = (playlist: Playlist) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
+    // This menu only ever opens for non-system playlists (Favorites gets no
+    // long-press handler), so Share / Stop sharing need no system check.
     const actions = [
+      {
+        label: 'Share',
+        icon: <Icon as={Share2} size={20} className='text-foreground' />,
+        onPress: () => handleSharePress(playlist)
+      },
       {
         label: "Edit Playlist",
         icon: <Icon as={Pencil} size={20} className='text-foreground' />,
@@ -124,6 +190,14 @@ export const LibraryScreen = () => {
         }
       }
     ];
+
+    if (playlist.isPublic) {
+      actions.push({
+        label: 'Stop sharing',
+        icon: <Icon as={Link2Off} size={20} className='text-foreground' />,
+        onPress: () => handleStopSharing(playlist)
+      });
+    }
 
     if (!playlist.isSystem) {
       actions.push({
@@ -262,6 +336,13 @@ export const LibraryScreen = () => {
         onClose={() => setPlaylistToDelete(null)}
         onConfirm={confirmDelete}
         isDeleting={isDeleting}
+      />
+
+      <SharePlaylistDialog
+        playlist={playlistToShare}
+        onClose={() => setPlaylistToShare(null)}
+        onConfirm={confirmShare}
+        isSharing={isSharing}
       />
     </SafeAreaView>
   );

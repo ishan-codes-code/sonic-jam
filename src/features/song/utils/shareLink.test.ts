@@ -13,11 +13,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SHARE_LINK_BASE,
   buildShareUrl,
   isValidShareId,
   pickShareIdentity,
 } from './shareLink';
+import { SHARE_LINK_BASE } from '../../../lib/shareLinkBase';
 
 describe('isValidShareId', () => {
   test('accepts iTunes track ids (digits)', () => {

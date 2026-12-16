@@ -741,16 +741,36 @@
 > reconciled: library 16/1,347, playback 92/18,441. Suites 810 green,
 > `tsc --noEmit` clean.
 > Working tree: **360 files, 53,086 lines**. Re-baseline on commit.
+>
+> Structural delta (uncommitted, feat/playlist-ondemand-library, playlist
+> sharing): `Playlist`/`PlaylistWithSongs` gain `shareId`; create payload
+> split (no `isPublic`) while update keeps it; `libraryApi` gains shared
+> `preview`/`save` (`types` 54→92, `api` 70→91). `SHARE_LINK_BASE` moved to
+> neutral +`lib/shareLinkBase.ts` (7). New pure `library/utils`:
+> +`playlistShareLink` (87) + test (140, 11), +`shareErrors` (62) + test
+> (105, 8), +`sharePlaylist` (44). Toast silence for sharing failures (URL +
+> code suppression; `requestPolicy` 87→111 + test 182→224 (13→15),
+> `apiClient` 368→372). Share/Stop-sharing menu + publish dialog
+> (`LibraryScreen` 268→349, +`SharePlaylistDialog` 69); modal create/edit
+> split (`AddPlaylistModal` 196→198, mapped edit-failure toasts,
+> `useCollectionActions` 218→222 + `Collection`/`useCollection` shareId
+> threading 100→102/163→164). Receiving: +`app/(tabs)/p/[id]` (10) +
+> +`app/+native-intent.ts` (22) + tab registration 234→235 rendering
+> +`SharedPlaylistScreen` (350); barrel 19→20; song `shareLink` 73→75 (moved
+> import). Sections reconciled: app 29/1,172, api 3/707, collections
+> 10/1,686, library 23/2,347, lib+css 6/300, song 4/434. Suites 831 green,
+> `tsc --noEmit` clean.
+> Working tree: **370 files, 54,205 lines**. Re-baseline on commit.
 
-## `src/api` — 3 files, 637 lines
+## `src/api` — 3 files, 707 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/api/apiClient.ts` | 368 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`; refresh no longer touches the progress-sync header) |
-| `src/api/requestPolicy.ts` | 87 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) |
-| `src/api/requestPolicy.test.ts` | 182 | `node:test` (13): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics) |
+| `src/api/apiClient.ts` | 372 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`; refresh no longer touches the progress-sync header) |
+| `src/api/requestPolicy.ts` | 111 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) + silent shared-playlist preview/save + sharing-code skip (publish/unpublish share their URL with plain edits) |
+| `src/api/requestPolicy.test.ts` | 224 | `node:test` (15): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics + silent shared-playlist + sharing codes) |
 
-## `src/app` — 27 files, 1,139 lines
+## `src/app` — 29 files, 1,172 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -758,6 +778,7 @@
 | `src/app/index.tsx` | 10 | Default route renders null; guards own boot routing (single owner per redirect) |
 | `src/app/player.tsx` | 4 | Route wrapper rendering `PlayerScreen` as full-screen modal |
 | `src/app/notification.click.tsx` | 7 | Notification-tap bounce route redirecting to `/player` |
+| `src/app/+native-intent.ts` | 22 | `redirectSystemPath`: `sonic://playlist/<id>` → `/p/<id>` (pure mapper in `library/utils/playlistShareLink.ts`); every other path unchanged; never throws |
 | `src/app/admin-storage.tsx` | 23 | Admin-guarded route wrapper rendering `AdminStorageScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse mounted tab state) |
 | `src/app/admin-songs.tsx` | 22 | Admin-guarded route wrapper rendering `AdminSongsScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
 | `src/app/admin-users.tsx` | 22 | Admin-guarded route wrapper rendering `AdminUsersScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
@@ -771,7 +792,7 @@
 | `src/app/(auth)/create-admin.tsx` | 41 | Post-setup admin signup route: same `SignupScreen` titled "Create admin account" with the memory-only setup token prefilled; leaving clears it |
 | `src/app/(auth)/server-setup.tsx` | 5 | Route wrapper rendering `ServerSetupScreen` (first-launch entry + Login review mode) |
 | `src/app/(auth)/setup-wizard.tsx` | 5 | Route wrapper rendering `SetupWizardScreen` (first-launch backend setup) |
-| `src/app/(tabs)/_layout.tsx` | 234 | Custom tab bar (Home/Search/Library) + hidden detail registration (collections/song); hosts `MiniplayerScreen` (authenticated only) |
+| `src/app/(tabs)/_layout.tsx` | 235 | Custom tab bar (Home/Search/Library) + hidden detail registration (collections/song/p); hosts `MiniplayerScreen` (authenticated only) |
 | `src/app/(tabs)/library.tsx` | 4 | Route wrapper rendering `LibraryScreen` |
 | `src/app/(tabs)/collections/[id].tsx` | 12 | Route wrapper rendering `CollectionScreen` keyed by collection identity (remount per id\|mix\|isRemote) |
 | `src/app/(tabs)/home/_layout.tsx` | 85 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur off, fade, back-to-Feed) |
@@ -781,6 +802,7 @@
 | `src/app/(tabs)/search/artist/[id].tsx` | 5 | Route wrapper rendering `ArtistScreen` |
 | `src/app/(tabs)/search/index.tsx` | 5 | Route wrapper rendering `SearchScreen` |
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
+| `src/app/(tabs)/p/[id].tsx` | 10 | Route wrapper rendering `SharedPlaylistScreen` keyed by share id (remount per link) |
 
 ## `src/components` — 24 files, 2,571 lines
 
@@ -811,7 +833,7 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 5 files, 293 lines
+## `src/lib` + `src/global.css` — 6 files, 300 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -819,6 +841,7 @@
 | `src/lib/utils.ts` | 5 | `cn()` class-name merger |
 | `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
 | `src/lib/tabTransitions.test.ts` | 82 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
+| `src/lib/shareLinkBase.ts` | 7 | `SHARE_LINK_BASE` (neutral home for song + playlist share links) |
 | `src/global.css` | 59 | NativeWind global stylesheet entry (dark `--popover` 9% lightness) |
 
 ## `src/features/Toast` — 3 files, 314 lines
@@ -900,19 +923,19 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 10 files, 1,679 lines
+## `src/features/collections` — 10 files, 1,686 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/collections/index.ts` | 4 | Barrel (screen, types, hook, API) |
-| `src/features/collections/types.ts` | 100 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId` + mix `trackKey`; `Collection.isMix`) |
+| `src/features/collections/types.ts` | 102 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId` + mix `trackKey`; `Collection.isMix`/`shareId`) |
 | `src/features/collections/api/collections.api.ts` | 46 | `fetchRemoteAlbum()` via iTunes lookup |
 | `src/features/collections/components/CollectionAlbumHeader.tsx` | 246 | Album/playlist hero header + playlist share + wired shuffle toggle (albums get Play/Now Playing + shuffle; shuffle shows for every list; share/more hidden for mixes and albums; on/off tint + a11y label/selected/disabled) |
 | `src/features/collections/components/SongListCard.tsx` | 239 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers) † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
-| `src/features/collections/hooks/useCollection.ts` | 163 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids) + pure `mapHomeSectionToCollection` |
+| `src/features/collections/hooks/useCollection.ts` | 164 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids + playlist `shareId`) + pure `mapHomeSectionToCollection` |
 | `src/features/collections/hooks/useCollectionPlayback.ts` | 107 | Collection playback (split from `CollectionScreen`): Play-all (local via `playPlaylist`, mixes + remote as a list via `playList`, shuffle random starts) + song-press handling (identity taps via `skipToPlaylistIndex` / `skipToListIndex`, single-song identity fallback) + row queue handlers |
-| `src/features/collections/hooks/useCollectionActions.tsx` | 218 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`), delete (`confirmDelete`), remove song (`handleRemoveSong` + queue sync), share + more-press drawer; owns edit/delete modal state |
+| `src/features/collections/hooks/useCollectionActions.tsx` | 222 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`), remove song (`handleRemoveSong` + queue sync), share + more-press drawer; owns edit/delete modal state |
 | `src/features/collections/screens/CollectionScreen.tsx` | 370 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset) |
 
 ## `src/features/drawer` — 5 files, 272 lines
@@ -956,20 +979,27 @@
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
-## `src/features/library` — 16 files, 1,347 lines
+## `src/features/library` — 23 files, 2,347 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/library/index.ts` | 19 | Barrel (screen, hook, components, API, types) |
-| `src/features/library/types/index.ts` | 54 | `Playlist`, payloads, `PlaylistWithSongs` (+`playbackToken`), `PlaylistSong` (+pending `jobId` marker — names no live job) |
-| `src/features/library/api/library.api.ts` | 70 | `libraryApi`: playlist CRUD + song add/remove + lookups |
+| `src/features/library/index.ts` | 20 | Barrel (screens, hook, components, API, types) |
+| `src/features/library/types/index.ts` | 92 | `Playlist` (+`shareId`), `CreatePlaylistPayload` (create lands private) vs `PlayListReqPayload` (update keeps `isPublic`), payloads, `PlaylistWithSongs` (+`playbackToken`, +`shareId`), `PlaylistSong` (+pending `jobId` marker — names no live job), shared-preview/save shapes |
+| `src/features/library/api/library.api.ts` | 91 | `libraryApi`: playlist CRUD + song add/remove + lookups + shared `preview`/`save` |
 | `src/features/library/hooks/useLibrary.ts` | 116 | Playlists query + all playlist mutations with invalidation |
-| `src/features/library/screens/LibraryScreen.tsx` | 268 | Library tab screen: Favorites first in the same list (both layouts), no Favorites menu, Edit/Delete menu for the rest, Recents row + compact empty hint † |
+| `src/features/library/screens/LibraryScreen.tsx` | 349 | Library tab screen: Favorites first in the same list (both layouts), no Favorites menu, Share/Edit/Stop-sharing/Delete menu for the rest (publish dialog + returned-`shareId` sheet, 0-song guard), Recents row + compact empty hint † |
+| `src/features/library/screens/SharedPlaylistScreen.tsx` | 350 | `/p/[id]` shared preview: id validation, preview query (skeleton/not-found/unavailable/generic), collage hero, static track rows, save-to-library → invalidate + replace to the new collection † |
 | `src/features/library/utils/favoritesFirst.ts` | 54 | Pure Favorites-first ordering (`isFavoritesPlaylist` + `orderFavoritesFirst`, zero imports) |
 | `src/features/library/utils/favoritesFirst.test.ts` | 74 | `node:test` (7): id/system matching, nulls, order stability, no-match passthrough |
-| `src/features/library/components/AddPlaylistModal.tsx` | 196 | Create-playlist modal † |
+| `src/features/library/utils/playlistShareLink.ts` | 87 | Pure `/p/<shareId>` link build/validate/parse (https + sonic:// forms) + loose intent mapper (relative `SHARE_LINK_BASE` import — tsc never rewrites `@/` in test emit) |
+| `src/features/library/utils/playlistShareLink.test.ts` | 140 | `node:test` (11): build/trim, id validation, https/sonic parsing, redirect mapping + passthrough |
+| `src/features/library/utils/shareErrors.ts` | 62 | Pure sharing-error readers (`shareErrorCode`/`shareErrorStatus`, unknown-safe) + action messages (zero imports) |
+| `src/features/library/utils/shareErrors.test.ts` | 105 | `node:test` (8): code/status readers, mapped copy incl. publish-400, generic fallback |
+| `src/features/library/utils/sharePlaylist.ts` | 44 | `sharePlaylist()` native share sheet with `/p/<shareId>` link (validates first) |
+| `src/features/library/components/AddPlaylistModal.tsx` | 198 | Create/edit-playlist modal: no visibility switch on create; edit keeps "Public link" + hint † |
 | `src/features/library/components/AddToPlaylistDrawer.tsx` | 131 | Bottom-sheet song→playlist picker † |
 | `src/features/library/components/DeletePlaylistDialog.tsx` | 78 | Delete confirmation dialog † |
+| `src/features/library/components/SharePlaylistDialog.tsx` | 69 | Publish-and-share confirmation dialog (loading confirm, no double submit) † |
 | `src/features/library/components/LibraryEmptyState.tsx` | 67 | Empty-library placeholder + compact footer hint under a lone Favorites † |
 | `src/features/library/components/LibraryHeader.tsx` | 30 | Library header with add action + far-right HeaderMenu † |
 | `src/features/library/components/LibrarySkeleton.tsx` | 30 | Library loading skeleton (grid tiles; Favorites is the first tile) † |
@@ -1210,13 +1240,13 @@
 | `src/features/settings/components/CacheSizePicker.tsx` | 63 | Bottom-sheet cache-size options (200 MB–2 GB, check on saved size) |
 | `src/features/settings/screens/SettingsScreen.tsx` | 296 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; stack back (`router.back()`) to the opening tab; cache picker gated on preference hydration, Clear cache waits for native idle+empty before requesting deletion |
 
-## `src/features/song` — 4 files, 432 lines
+## `src/features/song` — 4 files, 434 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/song/screens/SongDeepLinkRouteScreen.tsx` | 182 | `/song/[id]` resolver: per-source ID validation, iTunes lookup vs YTM search-match paths, play + redirect |
 | `src/features/song/utils/shareSong.ts` | 39 | `shareSong()` native share sheet with external-id link (`SHARE_LINK_BASE`, `source=`) |
-| `src/features/song/utils/shareLink.ts` | 73 | Pure share-link builders: per-source validation, URL builder, external-identity picker |
+| `src/features/song/utils/shareLink.ts` | 75 | Pure song share-link builders: per-source validation, URL builder, external-identity picker (`SHARE_LINK_BASE` now imported from `src/lib/`) |
 | `src/features/song/utils/shareLink.test.ts` | 138 | `node:test` (11): id validation, URL building/encoding, identity picking |
 
 ---

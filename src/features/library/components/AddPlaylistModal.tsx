@@ -18,7 +18,8 @@ import { Playlist } from '../types';
 interface AddPlaylistModalProps {
   visible: boolean;
   onCancel: () => void;
-  onCreate?: (data: { name: string; description?: string; isPublic: boolean }) => void;
+  /** Creates always land private — publishing is a separate share action. */
+  onCreate?: (data: { name: string; description?: string }) => void;
   onUpdate?: (data: { name?: string; description?: string; isPublic?: boolean }) => void;
   isCreating?: boolean;
   isUpdating?: boolean;
@@ -100,7 +101,6 @@ export const AddPlaylistModal = ({
         onCreate({
           name: name.trim(),
           description: description.trim() || undefined,
-          isPublic,
         });
       }
     }
@@ -152,23 +152,25 @@ export const AddPlaylistModal = ({
               />
             </View>
 
-            <View className="flex-row items-center justify-between bg-accent/30 p-4 rounded-xl border border-border/50">
-              <View className="flex-row items-center gap-3">
-                <View className="bg-amber-500/20 p-2 rounded-lg">
-                  <Ionicons name="globe-outline" size={18} color="#fbbf24" />
+            {isEditMode && (
+              <View className="flex-row items-center justify-between bg-accent/30 p-4 rounded-xl border border-border/50">
+                <View className="flex-row items-center gap-3">
+                  <View className="bg-amber-500/20 p-2 rounded-lg">
+                    <Ionicons name="globe-outline" size={18} color="#fbbf24" />
+                  </View>
+                  <View>
+                    <Text className="text-foreground text-sm font-sans-bold">Public link</Text>
+                    <Text className="text-muted-foreground text-[10px] font-sans">Anyone with the link can view and save a copy</Text>
+                  </View>
                 </View>
-                <View>
-                  <Text className="text-foreground text-sm font-sans-bold">Public Playlist</Text>
-                  <Text className="text-muted-foreground text-[10px] font-sans">Others can see this collection</Text>
-                </View>
+                <Switch
+                  value={isPublic}
+                  onValueChange={setIsPublic}
+                  trackColor={{ false: '#374151', true: '#fbbf24' }}
+                  thumbColor={Platform.OS === 'ios' ? undefined : '#fff'}
+                />
               </View>
-              <Switch
-                value={isPublic}
-                onValueChange={setIsPublic}
-                trackColor={{ false: '#374151', true: '#fbbf24' }}
-                thumbColor={Platform.OS === 'ios' ? undefined : '#fff'}
-              />
-            </View>
+            )}
           </View>
 
           <AlertDialogFooter className="mt-2">

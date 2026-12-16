@@ -365,8 +365,10 @@ This document is the single source of truth for onboarding, debugging, and futur
 ### Library workflow
 1. `useLibrary()` fetches user playlists with React Query; `LibraryScreen` renders them in one `FlatList` (grid or list layout) with Favorites (`user.favoritesPlaylistId` / system playlist) ordered first via pure `orderFavoritesFirst()`.
 2. Favorites renders as a normal list item with a heart tile (`PlaylistArtwork` heart variant); its subtitle shows the song count like every other playlist. Long-press on Favorites does nothing (the server blocks edit/public/delete for it).
-3. Other playlists offer Edit and Delete on long-press (no Share action). With no playlists besides Favorites, a compact add-playlist hint renders under the Favorites item instead of the full-screen empty state.
-4. Tapping a playlist opens its collection detail screen; playlist create/delete and remove-song actions invalidate the relevant React Query caches so library screens refresh after mutations.
+3. Other playlists offer Share, Edit, Stop sharing (when public), and Delete on long-press. Share opens the system sheet for published playlists, or a publish dialog (`PATCH isPublic: true`, then the sheet with the returned `shareId`) for private ones; playlists with 0 songs toast "Add a song first" without calling.
+4. Creates always land private (no visibility switch in create mode); edit mode keeps a "Public link" switch with a hint, and failures show mapped sharing toasts. Sharing failures carry `{ message, code }` (`SHARING_UNAVAILABLE`, `SHARING_RATE_LIMITED`, `SHARE_NOT_FOUND`), mapped to user copy while the global error toast stays silent.
+5. Incoming share links (`https://music-sonic.vercel.app/p/<shareId>`, `sonic://playlist/<shareId>` via `+native-intent`) open `/p/[id]` (`SharedPlaylistScreen`): metadata preview with a collage hero and static track rows, plus "Save to library" (creates a private copy, refreshes the list, replaces to the new collection). With no playlists besides Favorites, a compact add-playlist hint renders under the Favorites item instead of the full-screen empty state.
+6. Tapping a playlist opens its collection detail screen; playlist create/delete and remove-song actions invalidate the relevant React Query caches so library screens refresh after mutations.
 
 ### Processing workflow
 1. Processing is now a first-class tab instead of a standalone route.

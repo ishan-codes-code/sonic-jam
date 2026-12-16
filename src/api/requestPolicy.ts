@@ -74,6 +74,8 @@ export function shouldSuppressSuccessToast(url: string | undefined): boolean {
  * signals are fire-and-forget for the same reason: never toast. Lyrics
  * failures render inline in the lyrics view (a 503 gets a Retry button, a
  * 404 reads as "no lyrics"), so a global toast would double-report them.
+ * Shared-playlist preview/save failures render inline (preview screen) or
+ * as a mapped toast (save flow) for the same reason.
  */
 export function shouldSuppressErrorToast(url: string | undefined): boolean {
   return (
@@ -82,6 +84,28 @@ export function shouldSuppressErrorToast(url: string | undefined): boolean {
     isAdminUsersRequest(url) ||
     isHistoryTokenRequest(url) ||
     isTasteSignalRequest(url) ||
-    isLyricsRequest(url)
+    isLyricsRequest(url) ||
+    isSharedPlaylistRequest(url)
   );
+}
+
+/** Shared-playlist endpoints (`/playlist/shared/...preview|save`). */
+export function isSharedPlaylistRequest(url: string | undefined): boolean {
+  return !!url && url.includes("/playlist/shared/");
+}
+
+/**
+ * Backend sharing error codes (`{ message, code }` body): publish/unpublish
+ * share the PATCH /playlist/:id URL with plain edits, so those failures
+ * cannot be suppressed by URL — callers map recognized codes to user-facing
+ * messages themselves, and the global error toast stays silent for them.
+ */
+const SHARING_ERROR_CODES: ReadonlySet<string> = new Set([
+  "SHARING_UNAVAILABLE",
+  "SHARING_RATE_LIMITED",
+  "SHARE_NOT_FOUND",
+]);
+
+export function isSharingErrorCode(code: unknown): boolean {
+  return typeof code === "string" && SHARING_ERROR_CODES.has(code);
 }
