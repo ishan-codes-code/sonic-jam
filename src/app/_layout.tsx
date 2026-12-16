@@ -15,10 +15,15 @@ import { PlaybackService, setupPlayer, PlaybackSync, usePlayer } from '@/feature
 import {
   authGuardAction,
   checkServerConnection,
+  consumePendingTarget,
   serverGuardAction,
   shouldInitAuth,
   useServerStore,
 } from '@/features/server';
+import {
+  clearPendingDeepLinkTarget,
+  getPendingDeepLinkTarget,
+} from '@/lib/deepLinkTarget';
 import type {
   ServerGuardMemory,
   SetupNavAction,
@@ -230,12 +235,21 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       queryClient.removeQueries({ queryKey: ['home'] });
       void clearAllHomeSections();
     }
-    const action = authGuardAction({
+    // A cold-start (or login-interrupted) deep link lands here instead of
+    // /home: the target was captured at URL-parse time (+native-intent) and
+    // survives every undecided guard run until it is used or abandoned
+    // (consumePendingTarget) — notably the whole Login detour.
+    const snap = {
       authStatus: status,
       serverStatus,
       setupPending,
       segments,
-    });
+      pendingTarget: getPendingDeepLinkTarget(),
+    };
+    const action = authGuardAction(snap);
+    if (consumePendingTarget(snap)) {
+      clearPendingDeepLinkTarget();
+    }
     if (action?.method === 'replace' && action.href === '/login') {
       // replace() swaps only the top entry: pop any pushed stack screens
       // first (Settings/Account/Server/Meet the dev and the admin screens
@@ -284,10 +298,14 @@ function dispatchNav(
   if (!action) {
     return;
   }
+  // Typed routes cannot express a runtime-captured link target (`/p/<id>`,
+  // `/song/<id>` — validated by `extractDeepLinkTarget` when recorded), so
+  // the statically registered hrefs share this one escape hatch.
+  const href = action.href as any;
   if (action.method === 'push') {
-    router.push(action.href);
+    router.push(href);
   } else {
-    router.replace(action.href);
+    router.replace(href);
   }
 }
 

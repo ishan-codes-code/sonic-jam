@@ -1,0 +1,98 @@
+// --------------------------------------------------------------------------
+// Pending deep-link target: the one in-app destination a cold-start (or
+// login-interrupted) link resolves to, captured at URL-parse time so the
+// boot/auth guards can redirect to it instead of their hard-coded fallbacks.
+//
+// Neutral home (like shareLinkBase.ts): +native-intent records here, the
+// root AuthGuard reads/consumes here, and neither feature owns link routing.
+// Zero imports, so the node:test suite beside this file runs standalone.
+//
+// Capture is shape-based, not a validity proof: /p/<id> must match the
+// backend share-id contract (exactly 10 ASCII alphanumerics — the preview
+// screen re-validates anyway), while /song/<id> only needs a non-empty
+// segment because song validity also depends on the ?source= query the
+// resolver screen checks (it fails safe to /home with a toast). Anything
+// else — app screens, notification taps, garbage — records nothing.
+// --------------------------------------------------------------------------
+
+let pendingTarget: string | null = null;
+
+/** Last recorded link target, if any (cleared once consumed). */
+export function getPendingDeepLinkTarget(): string | null {
+  return pendingTarget;
+}
+
+/** Record (or, with null, clear) the pending link target. Never throws. */
+export function setPendingDeepLinkTarget(target: string | null): void {
+  pendingTarget = target;
+}
+
+/** Drop the pending link target. */
+export function clearPendingDeepLinkTarget(): void {
+  pendingTarget = null;
+}
+
+/** Backend share-id shape: exactly 10 ASCII alphanumerics. */
+const PLAYLIST_SHARE_ID_PATTERN = /^[A-Za-z0-9]{10}$/;
+
+/**
+ * Split an incoming system path into a route path + query string, accepting
+ * the bare in-app form (`/p/<id>`), the https share link, and the sonic://
+ * custom-scheme link (host or path style). Returns null for anything else.
+ * Never throws.
+ */
+function splitLinkPath(href: string): { path: string; query: string } | null {
+  const trimmed = href.trim();
+  if (!trimmed) return null;
+  const sonicMatch = /^sonic:\/\/([^/?#]*)([^?#]*)(\?[^#]*)?$/i.exec(trimmed);
+  if (sonicMatch) {
+    const path = `/${sonicMatch[1]}${sonicMatch[2]}`.replace(/\/+/g, '/');
+    return { path, query: sonicMatch[3] ?? '' };
+  }
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    const httpsMatch = /^https:\/\/[^/?#]+([^?#]*)(\?[^#]*)?$/i.exec(trimmed);
+    if (!httpsMatch) return null;
+    return { path: httpsMatch[1] || '/', query: httpsMatch[2] ?? '' };
+  }
+  if (!trimmed.startsWith('/')) return null;
+  const bareMatch = /^([^?#]*)(\?[^#]*)?$/.exec(trimmed);
+  if (!bareMatch) return null;
+  return { path: bareMatch[1] || '/', query: bareMatch[2] ?? '' };
+}
+
+/** Decode one URL segment; null when empty or malformed. */
+function cleanSegment(segment: string): string | null {
+  let decoded = segment;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+  return decoded ? decoded : null;
+}
+
+/**
+ * Map an incoming system URL onto the in-app link target (`/p/<id>` or
+ * `/song/<id>`, query preserved), or null when the URL is not a playlist or
+ * song link. Pure; never throws.
+ */
+export function extractDeepLinkTarget(href: unknown): string | null {
+  if (typeof href !== 'string') return null;
+  const split = splitLinkPath(href);
+  if (!split) return null;
+  const path = split.path.replace(/\/+$/g, '') || '/';
+
+  const playlistMatch = /^\/(?:p|playlist)\/([^/]+)$/.exec(path);
+  if (playlistMatch) {
+    const id = cleanSegment(playlistMatch[1]);
+    if (!id || !PLAYLIST_SHARE_ID_PATTERN.test(id)) return null;
+    return `/p/${encodeURIComponent(id)}${split.query}`;
+  }
+  const songMatch = /^\/song\/([^/]+)$/.exec(path);
+  if (songMatch) {
+    const id = cleanSegment(songMatch[1]);
+    if (!id) return null;
+    return `/song/${encodeURIComponent(id)}${split.query}`;
+  }
+  return null;
+}

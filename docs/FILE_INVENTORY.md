@@ -773,6 +773,21 @@
 > 370→386); `SELF_HOST_IMPACT` share rows corrected. Suites 836 green,
 > `tsc --noEmit` clean. Collections reconciled (12/1,888).
 > Working tree: **372 files, 54,407 lines**. Re-baseline on commit.
+>
+> Structural delta (uncommitted, feat/playlist-ondemand-library, deep-link
+> target fix): shared-playlist/song links lost their target in the boot/auth
+> guards (`/p` → `/login` → hard-coded `/home`). `+native-intent` now records
+> the link target (+`lib/deepLinkTarget` (98) + test (123, 11): `/p/<id>` +
+> `/song/<id>` extractor in https/sonic/bare forms + pending slot);
+> `authGuardAction` lands on the pending target instead of `/home` and the new
+> pure `consumePendingTarget` keeps it through setup/init/Login and consumes
+> it on use or settle (`setupNavigation` 379→418, test 1287→1472 (+6, §13),
+> barrel +1; `_layout` 537→555 wires get/consume with one typed-routes escape
+> in `dispatchNav`; `+native-intent` 22→36; `planSetupCompletion` narrowed to
+> its literal return). Sections reconciled: app 29/1,204, lib+css 8/521,
+> server 40/13,309 (absorbs a 19-line pre-existing header slip: rows already
+> summed to the true 13,084 at HEAD). Suites 853 green, `tsc --noEmit` clean.
+> Working tree: **374 files, 54,885 lines**. Re-baseline on commit.
 
 ## `src/api` — 3 files, 707 lines
 
@@ -782,15 +797,15 @@
 | `src/api/requestPolicy.ts` | 111 | Pure apiClient policy: login refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) + silent shared-playlist preview/save + sharing-code skip (publish/unpublish share their URL with plain edits) |
 | `src/api/requestPolicy.test.ts` | 224 | `node:test` (15): login skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics + silent shared-playlist + sharing codes) |
 
-## `src/app` — 29 files, 1,172 lines
+## `src/app` — 29 files, 1,204 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/app/_layout.tsx` | 537 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), gesture-locked `player` (black contentStyle) + `admin-storage` screens, `admin-songs` + `admin-users` screens, `settings/*` + `about/developers` root-stack screens (`slide_from_right`; AuthGuard dismisses the stack (only when `canDismiss()`) before the login replace so sign-out/server-switch leave nothing stale; miniplayer lives in `(tabs)/_layout`, `PlaybackSync` stays here), background handler |
+| `src/app/_layout.tsx` | 555 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), AuthGuard lands a pending deep-link target instead of `/home` (`consumePendingTarget` get/clear; one typed-routes escape in `dispatchNav`), gesture-locked `player` (black contentStyle) + `admin-storage` screens, `admin-songs` + `admin-users` screens, `settings/*` + `about/developers` root-stack screens (`slide_from_right`; AuthGuard dismisses the stack (only when `canDismiss()`) before the login replace so sign-out/server-switch leave nothing stale; miniplayer lives in `(tabs)/_layout`, `PlaybackSync` stays here), background handler |
 | `src/app/index.tsx` | 10 | Default route renders null; guards own boot routing (single owner per redirect) |
 | `src/app/player.tsx` | 4 | Route wrapper rendering `PlayerScreen` as full-screen modal |
 | `src/app/notification.click.tsx` | 7 | Notification-tap bounce route redirecting to `/player` |
-| `src/app/+native-intent.ts` | 22 | `redirectSystemPath`: `sonic://playlist/<id>` → `/p/<id>` (pure mapper in `library/utils/playlistShareLink.ts`); every other path unchanged; never throws |
+| `src/app/+native-intent.ts` | 36 | `redirectSystemPath`: `sonic://playlist/<id>` → `/p/<id>` (pure mapper in `library/utils/playlistShareLink.ts`); records `/p/<id>` + `/song/<id>` targets in `lib/deepLinkTarget` (initial + warm); every other path unchanged; never throws |
 | `src/app/admin-storage.tsx` | 23 | Admin-guarded route wrapper rendering `AdminStorageScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse mounted tab state) |
 | `src/app/admin-songs.tsx` | 22 | Admin-guarded route wrapper rendering `AdminSongsScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
 | `src/app/admin-users.tsx` | 22 | Admin-guarded route wrapper rendering `AdminUsersScreen` (signed-in non-admins bounce to Settings; root-stack screen so visits never reuse a mounted list) |
@@ -845,7 +860,7 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 6 files, 300 lines
+## `src/lib` + `src/global.css` — 8 files, 521 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -854,6 +869,8 @@
 | `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
 | `src/lib/tabTransitions.test.ts` | 82 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
 | `src/lib/shareLinkBase.ts` | 7 | `SHARE_LINK_BASE` (neutral home for song + playlist share links) |
+| `src/lib/deepLinkTarget.ts` | 98 | Pending deep-link target: `/p/<id>` + `/song/<id>` extractor (https/sonic/bare forms, query preserved) + get/set/clear slot (neutral home for `+native-intent` capture and AuthGuard consume) |
+| `src/lib/deepLinkTarget.test.ts` | 123 | `node:test` (11): extractor matrix (forms, strict playlist id, song query, rejects, garbage) + slot round-trip |
 | `src/global.css` | 59 | NativeWind global stylesheet entry (dark `--popover` 9% lightness) |
 
 ## `src/features/Toast` — 3 files, 314 lines
@@ -1199,11 +1216,11 @@
 | `src/features/search/components/AlbumListCard.tsx` | 89 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; no gestures/queue/drawer) |
 | `src/features/search/components/ArtistListCard.tsx` | 88 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page, no gestures/queue/drawer) |
 
-## `src/features/server` — 40 files, 13,065 lines
+## `src/features/server` — 40 files, 13,309 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/server/index.ts` | 208 | Barrel (screens, hooks, store, validation, setup API + key registries, admin storage API/hook/screen/reset, admin songs API/hook/screen/invalidation, admin users API/hook/screen, storage-mode helpers, config/storage/switch/session-generation utils, setup navigation decisions + auth-init gate + completion plan) |
+| `src/features/server/index.ts` | 209 | Barrel (screens, hooks, store, validation, setup API + key registries, admin storage API/hook/screen/reset, admin songs API/hook/screen/invalidation, admin users API/hook/screen, storage-mode helpers, config/storage/switch/session-generation utils, setup navigation decisions + auth-init gate + completion plan + link-target consume) |
 | `src/features/server/api/serverValidation.ts` | 244 | `checkServerConnection()`: unauthenticated `GET /health` probe (Sonic identity + `setupRequired` routing only with a healthy db, `db` ok/down/unconfigured incl. the setupRequired+unconfigured Termux-installer branch, informational `features.storage` incl. `local`, `storageModes` capabilities defaulting to R2-only), 15s timeout, inline failure codes |
 | `src/features/server/api/serverValidation.test.ts` | 406 | `node:test` (22): /health routing (ready/setup/down/Termux-unconfigured/invalid), Local + storageModes, R2-only default, malformed/non-Sonic, network/timeout, no-auth probe |
 | `src/features/server/api/setupApi.ts` | 702 | Setup API: `GET /setup/status` (modes), `POST /setup/config` (`X-Setup-Token`, plain fetch), mode/storage/playback/API-key registries, per-mode required keys, patch builder, secret redaction, mode-verifying readiness poll, current-storage probe |
@@ -1239,8 +1256,8 @@
 | `src/features/server/utils/serverConfig.test.ts` | 174 | `node:test` (19): URL normalization/validation edge cases + localhost detection |
 | `src/features/server/utils/serverStorage.ts` | 45 | AsyncStorage `@sonic_server_url` get/set/clear; reads throw on storage failure (missing ≠ unreadable) |
 | `src/features/server/utils/serverSwitch.ts` | 86 | Shared `performServerSwitch()`: session invalidate + atomic session reset (incl. playlist-run + list-work cancel) → `setServer` (setup-flag plumb-through) → player recreate |
-| `src/features/server/utils/setupNavigation.ts` | 379 | Pure guard/connect/completion decisions (single owner per redirect, one-shot commit routing, AuthGuard setup yield, review-aware connect follow-ups, idle-only auth-init gate, stale-attempt guard, wizard-completion landing); shared by `_layout` guards, `useServerSetup`, `useSetupWizard`, and tests |
-| `src/features/server/utils/setupNavigation.test.ts` | 1287 | `node:test` (45): wizard-over-login, unmount-proof commits, login-once, loading silence, no competing redirects, pending yield, retryable failures, superseded attempts, review re-commit routing, boot discovery, completion landing, abandon routing, init-once gate, startup sequences, setup-completion plan + guard silence on create-admin |
+| `src/features/server/utils/setupNavigation.ts` | 418 | Pure guard/connect/completion decisions (single owner per redirect, one-shot commit routing, AuthGuard setup yield, review-aware connect follow-ups, idle-only auth-init gate, stale-attempt guard, wizard-completion landing, pending deep-link target landing + `consumePendingTarget`); shared by `_layout` guards, `useServerSetup`, `useSetupWizard`, and tests |
+| `src/features/server/utils/setupNavigation.test.ts` | 1472 | `node:test` (51): wizard-over-login, unmount-proof commits, login-once, loading silence, no competing redirects, pending yield, retryable failures, superseded attempts, review re-commit routing, boot discovery, completion landing, abandon routing, init-once gate, startup sequences, setup-completion plan + guard silence on create-admin, deep-link target survival (§13) |
 | `src/features/server/utils/sessionGeneration.ts` | 53 | Dependency-free session generation: `getSessionGeneration()` / `invalidateSession()` for refresh guards + `onSessionInvalidated()` settle hook |
 | `src/features/server/utils/adminStorageReset.ts` | 53 | `resetPlaybackForStorageChange()`: same-server playback/data reset (mirrors the playback half of `performServerSwitch`, incl. list-work cancel) while keeping tokens, auth state, and server URL |
 

@@ -935,8 +935,9 @@
   thread `shareId`). Receiving: `/(tabs)/p/[id]` route (10) + tab registration rendering
   `SharedPlaylistScreen` (350: id validation, preview query, collage hero, static track rows,
   save → invalidate + replace to the new collection), `+native-intent.ts` (22) rewriting
-  `sonic://playlist/<id>` → `/p/<id>`; logged-out links behave like song links (/login, then
-  /home — not stuck, target not preserved). Suites 831 green, `tsc --noEmit` clean. Sections
+  `sonic://playlist/<id>` → `/p/<id>`; logged-out links behaved like song links (/login, then
+  /home — not stuck, target not preserved; superseded by the deep-link target fix below).
+  Suites 831 green, `tsc --noEmit` clean. Sections
   reconciled: app 29/1,172, api 3/707, collections 10/1,686, library 23/2,347, lib 5/241,
   song 4/434; §4 absorbs the stale features header (19/277 → true 20/308). Working tree:
   **370 files, 54,205 lines**. Re-baseline on commit.
@@ -953,6 +954,21 @@
   `CollectionScreen` 370→386 (dialog render + header props); `SELF_HOST_IMPACT` share rows
   corrected. Suites 836 green, `tsc --noEmit` clean. Collections reconciled (12/1,888).
   Working tree: **372 files, 54,407 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-ondemand-library, deep-link target fix): shared
+  playlist/song links lost their target in the boot/auth guards (logged-out/expired boots
+  bounced `/p` → `/login`, and the post-login redirect went to hard-coded `/home`).
+  `+native-intent.ts` (22→36) now records `/p/<id>` + `/song/<id>` targets at URL-parse
+  time (initial + warm) in neutral `src/lib/deepLinkTarget.ts` (98: extractor for
+  https/sonic/bare forms with query preserved + pending slot) + test (123, 11 tests);
+  `authGuardAction` lands on the pending target instead of `/home`, and the new pure
+  `consumePendingTarget` keeps it through setup/auth-init/Login and consumes it on use or
+  settle (`setupNavigation` 379→418, test 1287→1472 with §13: 45→51 tests, barrel +1;
+  `_layout` 537→555 wires get/consume with one typed-routes escape in `dispatchNav`;
+  `planSetupCompletion` narrowed to its literal return). Single-owner redirect rules and
+  the setup-wizard flow are untouched; logged-out links now land on the link after login.
+  Suites 853 green, `tsc --noEmit` clean. Sections reconciled: app 29/1,204, lib+css
+  8/521, server 40/13,309 (absorbs a 19-line pre-existing header slip). Working tree:
+  **374 files, 54,885 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1020,7 +1036,7 @@ src/
 │   ├── index.tsx                 # default → /login redirect
 │   ├── player.tsx                # → PlayerScreen (full-screen modal)
 │   ├── notification.click.tsx    # notification tap → /player redirect
-│   ├── +native-intent.ts         # sonic://playlist/<id> → /p/<id> system-path redirect
+│   ├── +native-intent.ts         # sonic://playlist/<id> → /p/<id> redirect + /p/, /song/ target capture
 │   ├── (auth)/
 │   │   ├── _layout.tsx           # auth stack (login, signup, server-setup, setup-wizard)
 │   │   ├── login.tsx             # → LoginScreen
@@ -1063,11 +1079,12 @@ src/
 │       ├── alert-dialog.tsx  avatar.tsx  button.tsx  card.tsx  confirm-dialog.tsx
 │       ├── dialog.tsx  dropdown-menu.tsx  header-menu.tsx  icon.tsx  input.tsx
 │       ├── native-only-animated-view.tsx  progress.tsx  skeleton.tsx  tabs.tsx  text.tsx
-├── lib/                          # cross-cutting helpers (5 files)
+├── lib/                          # cross-cutting helpers (7 files)
 │   ├── theme.ts                  # THEME + NAV_THEME (dark forced in practice)
 │   ├── utils.ts                  # cn() (clsx + tailwind-merge)
 │   ├── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 │   ├── shareLinkBase.ts          # SHARE_LINK_BASE (neutral home for song + playlist links)
+│   ├── deepLinkTarget.ts         # pending link-target extractor + slot (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
 └── features/                     # vertical feature slices (20 features, 310 files)
 ```
@@ -1274,6 +1291,7 @@ layout constants (import-free leaf).
 | Theme/tokens | `src/lib/theme.ts` | `NAV_THEME`; NativeWind classes reference `tailwind.config.js` tokens |
 | Class merging | `src/lib/utils.ts` | `cn()`; use everywhere instead of manual joins |
 | Share-link host | `src/lib/shareLinkBase.ts` | `SHARE_LINK_BASE`; neutral home (song + playlist links build on it, neither feature owns it) |
+| Deep-link target | `src/lib/deepLinkTarget.ts` | Pending `/p/<id>` + `/song/<id>` target: `+native-intent` records, AuthGuard consumes; neutral home so neither route nor guard layer owns it |
 | Global styles | `src/global.css` | NativeWind entry; keep minimal |
 | Toast access | `src/features/Toast/` | `useToast()` in React, `toastImperative` outside React |
 | Bottom sheet | `src/features/drawer/` | `useBottomSheet().open(node, snapPoints)` |
@@ -1284,7 +1302,7 @@ layout constants (import-free leaf).
 | Area | Files | Lines |
 |------|------:|------:|
 | `src/api` | 3 | 707 |
-| `src/app` | 29 | 1,172 |
+| `src/app` | 29 | 1,204 |
 | `src/components` | 24 | 2,561 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 142 |
@@ -1303,15 +1321,16 @@ layout constants (import-free leaf).
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 88 |
 | `src/features/search` | 31 | 2,229 |
-| `src/features/server` | 40 | 13,084 |
+| `src/features/server` | 40 | 13,309 |
 | `src/features/settings` | 5 | 487 |
 | `src/features/song` | 4 | 434 |
-| `src/lib` | 5 | 241 |
+| `src/lib` | 7 | 462 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **372** | **54,407** |
+| **Total** | **374** | **54,885** |
 
-Largest files (watch for growth): `playback/services/playlistPendingService.test.ts` (1,372),
-`server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (1,155),
+Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
+`playback/services/playlistPendingService.test.ts` (1,372),
+`playback/utils/playOrder.test.ts` (1,155),
 `playback/services/listQueueService.ts` (913), `server/api/adminSongsApi.test.ts` (806),
 `playback/services/smartQueueService.ts` (795), `server/api/adminStorageApi.test.ts` (773),
 `server/api/setupApi.test.ts` (767), `server/api/setupApi.ts` (702),
