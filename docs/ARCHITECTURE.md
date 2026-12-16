@@ -940,6 +940,19 @@
   reconciled: app 29/1,172, api 3/707, collections 10/1,686, library 23/2,347, lib 5/241,
   song 4/434; §4 absorbs the stale features header (19/277 → true 20/308). Working tree:
   **370 files, 54,205 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-ondemand-library, detail-screen share fix): the playlist
+  detail Share paths (More-drawer item + header button) used the dead `MEDIA_URL`
+  playlist link. Both now run one pure decision (+`collections/utils/playlistShareAction`
+  47 + test 103, 5 tests): system playlists hide Share; 0 songs toasts without calling;
+  public + shareId opens the sheet (owner or reshare); owner-private (or stale) confirms
+  publishing (PATCH, collection refetch, sheet with the returned id, mapped errors);
+  non-owner private keeps the legacy toast. The header delegates via props (no link
+  building of its own); remote/albums/mixes never reach these branches (remote is always
+  type 'album'). Old `MEDIA_URL` playlist path removed from both copies (only the
+  remote-song card keeps `MEDIA_URL`). `useCollectionActions` 222→280, header 246→224,
+  `CollectionScreen` 370→386 (dialog render + header props); `SELF_HOST_IMPACT` share rows
+  corrected. Suites 836 green, `tsc --noEmit` clean. Collections reconciled (12/1,888).
+  Working tree: **372 files, 54,407 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1056,7 +1069,7 @@ src/
 │   ├── tabTransitions.ts         # tested tab-transition stops + active-tab derivation (+ .test.ts)
 │   ├── shareLinkBase.ts          # SHARE_LINK_BASE (neutral home for song + playlist links)
 ├── global.css                    # NativeWind entry (59 lines)
-└── features/                     # vertical feature slices (20 features, 308 files)
+└── features/                     # vertical feature slices (20 features, 310 files)
 ```
 ```text
 src/features/
@@ -1092,7 +1105,7 @@ src/features/
 │   └── utils/historyToken.ts  utils/historyTokenPolicy.ts  utils/historyTokenPolicy.test.ts
 │       utils/pendingAdminToken.ts  utils/pendingAdminToken.test.ts  utils/refreshError.ts
 │       utils/tokenManager.ts  utils/tokenStorage.ts  utils/validation.ts  utils/validation.test.ts
-├── collections/                  # unified album/playlist detail (10 files)
+├── collections/                  # unified album/playlist detail (12 files)
 │   ├── index.ts  types.ts
 │   ├── api/collections.api.ts         # fetchRemoteAlbum (iTunes lookup)
 │   ├── components/CollectionAlbumHeader.tsx  components/SongListCard.tsx
@@ -1100,6 +1113,7 @@ src/features/
 │   ├── hooks/useCollection.ts         # remote-vs-local unification + mapping
 │   ├── hooks/useCollectionPlayback.ts   # Play all + song-press handling
 │   ├── hooks/useCollectionActions.tsx   # rename/delete/remove/share
+│   ├── utils/playlistShareAction.ts (+ .test.ts)  # detail share decision
 │   └── screens/CollectionScreen.tsx
 ├── drawer/                       # global bottom sheet (5 files)
 │   ├── index.tsx                      # BottomSheetProvider + re-exports
@@ -1278,7 +1292,7 @@ layout constants (import-free leaf).
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,031 |
-| `src/features/collections` | 10 | 1,686 |
+| `src/features/collections` | 12 | 1,888 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
@@ -1294,7 +1308,7 @@ layout constants (import-free leaf).
 | `src/features/song` | 4 | 434 |
 | `src/lib` | 5 | 241 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **370** | **54,205** |
+| **Total** | **372** | **54,407** |
 
 Largest files (watch for growth): `playback/services/playlistPendingService.test.ts` (1,372),
 `server/utils/setupNavigation.test.ts` (1,287), `playback/utils/playOrder.test.ts` (1,155),

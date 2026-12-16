@@ -761,6 +761,18 @@
 > 10/1,686, library 23/2,347, lib+css 6/300, song 4/434. Suites 831 green,
 > `tsc --noEmit` clean.
 > Working tree: **370 files, 54,205 lines**. Re-baseline on commit.
+>
+> Structural delta (uncommitted, feat/playlist-ondemand-library, detail-screen
+> share fix): drawer + header Share ran the dead `MEDIA_URL` playlist link.
+> Both now run one pure decision (+`utils/playlistShareAction` (47) + test
+> (103, 5): hide for system, empty guard, sheet, owner dialog, non-owner
+> legacy toast); owner-private confirms publishing (PATCH, collection
+> refetch, sheet with the returned id, mapped errors); header delegates via
+> props. Old `MEDIA_URL` playlist path removed from both copies
+> (`useCollectionActions` 222→280, header 246→224, `CollectionScreen`
+> 370→386); `SELF_HOST_IMPACT` share rows corrected. Suites 836 green,
+> `tsc --noEmit` clean. Collections reconciled (12/1,888).
+> Working tree: **372 files, 54,407 lines**. Re-baseline on commit.
 
 ## `src/api` — 3 files, 707 lines
 
@@ -923,20 +935,22 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 10 files, 1,686 lines
+## `src/features/collections` — 12 files, 1,888 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/collections/index.ts` | 4 | Barrel (screen, types, hook, API) |
 | `src/features/collections/types.ts` | 102 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId` + mix `trackKey`; `Collection.isMix`/`shareId`) |
 | `src/features/collections/api/collections.api.ts` | 46 | `fetchRemoteAlbum()` via iTunes lookup |
-| `src/features/collections/components/CollectionAlbumHeader.tsx` | 246 | Album/playlist hero header + playlist share + wired shuffle toggle (albums get Play/Now Playing + shuffle; shuffle shows for every list; share/more hidden for mixes and albums; on/off tint + a11y label/selected/disabled) |
+| `src/features/collections/components/CollectionAlbumHeader.tsx` | 224 | Album/playlist hero header + wired shuffle toggle (albums get Play/Now Playing + shuffle; shuffle shows for every list; share/more hidden for mixes, albums, and system playlists; share delegates to the hook via props; on/off tint + a11y label/selected/disabled) |
 | `src/features/collections/components/SongListCard.tsx` | 239 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers) † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 164 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids + playlist `shareId`) + pure `mapHomeSectionToCollection` |
 | `src/features/collections/hooks/useCollectionPlayback.ts` | 107 | Collection playback (split from `CollectionScreen`): Play-all (local via `playPlaylist`, mixes + remote as a list via `playList`, shuffle random starts) + song-press handling (identity taps via `skipToPlaylistIndex` / `skipToListIndex`, single-song identity fallback) + row queue handlers |
-| `src/features/collections/hooks/useCollectionActions.tsx` | 222 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`), remove song (`handleRemoveSong` + queue sync), share + more-press drawer; owns edit/delete modal state |
-| `src/features/collections/screens/CollectionScreen.tsx` | 370 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset) |
+| `src/features/collections/hooks/useCollectionActions.tsx` | 280 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper) + more-press drawer (Share hidden for system); owns edit/delete/share modal state |
+| `src/features/collections/utils/playlistShareAction.ts` | 47 | Pure detail-screen share decision (hide/sheet/dialog/empty/unavailable, zero imports) |
+| `src/features/collections/utils/playlistShareAction.test.ts` | 103 | `node:test` (5): system hide, empty guard, sheet (owner + reshare), owner dialog, non-owner legacy toast |
+| `src/features/collections/screens/CollectionScreen.tsx` | 386 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state, incl. share dialog); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset) |
 
 ## `src/features/drawer` — 5 files, 272 lines
 
