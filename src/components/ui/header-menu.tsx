@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LogOut, MoreVertical, Settings, User } from 'lucide-react-native';
 import {
@@ -45,20 +46,20 @@ export function HeaderMenu() {
         // Every host header places the trigger's right edge on the shared
         // 16px (px-4) content margin. The visible dots are the centre of
         // the 22px glyph box, so items-end alone still leaves them 11px
-        // inside that line — the -11 margin on the icon below pulls the
+        // inside that line — the wrapper's -11px right margin pulls the
         // box half its width past the trigger edge and lands the dots
         // column on the line (the Search input's right edge, the Library
-        // layout icons' edge). The 40px trigger box — dropdown anchor
-        // and touch target, widened by hitSlop — does not move.
+        // layout icons' edge) on Home, Search and Library alike. The
+        // margin rides on a plain View, not the icon's style (which
+        // passes through NativeWind cssInterop). The 40px trigger box —
+        // dropdown anchor and touch target, widened by hitSlop — does
+        // not move.
         hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }}
         className="h-10 w-10 items-end justify-center rounded-full"
       >
-        <Icon
-          as={MoreVertical}
-          size={22}
-          className="text-foreground"
-          style={{ marginRight: -11 }}
-        />
+        <View className="-mr-[11px]">
+          <Icon as={MoreVertical} size={22} className="text-foreground" />
+        </View>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={6}>
         <DropdownMenuItem
