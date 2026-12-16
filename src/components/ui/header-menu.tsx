@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { MoreVertical, Settings, User } from 'lucide-react-native';
+import { LogOut, MoreVertical, Settings, User } from 'lucide-react-native';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,18 +9,35 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useAuth } from '@/features/auth';
 
 /**
  * Shared far-right header button for Home, Search and Library: a vertical
- * ellipsis opening a dropdown anchored to the button with Account and
- * Settings entries. Built on the styled dropdown-menu wrapper (which
- * renders through the app-wide PortalHost inside a full-screen overlay,
- * so an outside tap closes it).
+ * ellipsis opening a dropdown anchored to the button with Account,
+ * Settings and Sign out entries. Built on the styled dropdown-menu
+ * wrapper (which renders through the app-wide PortalHost inside a
+ * full-screen overlay, so an outside tap closes it). Sign out asks for
+ * confirmation first, mirroring ProfileScreen.
  */
 export function HeaderMenu() {
   const router = useRouter();
+  const { logout } = useAuth();
+  const [signOutOpen, setSignOutOpen] = useState(false);
+
+  // The item press closes the dropdown (closeOnPress); the dialog opens
+  // in its place.
+  const handleSignOutPress = useCallback(() => {
+    setSignOutOpen(true);
+  }, []);
+
+  const handleSignOut = useCallback(() => {
+    setSignOutOpen(false);
+    void logout();
+  }, [logout]);
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         accessibilityRole="button"
@@ -56,7 +73,26 @@ export function HeaderMenu() {
             Settings
           </Text>
         </DropdownMenuItem>
+        <DropdownMenuItem onPress={handleSignOutPress}>
+          <Icon as={LogOut} size={17} className="text-red-500" />
+          <Text className="text-sm font-heading-medium text-red-500">
+            Sign out
+          </Text>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <ConfirmDialog
+      open={signOutOpen}
+      title="Sign out"
+      description="You'll be signed out on this device and need to sign in again."
+      confirmLabel="Sign out"
+      destructive
+      onOpenChange={(dialogOpen) => {
+        if (!dialogOpen) setSignOutOpen(false);
+      }}
+      onConfirm={handleSignOut}
+    />
+    </>
   );
 }

@@ -15,7 +15,8 @@ const areEqual = (prev: ArtistListCardProps, next: ArtistListCardProps) =>
     prev.artist.id === next.artist.id &&
     prev.artist.title === next.artist.title &&
     prev.artist.genre === next.artist.genre &&
-    prev.artist.artwork === next.artist.artwork;
+    prev.artist.artwork === next.artist.artwork &&
+    Boolean(prev.onRemove) === Boolean(next.onRemove);
 
 interface ArtistListCardProps {
     artist: CleanedSearchResult;

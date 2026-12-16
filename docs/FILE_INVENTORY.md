@@ -839,7 +839,7 @@
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/app/_layout.tsx` | 555 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard`, always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), AuthGuard lands a pending deep-link target instead of `/home` (`consumePendingTarget` get/clear; one typed-routes escape in `dispatchNav`), gesture-locked `player` (black contentStyle) + `admin-storage` screens, `admin-songs` + `admin-users` screens, `settings/*` + `about/developers` root-stack screens (`slide_from_right`; AuthGuard dismisses the stack (only when `canDismiss()`) before the login replace so sign-out/server-switch leave nothing stale; miniplayer lives in `(tabs)/_layout`, `PlaybackSync` stays here), background handler |
+| `src/app/_layout.tsx` | 591 | `RootLayout`: providers, `VersionGuard`/`ServerGuard`/`AuthGuard` (logout clears the whole query cache), always-mounted `Stack` (guards overlay loaders + redirect via `setupNavigation`), `setupPlayer()` (via `ServerGuard`), background boot `/health` setup discovery (one-shot per URL, stale-safe), idle-only auth init (`shouldInitAuth`), AuthGuard lands a pending deep-link target instead of `/home` (`consumePendingTarget` get/clear; one typed-routes escape in `dispatchNav`), gesture-locked `player` (black contentStyle) + `admin-storage` screens, `admin-songs` + `admin-users` screens, `settings/*` + `about/developers` root-stack screens (`slide_from_right`; AuthGuard dismisses the stack (only when `canDismiss()`) before the login replace so sign-out/server-switch leave nothing stale; miniplayer lives in `(tabs)/_layout`, `PlaybackSync` stays here), background handler |
 | `src/app/index.tsx` | 10 | Default route renders null; guards own boot routing (single owner per redirect) |
 | `src/app/player.tsx` | 4 | Route wrapper rendering `PlayerScreen` as full-screen modal |
 | `src/app/notification.click.tsx` | 7 | Notification-tap bounce route redirecting to `/player` |
@@ -857,7 +857,7 @@
 | `src/app/(auth)/create-admin.tsx` | 41 | Post-setup admin signup route: same `SignupScreen` titled "Create admin account" with the memory-only setup token prefilled; leaving clears it |
 | `src/app/(auth)/server-setup.tsx` | 5 | Route wrapper rendering `ServerSetupScreen` (first-launch entry + Login review mode) |
 | `src/app/(auth)/setup-wizard.tsx` | 5 | Route wrapper rendering `SetupWizardScreen` (first-launch backend setup) |
-| `src/app/(tabs)/_layout.tsx` | 235 | Custom tab bar (Home/Search/Library) + hidden detail registration (collections/song/p); hosts `MiniplayerScreen` (authenticated only) |
+| `src/app/(tabs)/_layout.tsx` | 238 | Custom tab bar (Home/Search/Library; single-weight `font-heading-medium` labels — active state via color/opacity only) + hidden detail registration (collections/song/p); hosts `MiniplayerScreen` (authenticated only) |
 | `src/app/(tabs)/library.tsx` | 4 | Route wrapper rendering `LibraryScreen` |
 | `src/app/(tabs)/collections/[id].tsx` | 12 | Route wrapper rendering `CollectionScreen` keyed by collection identity (remount per id\|mix\|isRemote) |
 | `src/app/(tabs)/home/_layout.tsx` | 85 | Feed/Recents `Tabs` with `TabHeader` top tabBar (lazy, freezeOnBlur off, fade, back-to-Feed) |
@@ -889,7 +889,7 @@
 | `src/components/ui/confirm-dialog.tsx` | 78 | Shared centered confirm dialog (Cancel outline + destructive/primary/amber confirm, pending spinner + Cancel lock) over `@rn-primitives/alert-dialog` |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
 | `src/components/ui/dropdown-menu.tsx` | 182 | Dropdown-menu primitives over `@rn-primitives/dropdown-menu` (full-screen overlay content; outside tap closes) |
-| `src/components/ui/header-menu.tsx` | 62 | Shared far-right header ellipsis dropdown (Account/Settings entries) on the dropdown-menu wrapper; glyph flush to the 16px hosts' margin (items-end + hitSlop) |
+| `src/components/ui/header-menu.tsx` | 98 | Shared far-right header ellipsis dropdown (Account/Settings/Sign out entries) on the dropdown-menu wrapper; glyph flush to the 16px hosts' margin (items-end + hitSlop); Sign out opens a destructive `ConfirmDialog` |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
 | `src/components/ui/input.tsx` | 40 | Styled `TextInput` wrapper (transparent Android underline, amber selection/cursor, visible dark placeholder; callers override) † |
 | `src/components/ui/native-only-animated-view.tsx` | 23 | Reanimated view for native-only animation † |
@@ -1039,10 +1039,10 @@
 | `src/features/home/utils/homeFeed.ts` | 180 | Pure mix identity/payload + row mappers + storage-key builder + stored-section parse/restore |
 | `src/features/home/utils/homeSectionStorage.ts` | 56 | AsyncStorage persistence for `/home/*` responses (server+user scoped) |
 | `src/features/home/utils/homeFeed.test.ts` | 235 | `node:test` (15): identities, payloads, covers, ytm/storage keys, identity-drop + stale-restore rules |
-| `src/features/home/components/ContinueListeningCard.tsx` | 177 | Resume card driven by listening history (no layout spring) † |
+| `src/features/home/components/ContinueListeningCard.tsx` | 177 | Resume card driven by listening history (whole card tappable; no layout spring) † |
 | `src/features/home/components/FeedSection.tsx` | 155 | Chart section list with exported header/error states † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
-| `src/features/home/components/HomeFeedHeader.tsx` | 44 | Greeting header † |
+| `src/features/home/components/HomeFeedHeader.tsx` | 44 | Greeting header (time-of-day greeting + immersive music subtitle) † |
 | `src/features/home/components/HorizontalSongCard.tsx` | 186 | Horizontal song card + share link (queue handlers passed in; stride export) † |
 | `src/features/home/components/TabHeader.tsx` | 54 | Feed/Recents tab switcher (top tabBar) + far-right HeaderMenu † |
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
@@ -1257,11 +1257,11 @@
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
 | `src/features/search/hooks/useSearchQuery.ts` | 56 | Debounced (300ms) search query (entity-first keys; songs iTunes + YTM fallback / forced-YTM, albums iTunes-only, artists Deezer→iTunes fallback; live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/SearchScreen.tsx` | 370 | Single search screen (title + HeaderMenu header, inline input with no auto-focus + transparent Android underline + amber selection, entity + Songs-only source chips on focus or while typing (`keyboardDidHide` clears focus), song/album/artist results + mixed recents rendered by type with stable row callbacks, album taps open the remote collection + store a recent, Deezer artist taps resolve-by-name on the Artist page + store a recent, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
+| `src/features/search/screens/SearchScreen.tsx` | 371 | Single search screen (title + HeaderMenu header, inline input with no auto-focus + transparent Android underline + amber selection, entity + Songs-only source chips on focus or while typing (`keyboardDidHide` clears focus), song/album/artist results + mixed recents rendered by type with stable row callbacks, album taps open the remote collection + store a recent, Deezer artist taps resolve-by-name on the Artist page + store a recent, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
 | `src/features/search/components/SearchSourceChips.tsx` | 110 | Memoized Songs/Albums/Artists entity chips + iTunes/YouTube Music source row (Songs only; className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
-| `src/features/search/components/AlbumListCard.tsx` | 111 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
-| `src/features/search/components/ArtistListCard.tsx` | 110 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
+| `src/features/search/components/AlbumListCard.tsx` | 112 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
+| `src/features/search/components/ArtistListCard.tsx` | 111 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
 
 ## `src/features/server` — 40 files, 13,309 lines
 

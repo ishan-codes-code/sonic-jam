@@ -235,12 +235,11 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     if (status === 'unauthenticated') {
       // Stop playback on logout
       stop();
-      // Personalised home sections are per-session: never carry them across
-      // a logout (server switches already clear the whole cache). Shared-
-      // playlist previews are per-session too: a retained entry must never
-      // render another session's (possibly since-unshared) playlist.
-      queryClient.removeQueries({ queryKey: ['home'] });
-      queryClient.removeQueries({ queryKey: ['sharedPlaylistPreview'] });
+      // The whole query cache is per-session: a previous user's playlists,
+      // listening history, collections (and per-session home sections /
+      // shared-playlist previews) must never survive into the next
+      // sign-in on this device. Server switches already clear it all.
+      queryClient.clear();
       void clearAllHomeSections();
     }
     // A cold-start (or login-interrupted) deep link lands here instead of

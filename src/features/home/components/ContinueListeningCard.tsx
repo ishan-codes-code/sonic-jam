@@ -88,7 +88,7 @@ export function ContinueListeningCard() {
             exiting={FadeOut}
             className="px-4 mt-2 mb-6"
         >
-            <TouchableOpacity activeOpacity={0.9}>
+            <TouchableOpacity activeOpacity={0.9} onPress={handleAction}>
                 <Card className="h-64 overflow-hidden border-0 rounded-[32px] bg-[#121212] shadow-2xl shadow-black/50">
                     {/* Background Artwork with Premium Gradient Overlay */}
                     {activeSong.image ? (

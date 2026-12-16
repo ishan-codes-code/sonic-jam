@@ -23,6 +23,12 @@
   (Timer removed, shuffle-only footer, `#0a0a0a`) + SleepTimerDrawer (`#0a0a0a`), Toast
   (top default, above sheet), drawer store/sheet (`openId` + layout-deferred dynamic snap).
   Suites 887 green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
+- Structural delta (fix/ui-ux-batch-1 batch 2, on `5464444`): behavior-only edits, no
+  files added/moved — HeaderMenu gains a confirmed Sign out entry; HomeFeedHeader
+  time-of-day subtitles; tab-bar labels single-weight (`font-heading-medium`, no jump);
+  Search song taps dismiss the keyboard + album/artist memo compares `onRemove` presence;
+  ContinueListeningCard whole-card tap; AuthGuard logout clears the full query cache.
+  Suites 887 green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.

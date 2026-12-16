@@ -63,6 +63,7 @@ export default function SearchScreen() {
 
     const handleSongPlay = useCallback((song: CleanedSearchResult) => {
         addSong(song);
+        Keyboard.dismiss();
         play(buildPlayPayload(song));
     }, [addSong, play]);
 
