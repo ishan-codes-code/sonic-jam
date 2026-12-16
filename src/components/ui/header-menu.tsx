@@ -38,13 +38,16 @@ export function HeaderMenu() {
   }, [logout]);
 
   return (
-    <>
-    {/* The whole menu shifts 12px right of the hosts' 16px (px-4) content
-        edge: the narrow centred trigger puts its dots on that edge line
-        while the touch box stays inside the screen. alignOffset -12
-        pulls the dropdown's right edge back onto the same line (the
-        primitives add alignOffset to the end-aligned left position, so
-        negative moves content left). */}
+    // Single root: hosts get exactly one flex child. (A fragment here
+    // leaked the ConfirmDialog's portal placeholder as a second child,
+    // which justify-between/gap hosts spaced against.) The dialog is
+    // portal-rendered full-screen, so nesting it in the 28px wrapper
+    // does not clip it. The whole menu shifts 12px right of the hosts'
+    // 16px (px-4) content edge: the narrow centred trigger puts its dots
+    // on that edge line while the touch box stays inside the screen.
+    // alignOffset -12 pulls the dropdown's right edge back onto the same
+    // line (the primitives add alignOffset to the end-aligned left
+    // position, so negative moves content left).
     <View className="-mr-3">
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -84,7 +87,6 @@ export function HeaderMenu() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    </View>
 
     <ConfirmDialog
       open={signOutOpen}
@@ -97,6 +99,6 @@ export function HeaderMenu() {
       }}
       onConfirm={handleSignOut}
     />
-    </>
+    </View>
   );
 }
