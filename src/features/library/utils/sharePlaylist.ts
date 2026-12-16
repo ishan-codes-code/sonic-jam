@@ -1,4 +1,5 @@
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
+import { useServerStore } from "@/features/server/store/serverStore";
 import { Share } from "react-native";
 import {
   buildPlaylistShareUrl,
@@ -10,7 +11,10 @@ import {
  *
  * Takes the playlist's `shareId` (from the playlist object or the publish
  * PATCH response — never the backend UUID):
- *   {SHARE_LINK_BASE}/p/<shareId>
+ *   {SHARE_LINK_BASE}/p/<shareId>?issuer=<issuing server URL>
+ * The issuer is the currently configured server (the one that issued the
+ * shareId): preview/save resolve against the recipient's configured
+ * server, so the link binds itself to its deployment.
  */
 export async function sharePlaylist({
   shareId,
@@ -28,7 +32,10 @@ export async function sharePlaylist({
     return;
   }
   try {
-    const url = buildPlaylistShareUrl(shareId);
+    const url = buildPlaylistShareUrl(
+      shareId,
+      useServerStore.getState().serverUrl,
+    );
     await Share.share({
       title: "Sonic",
       message: `Check out ${name} on Sonic 🎵\n${url}`,

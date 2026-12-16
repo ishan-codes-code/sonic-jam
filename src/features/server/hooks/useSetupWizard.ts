@@ -3,6 +3,7 @@ import { useNavigation, useRouter } from 'expo-router';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import { setPendingAdminToken } from '@/features/auth/utils/pendingAdminToken';
 import { planSetupCompletion } from '../utils/setupNavigation';
+import { getPendingDeepLinkTarget } from '@/lib/deepLinkTarget';
 import { useServerStore } from '../store/serverStore';
 import {
   API_KEY_FIELD_KEYS,
@@ -415,6 +416,14 @@ export function useSetupWizard() {
       if (!isCurrent()) return;
       const sessionValid =
         useAuthStore.getState().status === 'authenticated';
+      // Capture any pending deep-link target BEFORE clearing the flag:
+      // once the flag clears, AuthGuard may run first and consume the slot.
+      // Routing straight to the captured target makes this replace land
+      // the link in either order (AuthGuard defers consumption on the
+      // wizard route until this navigation settles).
+      const pendingTarget = sessionValid
+        ? getPendingDeepLinkTarget()
+        : null;
       // Clear first: a stale flag would make AuthGuard yield forever and trap
       // every later unauthenticated redirect. Clearing bumps no request id,
       // so ServerGuard stays silent and this replace is the single owner.
@@ -425,7 +434,7 @@ export function useSetupWizard() {
         // and bound to this server, so it can never go anywhere else.
         setPendingAdminToken(setupToken, serverUrl);
       }
-      router.replace(planSetupCompletion(sessionValid));
+      router.replace(planSetupCompletion(sessionValid, pendingTarget) as any);
     } catch (error) {
       if (!isCurrent()) return;
       // AbortError means the user navigated away mid-poll: stay silent.

@@ -218,6 +218,13 @@ export function consumePendingTarget(snap: AuthGuardSnapshot): boolean {
   if (snap.authStatus === 'idle' || snap.authStatus === 'loading') {
     return false;
   }
+  // Setup-wizard route: completion owns the landing (it captured the
+  // target before clearing the flag and routes straight to it). Keep the
+  // slot until that navigation lands on a settled screen, so a guard run
+  // racing the wizard can never clear the target before it is applied.
+  if (isSetupWizardRoute(snap.segments)) {
+    return false;
+  }
   // Authenticated: the redirect (when any) already points at the target, and
   // a settled screen means the link either landed or was abandoned.
   // Unauthenticated: keep the target for the post-login landing.
@@ -262,8 +269,16 @@ export function shouldInitAuth(snap: AuthInitSnapshot): boolean {
 
 export function planSetupCompletion(
   sessionValid: boolean,
-): '/home' | '/create-admin' {
-  return sessionValid ? '/home' : '/create-admin';
+  pendingTarget?: string | null,
+): string {
+  // A still-valid session with a pending deep link lands on the link, not
+  // /home: the wizard reads the target BEFORE clearing the setup flag, so
+  // its replace wins regardless of whether AuthGuard's effect runs before
+  // or after it (see consumePendingTarget's wizard-route deferral).
+  if (!sessionValid) {
+    return '/create-admin';
+  }
+  return pendingTarget ?? '/home';
 }
 
 // --------------------------------------------------------------------------

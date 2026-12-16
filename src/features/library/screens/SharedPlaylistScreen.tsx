@@ -12,6 +12,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import { useToast } from '@/features/Toast/hooks/useToast';
+import { useAuth } from '@/features/auth';
+import { useServerStore } from '@/features/server/store/serverStore';
+import { normalizeServerUrl } from '@/features/server/utils/serverConfig';
+import { getSessionGeneration } from '@/features/server/utils/sessionGeneration';
 import { libraryApi } from '../api/library.api';
 import type { SharedPlaylistTrack } from '../types';
 import { PlaylistArtwork } from '../components/PlaylistArtwork';
@@ -124,20 +128,42 @@ const SharedTrackRow = React.memo(({ track }: { track: SharedPlaylistTrack }) =>
 SharedTrackRow.displayName = 'SharedTrackRow';
 
 export const SharedPlaylistScreen = () => {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, issuer } = useLocalSearchParams<{ id: string; issuer?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { user, status: authStatus } = useAuth();
+  const serverUrl = useServerStore((s) => s.serverUrl);
 
   // Malformed ids never hit the network — same state as an unshared link.
   const rawId = typeof id === 'string' ? id.trim() : '';
   const shareId = isValidPlaylistShareId(rawId) ? rawId : null;
 
+  // Issuer binding: links built by current clients name the deployment
+  // that issued the shareId (?issuer=). Preview/save resolve against the
+  // recipient's configured server, so a link from another deployment can
+  // never resolve here — say so plainly instead of fetching a guaranteed
+  // miss. Links without an issuer (older shares) keep today's behaviour.
+  const issuerServer =
+    typeof issuer === 'string' && issuer.trim()
+      ? normalizeServerUrl(issuer)
+      : null;
+  const issuerMismatch =
+    !!issuerServer &&
+    !!serverUrl &&
+    issuerServer !== normalizeServerUrl(serverUrl);
+
+  // Session-bound cache: the key carries the current server + user, the
+  // query only runs while authenticated, and gcTime 0 evicts on unmount —
+  // a retained entry from a previous session (e.g. fetched before logout,
+  // since unshared by the publisher) can never render or enable Save here.
+  const sessionKey = `${serverUrl ?? ''}#${user?.id ?? authStatus}`;
   const previewQuery = useQuery({
-    queryKey: ['sharedPlaylistPreview', shareId],
+    queryKey: ['sharedPlaylistPreview', sessionKey, shareId],
     queryFn: () => libraryApi.previewSharedPlaylist(shareId!),
-    enabled: !!shareId,
+    enabled: !!shareId && authStatus === 'authenticated' && !issuerMismatch,
+    gcTime: 0,
   });
 
   const [isSaving, setIsSaving] = useState(false);
@@ -153,32 +179,50 @@ export const SharedPlaylistScreen = () => {
   const goBackRef = useRef(goBack);
   goBackRef.current = goBack;
 
+  // Focus lifecycle for the save navigation below: a save that completes
+  // after the user has moved on must not yank them back to the copy.
+  const isFocusedRef = useRef(false);
+
   useFocusEffect(
     useCallback(() => {
+      isFocusedRef.current = true;
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
         goBackRef.current();
         return true;
       });
-      return () => subscription.remove();
+      return () => {
+        isFocusedRef.current = false;
+        subscription.remove();
+      };
     }, []),
   );
 
   const handleSave = useCallback(async () => {
     if (!shareId || isSaving || savedPlaylistId) return;
+    // Capture the session generation before the save starts: a server
+    // switch mid-save makes the result belong to the old session, whose
+    // library/navigation this screen must not touch.
+    const generationAtStart = getSessionGeneration();
     setIsSaving(true);
     try {
       const result = await libraryApi.saveSharedPlaylist(shareId);
+      if (getSessionGeneration() !== generationAtStart) return;
       // Disabled from here on (no duplicate copies): the replace below
       // unmounts this screen, but the flag covers the beat before it lands.
       setSavedPlaylistId(result.id);
       toast.success('Saved to your library');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       queryClient.invalidateQueries({ queryKey: ['userPlaylists'] });
-      router.replace({
-        pathname: '/(tabs)/collections/[id]',
-        params: { id: result.id, isRemote: 'false', from: 'library' },
-      });
+      // Same-session feedback above always lands; navigation only while
+      // this screen is still focused.
+      if (isFocusedRef.current) {
+        router.replace({
+          pathname: '/(tabs)/collections/[id]',
+          params: { id: result.id, isRemote: 'false', from: 'library' },
+        });
+      }
     } catch (error) {
+      if (getSessionGeneration() !== generationAtStart) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       toast.error(shareActionErrorMessage(error));
     } finally {
@@ -221,9 +265,24 @@ export const SharedPlaylistScreen = () => {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Loading
+  // Wrong deployment (the link names another issuing server)
   // ─────────────────────────────────────────────────────────────────────────
-  if (previewQuery.isLoading) {
+  if (issuerMismatch) {
+    return (
+      <View className="flex-1 bg-background">
+        <PreviewMessageState
+          title="This link is from another server"
+          message={`It was shared from ${issuerServer}. Switch to that server in Settings, then open the link again to preview and save it.`}
+        />
+      </View>
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Loading (including while auth resolves: no session-bound data may
+  // render or enable Save before the current session is established)
+  // ─────────────────────────────────────────────────────────────────────────
+  if (previewQuery.isLoading || authStatus !== 'authenticated') {
     return <SharedPlaylistSkeleton />;
   }
 

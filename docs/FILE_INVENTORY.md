@@ -997,7 +997,7 @@
 | `src/features/collections/index.ts` | 4 | Barrel (screen, types, hook, API) |
 | `src/features/collections/types.ts` | 102 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId` + mix `trackKey`; `Collection.isMix`/`shareId`) |
 | `src/features/collections/api/collections.api.ts` | 46 | `fetchRemoteAlbum()` via iTunes lookup |
-| `src/features/collections/components/CollectionAlbumHeader.tsx` | 224 | Album/playlist hero header + wired shuffle toggle (albums get Play/Now Playing + shuffle; shuffle shows for every list; share/more hidden for mixes, albums, and system playlists; share delegates to the hook via props; on/off tint + a11y label/selected/disabled) |
+| `src/features/collections/components/CollectionAlbumHeader.tsx` | 224 | Album/playlist hero header + wired shuffle toggle (albums get Play/Now Playing + shuffle; shuffle shows for every list; share/more hidden for mixes and albums; share delegates to the hook via props; on/off tint + a11y label/selected/disabled) |
 | `src/features/collections/components/SongListCard.tsx` | 239 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers) † |
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 164 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids + playlist `shareId`) + pure `mapHomeSectionToCollection` |

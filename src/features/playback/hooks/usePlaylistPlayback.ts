@@ -629,7 +629,7 @@ export function usePlaylistPlayback(deps: {
           if (isPlaylistRunCurrent(run)) store.setPendingJobId(null);
         }
       } catch (error) {
-        if (isJobPollingCancelled(error)) return;
+        if (isJobPollingCancelled(error) || !isPlaylistRunCurrent(run)) return;
         console.error("[skipToPlaylistIndex]", error);
         if (isPlaylistRunCurrent(run)) store.setPendingJobId(null);
         // The tapped entry just failed: it holds no window slot anymore.

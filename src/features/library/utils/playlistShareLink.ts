@@ -24,9 +24,21 @@ export function isValidPlaylistShareId(id: unknown): id is string {
   return typeof id === 'string' && PLAYLIST_SHARE_ID_PATTERN.test(id);
 }
 
-/** `https://music-sonic.vercel.app/p/<shareId>` (callers validate first). */
-export function buildPlaylistShareUrl(shareId: string): string {
-  return `${SHARE_LINK_BASE}/p/${encodeURIComponent(shareId.trim())}`;
+/**
+ * `https://music-sonic.vercel.app/p/<shareId>` (callers validate first).
+ * When the issuing server URL is known it rides along as `?issuer=`: the
+ * preview/save endpoints live on the recipient's configured server, so the
+ * link must name the deployment that issued it — a recipient connected
+ * elsewhere gets an explicit wrong-server screen instead of a misleading
+ * "no longer shared". Absent (unknown issuer), the bare link is built.
+ */
+export function buildPlaylistShareUrl(
+  shareId: string,
+  issuerServerUrl?: string | null,
+): string {
+  const base = `${SHARE_LINK_BASE}/p/${encodeURIComponent(shareId.trim())}`;
+  const issuer = issuerServerUrl?.trim();
+  return issuer ? `${base}?issuer=${encodeURIComponent(issuer)}` : base;
 }
 
 /** Decode one URL segment and keep it only when it is a valid share id. */

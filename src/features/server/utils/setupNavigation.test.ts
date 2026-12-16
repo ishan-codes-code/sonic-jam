@@ -1272,6 +1272,13 @@ describe('setup completion', () => {
     assert.equal(planSetupCompletion(false), '/create-admin');
   });
 
+  test('valid session with a pending link lands on the link, invalid never does', () => {
+    assert.equal(planSetupCompletion(true, LINK_P_TARGET), LINK_P_TARGET);
+    assert.equal(planSetupCompletion(true, LINK_SONG_TARGET), LINK_SONG_TARGET);
+    assert.equal(planSetupCompletion(true, null), '/home');
+    assert.equal(planSetupCompletion(false, LINK_P_TARGET), '/create-admin');
+  });
+
   test('guards never override the admin signup route', () => {
     // Unauthenticated on create-admin: AuthGuard stays silent (auth group),
     // so no login redirect can preempt or duplicate the wizard's replace.
@@ -1401,6 +1408,30 @@ describe('pending deep-link target', () => {
       assert.equal(authGuardAction(setupSnap), null);
       assert.equal(consumePendingTarget(setupSnap), false);
     }
+  });
+
+  test('setup-wizard route defers consumption until completion lands', () => {
+    // Valid-session setup: the wizard captured the target before clearing
+    // the flag and routes straight to it, so a guard run on the wizard
+    // route must not clear the slot first — regardless of run order the
+    // user lands on the link.
+    const snap: AuthGuardSnapshot = {
+      authStatus: 'authenticated',
+      serverStatus: 'configured',
+      setupPending: false,
+      segments: WIZARD,
+      pendingTarget: LINK_P_TARGET,
+    };
+    assert.deepEqual(authGuardAction(snap), {
+      method: 'replace',
+      href: LINK_P_TARGET,
+    });
+    assert.equal(consumePendingTarget(snap), false);
+    // Once navigation settles on the link itself, consumption proceeds.
+    assert.equal(
+      consumePendingTarget({ ...snap, segments: LINK_P }),
+      true,
+    );
   });
 
   test('settled authenticated screens consume without redirecting', () => {

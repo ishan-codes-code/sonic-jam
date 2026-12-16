@@ -34,6 +34,20 @@ describe('buildPlaylistShareUrl', () => {
       `${SHARE_LINK_BASE}/p/${ID}`,
     );
   });
+
+  test('binds the issuing server when known', () => {
+    assert.equal(
+      buildPlaylistShareUrl(ID, 'https://sonic.example.com'),
+      `${SHARE_LINK_BASE}/p/${ID}?issuer=https%3A%2F%2Fsonic.example.com`,
+    );
+    assert.equal(
+      buildPlaylistShareUrl(ID, 'http://192.168.1.10:3000 '),
+      `${SHARE_LINK_BASE}/p/${ID}?issuer=http%3A%2F%2F192.168.1.10%3A3000`,
+    );
+    // Unknown/blank issuer keeps the bare link.
+    assert.equal(buildPlaylistShareUrl(ID, null), `${SHARE_LINK_BASE}/p/${ID}`);
+    assert.equal(buildPlaylistShareUrl(ID, '  '), `${SHARE_LINK_BASE}/p/${ID}`);
+  });
 });
 
 describe('isValidPlaylistShareId', () => {

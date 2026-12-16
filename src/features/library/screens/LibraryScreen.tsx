@@ -101,7 +101,9 @@ export const LibraryScreen = () => {
   const handleSharePress = (playlist: Playlist) => {
     close();
     // Publishing needs at least one song — checked before any dialog or call.
-    if ((playlist.songCount ?? 0) === 0) {
+    // Only an explicit zero blocks: an absent count proceeds (direct share
+    // for already-public playlists, publish confirm otherwise).
+    if (playlist.songCount === 0) {
       toast.error('Add a song first');
       return;
     }

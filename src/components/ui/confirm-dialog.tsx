@@ -43,7 +43,16 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        // Android Back / outside dismissal must not close the dialog while
+        // the confirm action is in flight — the caller owns closing once
+        // the async work settles (Cancel is disabled the same way).
+        if (isPending && !next) return;
+        onOpenChange(next);
+      }}
+    >
       <AlertDialogContent className="bg-card border-border max-w-[85%] rounded-2xl p-6">
         <AlertDialogHeader className="items-center">
           <AlertDialogTitle className="text-xl font-display text-foreground text-center">

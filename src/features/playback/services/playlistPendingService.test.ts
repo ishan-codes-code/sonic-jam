@@ -79,6 +79,8 @@ interface MockHarness {
   notifications: { count: number };
   /** Later downloads for this song resolve 'ready' (no onJob, no poll). */
   setReady: (songId: string) => void;
+  /** The next `count` download STARTS for this song reject (no onJob). */
+  failNextStarts: (songId: string, count: number) => void;
   releasePoll: (jobId: string, songId: string) => void;
   failPoll: (jobId: string, error: unknown) => void;
 }
@@ -93,6 +95,7 @@ function makeHarness(): MockHarness {
   const registerJobCalls: MockHarness['registerJobCalls'] = [];
   const notifications = { count: 0 };
   const readySongs = new Set<string>();
+  const startFailures = new Map<string, number>();
   const pendingPolls = new Map<
     string,
     {
@@ -103,6 +106,11 @@ function makeHarness(): MockHarness {
   const deps: FakeDeps = {
     resolveDownload: (songId, callbacks) => {
       downloadCalls.push({ songId, shouldAbort: callbacks.shouldAbort });
+      const failuresLeft = startFailures.get(songId) ?? 0;
+      if (failuresLeft > 0) {
+        startFailures.set(songId, failuresLeft - 1);
+        return Promise.reject(new Error('network down'));
+      }
       if (readySongs.has(songId)) {
         return Promise.resolve({
           song: { id: songId },
@@ -171,6 +179,9 @@ function makeHarness(): MockHarness {
     notifications,
     setReady: (songId: string) => {
       readySongs.add(songId);
+    },
+    failNextStarts: (songId: string, count: number) => {
+      startFailures.set(songId, count);
     },
     releasePoll: (jobId: string, songId: string) => {
       pendingPolls
@@ -633,6 +644,114 @@ describe('sequential background resolution', () => {
     assert.equal(h.downloadCalls.length, 1);
     assert.equal(h.insertCalls.length, 0);
     assert.equal(h.notifications.count, 0);
+  });
+});
+
+describe('download-start retry', () => {
+  async function waitFor(predicate: () => boolean): Promise<void> {
+    const deadline = Date.now() + 10000;
+    while (!predicate()) {
+      if (Date.now() > deadline) throw new Error('waitFor timed out');
+      await new Promise<void>((resolve) => setTimeout(resolve, 25));
+    }
+  }
+
+  test('transient start failures retry with backoff, entry never marked failed mid-retry', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], h.deps);
+    markPlaylistRunJoinable(run);
+    h.setReady('song-0');
+    h.failNextStarts('song-0', 2);
+
+    const pipeline = ensurePlaylistEntryInserted(run, 0);
+    await tick();
+    await tick();
+    // First start failed; the entry is still resolving through its backoff.
+    assert.equal(getPlaylistEntryState(run, 0), 'resolving');
+    assert.equal(h.downloadCalls.length, 1);
+
+    await waitFor(() => h.insertCalls.length === 1);
+    h.insertCalls[0].release();
+    await pipeline;
+    assert.equal(getPlaylistEntryState(run, 0), 'ready');
+    assert.deepEqual(
+      h.downloadCalls.map((call) => call.songId),
+      ['song-0', 'song-0', 'song-0'],
+    );
+  });
+
+  test('entry is marked failed only after start retries are exhausted', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], h.deps);
+    markPlaylistRunJoinable(run);
+    h.failNextStarts('song-0', 10);
+
+    await assert.rejects(ensurePlaylistEntryInserted(run, 0), /network down/);
+    assert.equal(getPlaylistEntryState(run, 0), 'failed');
+    // Bounded: initial attempt + 2 retries, never a fourth start.
+    assert.equal(h.downloadCalls.length, 3);
+  });
+
+  test('run replacement during start backoff cancels the retry', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], h.deps);
+    markPlaylistRunJoinable(run);
+    h.failNextStarts('song-0', 10);
+
+    const pipeline = ensurePlaylistEntryInserted(run, 0);
+    await tick();
+    await tick();
+    assert.equal(h.downloadCalls.length, 1);
+
+    startPlaylistRun('pl-next', 0, [], h.deps);
+    await assert.rejects(pipeline, isCancelled);
+    // Past the first backoff interval: no second start ever fired.
+    await new Promise<void>((resolve) => setTimeout(resolve, 1100));
+    assert.equal(h.downloadCalls.length, 1);
+    assert.equal(h.insertCalls.length, 0);
+  });
+
+  test('a late job response for a replaced run is never registered', async () => {
+    const registerJobCalls: { jobId: string; songId: string }[] = [];
+    let captured: {
+      onJob: (jobId: string) => void;
+      shouldAbort: () => boolean;
+    } | null = null;
+    let releaseDownload: (value: PlaylistPendingResolved<FakeSong>) => void = () => {};
+    const deps: FakeDeps = {
+      resolveDownload: (_songId, callbacks) => {
+        captured = callbacks;
+        return new Promise<PlaylistPendingResolved<FakeSong>>((resolve) => {
+          releaseDownload = resolve;
+        });
+      },
+      registerJob: (jobId, songId) => {
+        registerJobCalls.push({ jobId, songId });
+      },
+      createTrack: async (song) => ({ mediaId: song.id, song }),
+      addTrackToMap: () => {},
+      getLiveQueueSnapshot: async () => ({ items: [], activeIndex: null }),
+      insertNativeTrack: async () => {},
+      notifyQueueUpdate: () => {},
+    };
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], deps);
+    markPlaylistRunJoinable(run);
+
+    const pipeline = ensurePlaylistEntryInserted(run, 0);
+    await tick();
+    const callbacks = captured as unknown as {
+      onJob: (jobId: string) => void;
+      shouldAbort: () => boolean;
+    };
+    assert.ok(callbacks);
+    // The run is replaced while the POST is in flight; the job response
+    // lands afterwards and must not write into the shared job registry.
+    cancelPlaylistResolution();
+    callbacks.onJob('job-0');
+    assert.deepEqual(registerJobCalls, []);
+
+    releaseDownload({ song: { id: 'song-0' }, playbackToken: 'token-song-0' });
+    await assert.rejects(pipeline, isCancelled);
   });
 });
 

@@ -339,6 +339,34 @@ export async function withPlaylistInsertChain<S, T>(
   }
 }
 
+// Bounded retries for transient download-START failures (the POST itself
+// never produced a job): 3 attempts total with 1s/2s backoff, mirroring the
+// polling path's network-error handling. Once a job exists, failures are
+// poll-phase failures — the polling loop already retries network drops
+// internally, so terminal ones mark the entry failed without re-starting.
+const MAX_DOWNLOAD_START_ATTEMPTS = 3;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Backoff sleep that aborts promptly when `isStale` flips (run replaced). */
+async function sleepUnlessStale(
+  ms: number,
+  isStale: () => boolean,
+): Promise<void> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (isStale()) {
+      throw new JobPollingCancelledError();
+    }
+    await sleep(Math.min(100, Math.max(0, end - Date.now())));
+  }
+  if (isStale()) {
+    throw new JobPollingCancelledError();
+  }
+}
+
 function getOrResolveDownload<S, T>(
   run: PlaylistRun<S, T>,
   entry: PlaylistPendingEntry<T>,
@@ -346,18 +374,41 @@ function getOrResolveDownload<S, T>(
 ): Promise<PlaylistPendingResolved<S>> {
   const inFlight = run.downloads.get(entry.songId);
   if (inFlight) return inFlight;
-  const created = run.deps.resolveDownload(entry.songId, {
-    shouldAbort: () => !isPlaylistRunCurrent(run),
-    // Fires synchronously when the POST returns { type: 'job' } (pre-poll,
-    // like resolveStream): the first resolver registers the job in the
-    // shared job store (the loading indicator reads progress from there)
-    // and hands the job id to the owning caller (start/tap pending-job
-    // pointer); joiners reuse the same promise. 'ready' never fires this.
-    onJob: (jobId) => {
-      run.deps.registerJob(jobId, entry.songId);
-      onJob?.(jobId);
-    },
-  });
+  const isStale = () => !isPlaylistRunCurrent(run);
+  let jobStarted = false;
+  const created = (async (): Promise<PlaylistPendingResolved<S>> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await run.deps.resolveDownload(entry.songId, {
+          shouldAbort: isStale,
+          // Fires synchronously when the POST returns { type: 'job' }
+          // (pre-poll, like resolveStream): the first resolver registers
+          // the job in the shared job store (the loading indicator reads
+          // progress from there) and hands the job id to the owning caller
+          // (start/tap pending-job pointer); joiners reuse the same
+          // promise. 'ready' never fires this. Never register on behalf
+          // of a run that has already been replaced: the shared registry
+          // would keep an ownerless waiting row after the job finishes.
+          onJob: (jobId) => {
+            jobStarted = true;
+            if (isStale()) return;
+            run.deps.registerJob(jobId, entry.songId);
+            onJob?.(jobId);
+          },
+        });
+      } catch (error) {
+        if (
+          isStale() ||
+          isJobPollingCancelled(error) ||
+          jobStarted ||
+          attempt + 1 >= MAX_DOWNLOAD_START_ATTEMPTS
+        ) {
+          throw error;
+        }
+        await sleepUnlessStale(1000 * 2 ** attempt, isStale);
+      }
+    }
+  })();
   run.downloads.set(entry.songId, created);
   const settle = () => {
     if (run.downloads.get(entry.songId) === created) {
@@ -371,7 +422,10 @@ function getOrResolveDownload<S, T>(
 /**
  * Resolve one pending entry on demand (POST /song/play { songId }: 'ready'
  * returns with no polling, 'job' polls — busy retries, timeouts, and
- * failure marking included). A failed entry retries on the next call.
+ * failure marking included). Transient download-start failures (the POST
+ * produced no job) retry with bounded backoff cancellable on run
+ * replacement; the entry is marked failed only once retries are exhausted.
+ * A failed entry retries on the next call.
  * Throws the resolve error, or JobPollingCancelledError when the run was
  * superseded or the server switched. Touches no queue state — the
  * start-track path inserts the result into the initial queue itself, while
