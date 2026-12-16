@@ -889,7 +889,7 @@
 | `src/components/ui/confirm-dialog.tsx` | 78 | Shared centered confirm dialog (Cancel outline + destructive/primary/amber confirm, pending spinner + Cancel lock) over `@rn-primitives/alert-dialog` |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
 | `src/components/ui/dropdown-menu.tsx` | 182 | Dropdown-menu primitives over `@rn-primitives/dropdown-menu` (full-screen overlay content; outside tap closes) |
-| `src/components/ui/header-menu.tsx` | 98 | Shared far-right header ellipsis dropdown (Account/Settings/Sign out entries) on the dropdown-menu wrapper; glyph flush to the 16px hosts' margin (items-end + hitSlop); Sign out opens a destructive `ConfirmDialog` |
+| `src/components/ui/header-menu.tsx` | 106 | Shared far-right header ellipsis dropdown (Account/Settings/Sign out entries) on the dropdown-menu wrapper; dots column on the 16px hosts' margin line (items-end + glyph −11px shift, trigger box unmoved); Sign out opens a destructive `ConfirmDialog` |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
 | `src/components/ui/input.tsx` | 40 | Styled `TextInput` wrapper (transparent Android underline, amber selection/cursor, visible dark placeholder; callers override) † |
 | `src/components/ui/native-only-animated-view.tsx` | 23 | Reanimated view for native-only animation † |

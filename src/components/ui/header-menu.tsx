@@ -42,15 +42,23 @@ export function HeaderMenu() {
       <DropdownMenuTrigger
         accessibilityRole="button"
         accessibilityLabel="Open account and settings menu"
-        // items-end puts the glyph's right edge on the trigger's right edge,
-        // which every host header places at the shared 16px (px-4) content
-        // margin — the ellipsis aligns with the Search input and Library
-        // layout icons below instead of floating 9px inward. The 40px box
-        // stays the touch target; hitSlop widens it past 44px.
+        // Every host header places the trigger's right edge on the shared
+        // 16px (px-4) content margin. The visible dots are the centre of
+        // the 22px glyph box, so items-end alone still leaves them 11px
+        // inside that line — the -11 margin on the icon below pulls the
+        // box half its width past the trigger edge and lands the dots
+        // column on the line (the Search input's right edge, the Library
+        // layout icons' edge). The 40px trigger box — dropdown anchor
+        // and touch target, widened by hitSlop — does not move.
         hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }}
         className="h-10 w-10 items-end justify-center rounded-full"
       >
-        <Icon as={MoreVertical} size={22} className="text-foreground" />
+        <Icon
+          as={MoreVertical}
+          size={22}
+          className="text-foreground"
+          style={{ marginRight: -11 }}
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={6}>
         <DropdownMenuItem
