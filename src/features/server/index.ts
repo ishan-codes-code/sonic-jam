@@ -161,6 +161,7 @@ export type {
 // Utils
 export {
   authGuardAction,
+  consumePendingTarget,
   createAttemptGuard,
   isAuthRoute,
   isReviewUnchanged,

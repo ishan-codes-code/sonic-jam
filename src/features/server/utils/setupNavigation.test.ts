@@ -29,6 +29,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   authGuardAction,
+  consumePendingTarget,
   createAttemptGuard,
   isAuthRoute,
   isReviewUnchanged,
@@ -40,6 +41,7 @@ import {
   shouldInitAuth,
 } from './setupNavigation';
 import type {
+  AuthGuardSnapshot,
   GuardAuthStatus,
   GuardServerStatus,
   ServerGuardMemory,
@@ -65,6 +67,12 @@ const SIGNUP = ['(auth)', 'signup'];
 const CREATE_ADMIN = ['(auth)', 'create-admin'];
 const HOME = ['(tabs)', 'home'];
 const SERVER_SETTINGS = ['settings', 'server'];
+// Deep-link screens (hidden tab screens): dynamic segments report the param
+// name, e.g. ['(tabs)', 'p', '[id]'].
+const LINK_P = ['(tabs)', 'p', '[id]'];
+const LINK_SONG = ['(tabs)', 'song', '[id]'];
+const LINK_P_TARGET = '/p/Ab3dEf7hJ2';
+const LINK_SONG_TARGET = '/song/dQw4w9WgXcQ?source=ytm';
 
 const REGISTERED_HREFS = [
   '/server-setup',
@@ -114,6 +122,8 @@ interface World {
   setupRequestId: number;
   authStatus: GuardAuthStatus;
   segments: string[];
+  /** Pending deep-link target (optional: absent in the pre-link scenarios). */
+  pendingTarget?: string | null;
 }
 
 /** Navigator result of applying one guard action. */
@@ -129,6 +139,15 @@ function applyNav(action: SetupNavAction): string[] {
       return [...CREATE_ADMIN];
     case '/home':
       return [...HOME];
+    default:
+      // Guard redirects to a captured link target land on the link screen.
+      if (action.href.startsWith('/p/')) {
+        return [...LINK_P];
+      }
+      if (action.href.startsWith('/song/')) {
+        return [...LINK_SONG];
+      }
+      throw new Error(`unregistered target in test: ${action.href}`);
   }
 }
 
@@ -161,12 +180,18 @@ function createHarness(initial: World) {
     // Component mirror: memory is written back after every run.
     memory.prevStatus = snap.status;
     memory.handledSetupRequestId = snap.setupRequestId;
-    const auth = authGuardAction({
+    const authSnap: AuthGuardSnapshot = {
       authStatus: world.authStatus,
       serverStatus: world.serverStatus,
       setupPending: world.setupPending,
       segments: world.segments,
-    });
+      pendingTarget: world.pendingTarget ?? null,
+    };
+    const auth = authGuardAction(authSnap);
+    // Component mirror: the slot clears exactly when the run consumes it.
+    if (consumePendingTarget(authSnap)) {
+      world.pendingTarget = null;
+    }
     if (server) {
       actions.push(server);
     }
@@ -1247,6 +1272,13 @@ describe('setup completion', () => {
     assert.equal(planSetupCompletion(false), '/create-admin');
   });
 
+  test('valid session with a pending link lands on the link, invalid never does', () => {
+    assert.equal(planSetupCompletion(true, LINK_P_TARGET), LINK_P_TARGET);
+    assert.equal(planSetupCompletion(true, LINK_SONG_TARGET), LINK_SONG_TARGET);
+    assert.equal(planSetupCompletion(true, null), '/home');
+    assert.equal(planSetupCompletion(false, LINK_P_TARGET), '/create-admin');
+  });
+
   test('guards never override the admin signup route', () => {
     // Unauthenticated on create-admin: AuthGuard stays silent (auth group),
     // so no login redirect can preempt or duplicate the wizard's replace.
@@ -1283,5 +1315,189 @@ describe('setup completion', () => {
       ),
       null,
     );
+  });
+});
+
+// --------------------------------------------------------------------------
+// 13. Deep-link targets survive the boot/auth guards (no bounce to /home).
+// --------------------------------------------------------------------------
+
+describe('pending deep-link target', () => {
+  test('authenticated boot index lands on the link, else on home', () => {
+    const snap = (pendingTarget: string | null): AuthGuardSnapshot => ({
+      authStatus: 'authenticated',
+      serverStatus: 'configured',
+      setupPending: false,
+      segments: INDEX,
+      pendingTarget,
+    });
+    assert.deepEqual(authGuardAction(snap(LINK_P_TARGET)), {
+      method: 'replace',
+      href: LINK_P_TARGET,
+    });
+    assert.equal(consumePendingTarget(snap(LINK_P_TARGET)), true);
+    assert.deepEqual(authGuardAction(snap(null)), {
+      method: 'replace',
+      href: '/home',
+    });
+    assert.equal(consumePendingTarget(snap(null)), false);
+    // Omitted pendingTarget behaves exactly like none.
+    assert.deepEqual(
+      authGuardAction({
+        authStatus: 'authenticated',
+        serverStatus: 'configured',
+        setupPending: false,
+        segments: INDEX,
+      }),
+      { method: 'replace', href: '/home' },
+    );
+  });
+
+  test('post-login landing is the link, query included for song links', () => {
+    for (const segments of [LOGIN, SIGNUP, CREATE_ADMIN]) {
+      const snap: AuthGuardSnapshot = {
+        authStatus: 'authenticated',
+        serverStatus: 'configured',
+        setupPending: false,
+        segments,
+        pendingTarget: LINK_SONG_TARGET,
+      };
+      assert.deepEqual(authGuardAction(snap), {
+        method: 'replace',
+        href: LINK_SONG_TARGET,
+      });
+      assert.equal(consumePendingTarget(snap), true);
+    }
+  });
+
+  test('undecided runs keep the target: init, setup, and the Login detour', () => {
+    const base = {
+      serverStatus: 'configured' as const,
+      setupPending: false,
+      segments: LINK_P,
+      pendingTarget: LINK_P_TARGET,
+    };
+    // Auth still resolving: silent, target kept.
+    for (const authStatus of ['idle', 'loading'] as const) {
+      const snap: AuthGuardSnapshot = { ...base, authStatus };
+      assert.equal(authGuardAction(snap), null);
+      assert.equal(consumePendingTarget(snap), false);
+    }
+    // Logged-out link boot: bounce to Login, target kept for post-login.
+    const loggedOut: AuthGuardSnapshot = {
+      ...base,
+      authStatus: 'unauthenticated',
+    };
+    assert.deepEqual(authGuardAction(loggedOut), {
+      method: 'replace',
+      href: '/login',
+    });
+    assert.equal(consumePendingTarget(loggedOut), false);
+    // Waiting on Login: silent, target kept.
+    const waiting: AuthGuardSnapshot = {
+      ...loggedOut,
+      segments: LOGIN,
+    };
+    assert.equal(authGuardAction(waiting), null);
+    assert.equal(consumePendingTarget(waiting), false);
+    // Setup owns routing: silent, target kept.
+    for (const setupSnap of [
+      { ...base, authStatus: 'authenticated' as const, serverStatus: 'loading' as const },
+      { ...base, authStatus: 'authenticated' as const, setupPending: true },
+    ]) {
+      assert.equal(authGuardAction(setupSnap), null);
+      assert.equal(consumePendingTarget(setupSnap), false);
+    }
+  });
+
+  test('setup-wizard route defers consumption until completion lands', () => {
+    // Valid-session setup: the wizard captured the target before clearing
+    // the flag and routes straight to it, so a guard run on the wizard
+    // route must not clear the slot first — regardless of run order the
+    // user lands on the link.
+    const snap: AuthGuardSnapshot = {
+      authStatus: 'authenticated',
+      serverStatus: 'configured',
+      setupPending: false,
+      segments: WIZARD,
+      pendingTarget: LINK_P_TARGET,
+    };
+    assert.deepEqual(authGuardAction(snap), {
+      method: 'replace',
+      href: LINK_P_TARGET,
+    });
+    assert.equal(consumePendingTarget(snap), false);
+    // Once navigation settles on the link itself, consumption proceeds.
+    assert.equal(
+      consumePendingTarget({ ...snap, segments: LINK_P }),
+      true,
+    );
+  });
+
+  test('settled authenticated screens consume without redirecting', () => {
+    // Already on the link, or navigated away: either way the slot must not
+    // hijack a later redirect.
+    for (const segments of [LINK_P, LINK_SONG, HOME]) {
+      const snap: AuthGuardSnapshot = {
+        authStatus: 'authenticated',
+        serverStatus: 'configured',
+        setupPending: false,
+        segments,
+        pendingTarget: LINK_P_TARGET,
+      };
+      assert.equal(authGuardAction(snap), null);
+      assert.equal(consumePendingTarget(snap), true);
+    }
+  });
+
+  test('logged-out link survives the Login detour and lands on the link', () => {
+    const h = createHarness({
+      serverStatus: 'configured',
+      setupPending: false,
+      setupRequestId: 0,
+      authStatus: 'loading',
+      segments: LINK_P,
+      pendingTarget: LINK_P_TARGET,
+    });
+    // Still resolving: silent, target kept.
+    h.tick();
+    assert.equal(h.world.pendingTarget, LINK_P_TARGET);
+    // Session invalid: bounce to Login, target kept.
+    const bounced = h.tick({ authStatus: 'unauthenticated' });
+    assert.equal(fmt(bounced.auth), 'replace /login');
+    assert.equal(h.world.pendingTarget, LINK_P_TARGET);
+    // Waiting on Login: silent, target kept.
+    h.tick();
+    assert.equal(h.world.pendingTarget, LINK_P_TARGET);
+    // Login success: land on the link, target consumed.
+    const landed = h.tick({ authStatus: 'authenticated' });
+    assert.equal(fmt(landed.auth), `replace ${LINK_P_TARGET}`);
+    assert.equal(h.world.pendingTarget, null);
+    assert.deepEqual(h.world.segments, LINK_P);
+    // Settled on the link: silent forever after.
+    h.tick();
+    assert.deepEqual(
+      h.actions.map((a) => `${a.method} ${a.href}`),
+      ['replace /login', `replace ${LINK_P_TARGET}`],
+    );
+  });
+
+  test('logged-in link boot stays on the link with no guard action', () => {
+    const h = createHarness({
+      serverStatus: 'loading',
+      setupPending: false,
+      setupRequestId: 0,
+      authStatus: 'idle',
+      segments: LINK_P,
+      pendingTarget: LINK_P_TARGET,
+    });
+    h.tick();
+    h.tick({ serverStatus: 'configured' });
+    h.tick({ authStatus: 'loading' });
+    assert.equal(h.world.pendingTarget, LINK_P_TARGET);
+    h.tick({ authStatus: 'authenticated' });
+    assert.equal(h.world.pendingTarget, null);
+    assert.deepEqual(h.world.segments, LINK_P);
+    assert.deepEqual(h.actions, []);
   });
 });

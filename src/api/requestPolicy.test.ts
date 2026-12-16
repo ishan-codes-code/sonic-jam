@@ -21,6 +21,8 @@ import {
   isHistoryTokenRequest,
   isLoginRequest,
   isLyricsRequest,
+  isSharedPlaylistRequest,
+  isSharingErrorCode,
   isSignupRequest,
   isTasteSignalRequest,
   shouldSkipRefresh,
@@ -163,6 +165,46 @@ describe('toast suppression', () => {
     );
     // Success needs no suppression: GETs never toast on success.
     assert.equal(shouldSuppressSuccessToast('/song/abc-123/lyrics'), false);
+  });
+
+  test('shared-playlist preview/save skip the error toast (owned states)', () => {
+    // The preview screen renders every failure inline and the save flow
+    // toasts its own mapped message; a global toast as well would
+    // double-report the same failure. Plain playlist URLs are unaffected.
+    assert.equal(
+      isSharedPlaylistRequest('/playlist/shared/Ab3dEf7hJ2/preview'),
+      true,
+    );
+    assert.equal(
+      isSharedPlaylistRequest('/playlist/shared/Ab3dEf7hJ2/save'),
+      true,
+    );
+    assert.equal(isSharedPlaylistRequest(undefined), false);
+    assert.equal(isSharedPlaylistRequest('/playlist/getAll'), false);
+    assert.equal(isSharedPlaylistRequest('/playlist/abc/songs'), false);
+    assert.equal(
+      shouldSuppressErrorToast('/playlist/shared/Ab3dEf7hJ2/preview'),
+      true,
+    );
+    // Success needs no suppression: the preview is a GET and the save
+    // response carries no message.
+    assert.equal(
+      shouldSuppressSuccessToast('/playlist/shared/Ab3dEf7hJ2/save'),
+      false,
+    );
+  });
+
+  test('recognized sharing codes skip the error toast (mapped by callers)', () => {
+    // Publish/unpublish share PATCH /playlist/:id with plain edits, so those
+    // failures skip by response code instead of by URL.
+    assert.equal(isSharingErrorCode('SHARING_UNAVAILABLE'), true);
+    assert.equal(isSharingErrorCode('SHARING_RATE_LIMITED'), true);
+    assert.equal(isSharingErrorCode('SHARE_NOT_FOUND'), true);
+    assert.equal(isSharingErrorCode('SOMETHING_ELSE'), false);
+    assert.equal(isSharingErrorCode(''), false);
+    assert.equal(isSharingErrorCode(undefined), false);
+    assert.equal(isSharingErrorCode(null), false);
+    assert.equal(isSharingErrorCode(503), false);
   });
 
   test('taste signals stay silent either way (fire-and-forget)', () => {

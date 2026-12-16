@@ -1,7 +1,7 @@
 // --------------------------------------------------------------------------
 // Tests for app-owned playlist shuffle planning: start order, toggle on/off,
-// tap reshuffle, move planning, pending-insert positions, background picks,
-// and play-order slot preservation for still-downloading tracks.
+// tap reshuffle, move planning, pending-insert positions, and play-order
+// slot preservation for still-downloading tracks.
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -19,7 +19,6 @@ import {
   isManualSource,
   isPlaylistOrderValid,
   mirrorPlayOrder,
-  nextBackgroundPick,
   pendingInsertPosition,
   planMoves,
   planTapReshuffle,
@@ -567,20 +566,6 @@ describe('pendingInsertPosition', () => {
       () => pendingInsertPosition({ ...base, playlistIndex: 2 }),
       /outside the play order/,
     );
-  });
-});
-
-describe('nextBackgroundPick', () => {
-  test('picks the lowest-ranked candidate in the current order', () => {
-    assert.equal(nextBackgroundPick([0, 1, 2], [0, 1, 2]), 0);
-    assert.equal(nextBackgroundPick([0, 1, 2], [2, 1, 0]), 2);
-    assert.equal(nextBackgroundPick(new Set([1, 2]), [2, 0, 3, 1]), 2);
-    assert.equal(nextBackgroundPick([], [0, 1]), null);
-  });
-
-  test('unknown indices sort last, ties by smaller index', () => {
-    assert.equal(nextBackgroundPick([5, 1], [0, 1, 2]), 1);
-    assert.equal(nextBackgroundPick([5, 4], [0, 1, 2]), 4);
   });
 });
 

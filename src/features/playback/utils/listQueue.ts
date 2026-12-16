@@ -121,6 +121,14 @@ export function planListTap(args: {
 export const LIST_RESOLVE_WINDOW = 3;
 
 /**
+ * Unplayed playlist songs kept resolved or resolving ahead of the current
+ * song, in play order. Playlists resolve through the same window planner as
+ * lists (missing entries read as ready-at-load rows: live ones hold a slot,
+ * removed ones slide past); only the width differs.
+ */
+export const PLAYLIST_RESOLVE_WINDOW = 5;
+
+/**
  * Waiting entries to start resolving now so the next `windowSize` unplayed
  * list songs in play order are resolved or resolving. Ranked after the
  * current song only (a manual current anchors on the last list song before

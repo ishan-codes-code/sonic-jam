@@ -5,6 +5,7 @@ import {
   isPlaylistRunCurrent,
   isPlaylistRunJoinable,
   setPlaylistPlayOrder,
+  topUpActivePlaylistResolveWindow,
   withPlaylistInsertChain,
   type PlaylistRun,
 } from "./playlistPendingService";
@@ -222,6 +223,8 @@ export async function syncPlaylistPlayOrderAfterDrawerMove(): Promise<void> {
     if (!run) return null;
     return playlistRunAdapter(run);
   });
+  // The drawer skip changed the current song: re-aim the resolve window.
+  topUpActivePlaylistResolveWindow();
 }
 
 /**

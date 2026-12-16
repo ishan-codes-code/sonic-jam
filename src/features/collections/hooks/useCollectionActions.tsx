@@ -1,26 +1,44 @@
 import { useCallback, useState } from 'react';
-import { Share } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { isAxiosError } from 'axios';
 import { Share2, Pencil, Trash2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import { MEDIA_URL } from '@/api/apiClient';
 import { useAuth } from '@/features/auth';
 import { useToast } from '@/features/Toast/hooks/useToast';
 import { useBottomSheet } from '@/features/drawer';
-import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
+import { OptionsDrawer, type ActionItem } from '@/features/drawer/components/OptionsDrawer';
 import { useLibrary } from '@/features/library/hooks/useLibrary';
 import type { Playlist } from '@/features/library/types';
+import { shareActionErrorMessage } from '@/features/library/utils/shareErrors';
+import { sharePlaylist } from '@/features/library/utils/sharePlaylist';
+import { canDeletePlaylist } from '@/features/library/utils/playlistGuards';
+import { playlistShareAction } from '../utils/playlistShareAction';
 import type { Collection, CollectionTrack } from '../types';
 
 // ── Collection actions: rename / delete / remove / share ───────────
-// Split from CollectionScreen (move only). Owns the edit/delete modal
+// Split from CollectionScreen (move only). Owns the edit/delete/share modal
 // state; the screen renders the modals from the returned state.
 
 // Backend song ids are UUIDs; the server 500s on malformed ids instead of 400,
 // so never send a non-UUID to the remove endpoint.
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Minimal playlist shape the share/edit/delete modals need. */
+function toActionPlaylist(collection: Collection): Playlist {
+    return {
+        id: collection.id,
+        name: collection.title,
+        description: collection.description ?? null,
+        thumbnailUrl: Array.isArray(collection.artwork)
+            ? collection.artwork
+            : (collection.artwork ? [collection.artwork] : null),
+        isPublic: collection.isPublic ?? false,
+        createdAt: collection.releaseDate ?? '',
+        isSystem: collection.isSystem ?? false,
+        shareId: collection.shareId ?? null,
+    };
+}
 
 export function useCollectionActions(deps: {
     collection: Collection | undefined;
@@ -38,6 +56,8 @@ export function useCollectionActions(deps: {
 
     const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
     const [playlistToEdit, setPlaylistToEdit] = useState<Playlist | null>(null);
+    const [playlistToShare, setPlaylistToShare] = useState<Playlist | null>(null);
+    const [isSharing, setIsSharing] = useState(false);
 
     const handleUpdatePlaylist = async (data: { name?: string; description?: string; isPublic?: boolean }) => {
         if (!playlistToEdit) return;
@@ -50,12 +70,20 @@ export function useCollectionActions(deps: {
             toast.success('Playlist updated');
             refetch();
         } catch (error) {
-            toast.error('Failed to update playlist');
+            // The form stays open (nothing was saved); sharing failures map
+            // to their own copy, everything else to the generic fallback.
+            toast.error(shareActionErrorMessage(error, { isPublish: data.isPublic === true }));
         }
     };
 
     const confirmDelete = async () => {
         if (!playlistToDelete) return;
+        // Refuse to run for a non-deletable playlist, even if one reached
+        // the dialog through stale state.
+        if (!canDeletePlaylist(playlistToDelete, user?.favoritesPlaylistId)) {
+            setPlaylistToDelete(null);
+            return;
+        }
 
         try {
             await deletePlaylist(playlistToDelete.id);
@@ -70,24 +98,63 @@ export function useCollectionActions(deps: {
         }
     };
 
-    const shareCollection = useCallback(async () => {
-        if (!collection || collection.isMix) return;
-        if (!collection.isRemote && !collection.isPublic) {
-            toast.error('Only public collections can be shared');
-            return;
+    // Share decision for local playlists (remote collections are always
+    // albums and mixes are read-only, so neither reaches the helper).
+    // Null outside the playlist detail — the affordances hide with it.
+    const shareAction =
+        collection && !collection.isMix && collection.type === 'playlist' && !collection.isRemote
+            ? playlistShareAction({
+                isOwner: !!user?.id && user.id === collection.user?.id,
+                isPublic: !!collection.isPublic,
+                shareId: collection.shareId,
+                trackCount: collection.tracks.length,
+            })
+            : null;
+    // Favorites shares like every other playlist (only Delete is withheld).
+    const canShare = shareAction !== null;
+
+    const handleSharePress = useCallback(() => {
+        if (!collection || !shareAction) return;
+        switch (shareAction.kind) {
+            case 'empty':
+                toast.error('Add a song first');
+                return;
+            case 'unavailable':
+                toast.error('Only public collections can be shared');
+                return;
+            case 'sheet':
+                void sharePlaylist({ shareId: shareAction.shareId, name: collection.title });
+                return;
+            case 'dialog':
+                setPlaylistToShare(toActionPlaylist(collection));
+                return;
         }
+    }, [collection, shareAction, toast]);
+
+    const confirmSharePublish = async () => {
+        if (!playlistToShare || isSharing) return;
+        setIsSharing(true);
         try {
-            await Share.share({
-                title: 'Sonic',
-                message:
-                    `Listening to ${collection.title} ${collection.type} on Sonic 🎵\n${MEDIA_URL}/collections/${collection.id}?isRemote=${collection.isRemote}`,
-                url: `${MEDIA_URL}/collections/${collection.id}?isRemote=${collection.isRemote}`, // mainly for iOS
+            const updated = await updatePlaylist({
+                playlistId: playlistToShare.id,
+                payload: { isPublic: true },
             });
+            setPlaylistToShare(null);
+            // The mutation already invalidated the caches; refetch now so
+            // this screen shows the published state without waiting.
+            refetch();
+            if (updated.shareId) {
+                await sharePlaylist({ shareId: updated.shareId, name: updated.name });
+            } else {
+                toast.error('Something went wrong. Try again later.');
+            }
         } catch (error) {
-            toast.error('Something went worng');
-            return;
+            // The dialog stays open for a retry; nothing was published.
+            toast.error(shareActionErrorMessage(error, { isPublish: true }));
+        } finally {
+            setIsSharing(false);
         }
-    }, [collection, MEDIA_URL, toast]);
+    };
 
     const handleMorePress = useCallback(() => {
         // Mixes are read-only: no share/edit/delete drawer.
@@ -97,28 +164,21 @@ export function useCollectionActions(deps: {
 
         const isOwner = user?.id === collection.user?.id;
 
-        const actions = [
-            {
-                label: 'Share ',
+        const actions: ActionItem[] = [];
+
+        // Same share decision the header button runs (Favorites included).
+        if (canShare) {
+            actions.push({
+                label: 'Share',
                 icon: <Icon as={Share2} size={20} className='text-foreground' />,
                 onPress: () => {
                     close();
-                    shareCollection()
+                    handleSharePress();
                 }
-            }
-        ];
+            });
+        }
 
-        const mappedPlaylist: Playlist = {
-            id: collection.id,
-            name: collection.title,
-            description: collection.description ?? null,
-            thumbnailUrl: Array.isArray(collection.artwork)
-                ? collection.artwork
-                : (collection.artwork ? [collection.artwork] : null),
-            isPublic: collection.isPublic ?? false,
-            createdAt: collection.releaseDate ?? '',
-            isSystem: collection.isSystem ?? false,
-        };
+        const mappedPlaylist: Playlist = toActionPlaylist(collection);
 
         if (isOwner) {
             actions.push({
@@ -130,7 +190,7 @@ export function useCollectionActions(deps: {
                 }
             });
 
-            if (!collection.isSystem) {
+            if (canDeletePlaylist(mappedPlaylist, user?.favoritesPlaylistId)) {
                 actions.push({
                     label: 'Delete Playlist',
                     icon: <Icon as={Trash2} size={20} className='text-foreground' />,
@@ -150,7 +210,7 @@ export function useCollectionActions(deps: {
                 actions={actions}
             />
         );
-    }, [collection, user?.id, open, close, isThisQueueActive, shareCollection]);
+    }, [collection, user?.id, user?.favoritesPlaylistId, open, close, canShare, handleSharePress]);
 
     // Only the owner may remove songs — never on remote collections,
     // someone else's playlist, or personalised mixes. (Favorites included:
@@ -206,9 +266,15 @@ export function useCollectionActions(deps: {
         setPlaylistToDelete,
         playlistToEdit,
         setPlaylistToEdit,
+        playlistToShare,
+        setPlaylistToShare,
+        isSharing,
         handleUpdatePlaylist,
         confirmDelete,
+        confirmSharePublish,
         handleMorePress,
+        handleSharePress,
+        canShare,
         handleRemoveSong,
         canRemoveSongs,
         isRemoving,

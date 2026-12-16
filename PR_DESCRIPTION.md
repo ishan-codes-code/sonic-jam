@@ -363,9 +363,13 @@ This document is the single source of truth for onboarding, debugging, and futur
 4. If playback is immediately ready, the returned `song + streamUrl` pair is played directly; otherwise the request enters the shared processing-job flow.
 
 ### Library workflow
-1. `useMusic()` fetches user playlists, playlist songs, and the global song catalog with React Query.
-2. The Library tab is primarily playlist-driven: users can create/delete playlists, inspect playlist detail screens, and remove songs from playlists.
-3. Tapping a saved song delegates playback to `playerStore.playSong()`.
+1. `useLibrary()` fetches user playlists with React Query; `LibraryScreen` renders them in one `FlatList` (grid or list layout) with Favorites (`user.favoritesPlaylistId` / system playlist) ordered first via pure `orderFavoritesFirst()`.
+2. Favorites renders as a normal list item with a heart tile (`PlaylistArtwork` heart variant); its subtitle shows the song count like every other playlist. Favorites gets Share and Edit like every playlist (same long-press menu, same drawer, same publish flow); ONLY Delete is withheld — the shared `canDeletePlaylist()` guard (false for `isSystem` or the user's favorites id) gates the Library menu item and both confirm handlers refuse to run. In the edit form the system NAME is read-only ("Favorites can't be renamed") and never sent; description and the "Public link" switch stay editable.
+3. Every playlist — Favorites included — offers Share, Edit, and Stop sharing (when public) on long-press; only Favorites omits Delete. Share opens the system sheet for published playlists, or a publish dialog (`PATCH isPublic: true`, then the sheet with the returned `shareId`) for private ones; playlists with 0 songs toast "Add a song first" without calling.
+4. Creates always land private (no visibility switch in create mode); edit mode keeps a "Public link" switch with a hint, and failures show mapped sharing toasts. Sharing failures carry `{ message, code }` (`SHARING_UNAVAILABLE`, `SHARING_RATE_LIMITED`, `SHARE_NOT_FOUND`), mapped to user copy while the global error toast stays silent.
+5. Incoming share links (`https://music-sonic.vercel.app/p/<shareId>`, `sonic://playlist/<shareId>` via `+native-intent`) open `/p/[id]` (`SharedPlaylistScreen`): metadata preview with a collage hero and static track rows, plus "Save to library" (creates a private copy, refreshes the list, replaces to the new collection). The link target is captured at URL-parse time (`lib/deepLinkTarget`) so the boot/auth guards land on it instead of `/home` — including after the Login detour when logged out. With no playlists besides Favorites, a compact add-playlist hint renders under the Favorites item instead of the full-screen empty state.
+6. Tapping a playlist opens its collection detail screen, whose Share actions (header button + More drawer) run the same publish flow for the owner's playlists including Favorites (public link sheet, publish dialog, 0-song guard, mapped errors, collection refetch). Playlist create/delete and remove-song actions invalidate the relevant React Query caches so library screens refresh after mutations.
+7. The create/edit modal keeps its original size (full-width card, base field heights, description min-h 80) with app-idiom labels, shared field border/focus styling, `maxLength` 150/255 with a counter near the cap, equal-width Cancel + amber-primary footer buttons, create-only autofocus, and a tidy "Public link" row. No scrollbar anywhere: the description box grows unbounded with its text (maxLength bounds it) because the multiline `TextInput`'s native Android scroll indicator — the scrollbar seen in the last pass, once text exceeded the height cap — has no hiding prop on either platform. `Input` sets a transparent Android underline, amber selection/cursor, and a visible dark placeholder app-wide.
 
 ### Processing workflow
 1. Processing is now a first-class tab instead of a standalone route.
@@ -373,14 +377,11 @@ This document is the single source of truth for onboarding, debugging, and futur
 3. Completed and failed jobs can be dismissed from the UI, while active jobs surface progress and metadata from the backend-returned song records when available.
 
 ### Playback workflow
-1. Playback can begin from a backend song record, an Explore YouTube card, or a search result that only knows `title + artist`.
-2. For saved songs, the app requests `GET /songs/play/:songId`, which now returns both `streamUrl` and the full `song` record.
-3. For YouTube-origin playback, the app calls `POST /songs/play` with `{ youtubeId }`; for search-origin playback, it calls the same endpoint with `{ title, artist }`.
-4. Any response that includes `streamUrl` is treated as a playback-ready `streamUrl + song` pair and is played without additional metadata fetches.
-5. When a job ID is returned, `playerStore` polls `GET /songs/job/:jobId`; when the job completes, the response includes both `streamUrl` and the completed `song` record.
-6. `expo-audio` is used to create a player instance and stream status updates back into the store.
-7. The mini-player, Processing tab, and full player screen all read from the same store, so controls and job state remain synchronized.
-8. If a stream URL is older than roughly 4.5 minutes, playback resumes by re-fetching a fresh playable response through `playSong()`, `playFromYouTube()`, or `playFromSearchResult()`.
+1. Playback can begin from a backend song record, a playlist/collection row, or a search result that only knows `title + artist`.
+2. Every stream resolves through `resolveStream()`, which calls `POST /song/play` (`{ songId }` for backend songs, metadata payloads for external origins) and returns either `ready` (`song + playbackToken`, played directly from `song.streamUrl` with the token header) or `job` (`jobId`, registered in the shared job store and polled via `GET /song/job/:jobId`).
+3. Playlist tracks whose file is missing arrive as `streamUrl: ''` with a `jobId` marker but no live job: the client starts each download on demand through `POST /song/play { songId }` (`playlistPendingService` + `usePlaylistPlayback`), then inserts the returned song at its play-order position. Empty URLs never enter the native queue.
+4. Only the next `PLAYLIST_RESOLVE_WINDOW` (5) unplayed playlist songs in current play order resolve eagerly in the background, one at a time; the window advances on track transitions, taps, shuffle toggles, and drawer reorders/removals. Entries beyond the window stay pending until tapped or reached. Tapping any pending track resolves it immediately (joining in-flight work); failed entries retry on tap.
+5. `@rntp/player` is the native audio runtime; the mini-player and full player screen read the same playback store, so controls and job state stay in sync.
 
 ### Playlist/library mutation workflow
 1. A YouTube video ID is passed into `useMusic().addSong`.

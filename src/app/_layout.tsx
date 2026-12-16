@@ -4,7 +4,7 @@ import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { colorScheme as nativewindColorScheme } from 'nativewind';
 import { ThemeProvider } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -15,10 +15,17 @@ import { PlaybackService, setupPlayer, PlaybackSync, usePlayer } from '@/feature
 import {
   authGuardAction,
   checkServerConnection,
+  consumePendingTarget,
   serverGuardAction,
   shouldInitAuth,
   useServerStore,
 } from '@/features/server';
+import {
+  clearPendingDeepLinkTarget,
+  extractDeepLinkTarget,
+  getPendingDeepLinkTarget,
+  setPendingDeepLinkTarget,
+} from '@/lib/deepLinkTarget';
 import type {
   ServerGuardMemory,
   SetupNavAction,
@@ -170,6 +177,9 @@ function ServerGuard({ children }: { children: React.ReactNode }) {
     });
     memory.prevStatus = live.status;
     memory.handledSetupRequestId = live.setupRequestId;
+    if (action?.method === 'replace' && action.href === '/server-setup') {
+      captureBrowserDeepLinkTarget();
+    }
     dispatchNav(router, action);
   }, [status, setupPending, setupRequestId, segments, router, memory]);
 
@@ -226,17 +236,34 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       // Stop playback on logout
       stop();
       // Personalised home sections are per-session: never carry them across
-      // a logout (server switches already clear the whole cache).
+      // a logout (server switches already clear the whole cache). Shared-
+      // playlist previews are per-session too: a retained entry must never
+      // render another session's (possibly since-unshared) playlist.
       queryClient.removeQueries({ queryKey: ['home'] });
+      queryClient.removeQueries({ queryKey: ['sharedPlaylistPreview'] });
       void clearAllHomeSections();
     }
-    const action = authGuardAction({
+    // A cold-start (or login-interrupted) deep link lands here instead of
+    // /home: the target was captured at URL-parse time (+native-intent) and
+    // survives every undecided guard run until it is used or abandoned
+    // (consumePendingTarget) — notably the whole Login detour.
+    const snap = {
       authStatus: status,
       serverStatus,
       setupPending,
       segments,
-    });
+      pendingTarget: getPendingDeepLinkTarget(),
+    };
+    const action = authGuardAction(snap);
+    if (consumePendingTarget(snap)) {
+      clearPendingDeepLinkTarget();
+    }
     if (action?.method === 'replace' && action.href === '/login') {
+      // Preserve the current browser link target (web visits never pass
+      // through +native-intent): without this, a logged-out visit to
+      // /p/<id> would lose the link at this redirect and land on /home
+      // after login instead of resuming the link.
+      captureBrowserDeepLinkTarget();
       // replace() swaps only the top entry: pop any pushed stack screens
       // first (Settings/Account/Server/Meet the dev and the admin screens
       // live in the root Stack above (tabs)), so no stale authenticated
@@ -277,6 +304,30 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Web-only: record the current browser URL as the pending deep-link target
+ * when it names a playlist/song link and none is recorded yet. Native
+ * captures happen in +native-intent; web cold loads route directly and
+ * never pass through it, so the guards capture here before a redirect
+ * (server-setup / Login) replaces the URL and loses the target. No-op on
+ * native, when a target already exists, and for non-link URLs.
+ */
+function captureBrowserDeepLinkTarget(): void {
+  if (Platform.OS !== 'web' || getPendingDeepLinkTarget()) return;
+  const location = (
+    globalThis as {
+      location?: { pathname?: string; search?: string };
+    }
+  ).location;
+  if (!location?.pathname) return;
+  const target = extractDeepLinkTarget(
+    `${location.pathname}${location.search ?? ''}`,
+  );
+  if (target) {
+    setPendingDeepLinkTarget(target);
+  }
+}
+
 function dispatchNav(
   router: ReturnType<typeof useRouter>,
   action: SetupNavAction | null,
@@ -284,10 +335,14 @@ function dispatchNav(
   if (!action) {
     return;
   }
+  // Typed routes cannot express a runtime-captured link target (`/p/<id>`,
+  // `/song/<id>` — validated by `extractDeepLinkTarget` when recorded), so
+  // the statically registered hrefs share this one escape hatch.
+  const href = action.href as any;
   if (action.method === 'push') {
-    router.push(action.href);
+    router.push(href);
   } else {
-    router.replace(action.href);
+    router.replace(href);
   }
 }
 

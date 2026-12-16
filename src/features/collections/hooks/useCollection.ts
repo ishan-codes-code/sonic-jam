@@ -89,6 +89,7 @@ function mapPlaylistToCollection(playlist: PlaylistWithSongs): CollectionResult 
             },
             isPublic: playlist.isPublic,
             isSystem: playlist.isSystem,
+            shareId: playlist.shareId,
         },
         rawSongs: playlist.tracks,
         playbackToken: playlist.playbackToken,

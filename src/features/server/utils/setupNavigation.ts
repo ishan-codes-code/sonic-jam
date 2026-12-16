@@ -49,13 +49,16 @@ export type SetupNavMethod = 'push' | 'replace';
 // Every href below is a registered route (see `src/app/`): setup screens in
 // the `(auth)` group, `/login` for unauthenticated users (`/login`, or
 // `/create-admin` right after setup), `/home` for the authenticated app
-// landing. Guards must never navigate anywhere else.
+// landing. The only dynamic href is a pending deep-link target (`/p/<id>` or
+// `/song/<id>`, captured by `extractDeepLinkTarget` in src/lib/deepLinkTarget.ts
+// — never a free-form string). Guards must never navigate anywhere else.
 export type SetupNavHref =
   | '/server-setup'
   | '/setup-wizard'
   | '/login'
   | '/create-admin'
-  | '/home';
+  | '/home'
+  | (string & {});
 
 export interface SetupNavAction {
   method: SetupNavMethod;
@@ -158,6 +161,12 @@ export interface AuthGuardSnapshot {
   serverStatus: GuardServerStatus;
   setupPending: boolean;
   segments: readonly string[];
+  /**
+   * Deep-link target captured at URL-parse time (`src/lib/deepLinkTarget.ts`),
+   * if any. Kept optional so the pre-link call sites keep working: absent
+   * behaves exactly like no pending link.
+   */
+  pendingTarget?: string | null;
 }
 
 export function authGuardAction(
@@ -175,8 +184,10 @@ export function authGuardAction(
   if (snap.authStatus === 'authenticated') {
     // Authenticated users leave the auth group for the app; `[]` is the boot
     // index route (index renders null now — nothing else bounces them).
+    // With a pending deep link, that landing is the link target instead of
+    // /home — otherwise the link is lost (the shared-playlist bounce).
     if (isAuthRoute(snap.segments) || snap.segments.length === 0) {
-      return { method: 'replace', href: '/home' };
+      return { method: 'replace', href: snap.pendingTarget ?? '/home' };
     }
     return null;
   }
@@ -185,6 +196,39 @@ export function authGuardAction(
   return isAuthRoute(snap.segments)
     ? null
     : { method: 'replace', href: '/login' };
+}
+
+/**
+ * Whether this guard run consumes the pending deep-link target (the
+ * component clears the slot when this returns true). The target survives
+ * every undecided run — setup routing, auth initialization, and the whole
+ * unauthenticated Login detour — so a link opened while logged out still
+ * lands on the link after login. It is consumed exactly when it is used
+ * (authenticated redirect) or no longer needed (authenticated and settled
+ * on a real screen: already on the link, or navigated away — either way
+ * the slot must not hijack a later redirect).
+ */
+export function consumePendingTarget(snap: AuthGuardSnapshot): boolean {
+  if (!snap.pendingTarget) {
+    return false;
+  }
+  if (snap.serverStatus !== 'configured' || snap.setupPending) {
+    return false;
+  }
+  if (snap.authStatus === 'idle' || snap.authStatus === 'loading') {
+    return false;
+  }
+  // Setup-wizard route: completion owns the landing (it captured the
+  // target before clearing the flag and routes straight to it). Keep the
+  // slot until that navigation lands on a settled screen, so a guard run
+  // racing the wizard can never clear the target before it is applied.
+  if (isSetupWizardRoute(snap.segments)) {
+    return false;
+  }
+  // Authenticated: the redirect (when any) already points at the target, and
+  // a settled screen means the link either landed or was abandoned.
+  // Unauthenticated: keep the target for the post-login landing.
+  return snap.authStatus === 'authenticated';
 }
 
 // --------------------------------------------------------------------------
@@ -223,8 +267,18 @@ export function shouldInitAuth(snap: AuthInitSnapshot): boolean {
 // it for unauthenticated users and can never override this navigation.
 // --------------------------------------------------------------------------
 
-export function planSetupCompletion(sessionValid: boolean): SetupNavHref {
-  return sessionValid ? '/home' : '/create-admin';
+export function planSetupCompletion(
+  sessionValid: boolean,
+  pendingTarget?: string | null,
+): string {
+  // A still-valid session with a pending deep link lands on the link, not
+  // /home: the wizard reads the target BEFORE clearing the setup flag, so
+  // its replace wins regardless of whether AuthGuard's effect runs before
+  // or after it (see consumePendingTarget's wizard-route deferral).
+  if (!sessionValid) {
+    return '/create-admin';
+  }
+  return pendingTarget ?? '/home';
 }
 
 // --------------------------------------------------------------------------

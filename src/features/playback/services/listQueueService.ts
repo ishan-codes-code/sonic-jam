@@ -11,6 +11,7 @@ import {
   isPlaylistRunCurrent,
   isPlaylistRunJoinable,
   cancelPlaylistResolution,
+  resolvePlaylistEntriesInBackground,
   type PlaylistRun,
 } from "./playlistPendingService";
 import { currentPlayOpId } from "./queueLock";
@@ -854,8 +855,19 @@ async function handlePlaylistTransition(
   if (usePlaybackStore.getState().queueType !== "playlist") return;
   if (shouldFlipToRadio(remaining)) {
     await flipRunToRadio(run, "playlist", key);
+    // Flipped (run dead) or aborted on recount (run still owns playlist
+    // mode): only the aborted case still needs its window topped up.
+    if (
+      !isPlaylistRunCurrent(run) ||
+      usePlaybackStore.getState().queueType !== "playlist"
+    ) {
+      return;
+    }
+    resolvePlaylistEntriesInBackground(run);
     return;
   }
+  // A new current song: slide the resolve window forward.
+  resolvePlaylistEntriesInBackground(run);
   if (!shouldArmRadioHandoff(remaining)) return;
   if (handoffKey === key) return;
   const seed = handoffSeedSongId(run.songIds, run.playOrder);
@@ -876,7 +888,7 @@ async function handlePlaylistTransition(
  * (the remaining count changes at all three moments with no transition in
  * between — start-on-last-track, one-track lists, last song failing):
  * arms the handoff radio when the list is nearly finished, flips to radio
- * once its last song is current, and (list mode) tops up the resolve
+ * once its last song is current, and tops up the mode's resolve-ahead
  * window. No-op in any other mode, on unjoinable runs, and when the run's
  * identity no longer matches the store. Never throws (listeners must not
  * fail).

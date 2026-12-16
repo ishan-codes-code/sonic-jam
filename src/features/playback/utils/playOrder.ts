@@ -314,37 +314,6 @@ export function pendingInsertPosition(args: {
   return Math.min(uncapped, cap);
 }
 
-/**
- * Next background-download pick: the candidate with the lowest rank in the
- * CURRENT play order. Unknown indices sort last (never starve known ones);
- * ties — only possible among unknowns, ranks being unique — break by smaller
- * index. Null when no candidates remain. Callers re-pick after every entry
- * settles so a mid-download toggle redirects the rest of the queue.
- */
-export function nextBackgroundPick(
-  candidates: Iterable<number>,
-  playOrder: readonly number[],
-): number | null {
-  const ranks = new Map<number, number>();
-  playOrder.forEach((playlistIndex, rank) => {
-    if (!ranks.has(playlistIndex)) ranks.set(playlistIndex, rank);
-  });
-  let best: number | null = null;
-  let bestRank = Number.MAX_SAFE_INTEGER;
-  for (const candidate of candidates) {
-    const rank = ranks.get(candidate) ?? Number.MAX_SAFE_INTEGER;
-    if (
-      best === null ||
-      rank < bestRank ||
-      (rank === bestRank && candidate < best)
-    ) {
-      best = candidate;
-      bestRank = rank;
-    }
-  }
-  return best;
-}
-
 /** True when `playOrder` is a permutation of [0, total). */
 export function isPlaylistOrderValid(
   playOrder: readonly number[] | undefined,

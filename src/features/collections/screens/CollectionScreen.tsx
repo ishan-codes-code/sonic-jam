@@ -26,6 +26,7 @@ import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants'
 import SongListCard from '../components/SongListCard';
 import { AddPlaylistModal } from '@/features/library/components/AddPlaylistModal';
 import { DeletePlaylistDialog } from '@/features/library/components/DeletePlaylistDialog';
+import { SharePlaylistDialog } from '@/features/library/components/SharePlaylistDialog';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -172,9 +173,15 @@ export const CollectionScreen = () => {
         setPlaylistToDelete,
         playlistToEdit,
         setPlaylistToEdit,
+        playlistToShare,
+        setPlaylistToShare,
+        isSharing,
         handleUpdatePlaylist,
         confirmDelete,
+        confirmSharePublish,
         handleMorePress,
+        handleSharePress,
+        canShare,
         handleRemoveSong,
         canRemoveSongs,
         isRemoving,
@@ -232,10 +239,12 @@ export const CollectionScreen = () => {
                     baseColor={heroBase}
                     onPlay={handlePlay}
                     onMorePress={handleMorePress}
+                    onSharePress={handleSharePress}
+                    canShare={canShare}
                 />
             </View>
         ),
-        [collection, heroBase, handlePlay, handleMorePress]
+        [collection, heroBase, handlePlay, handleMorePress, handleSharePress, canShare]
     );
 
     // ── Empty state ──────────────────────────────────────────────────────────
@@ -364,6 +373,13 @@ export const CollectionScreen = () => {
                 onClose={() => setPlaylistToDelete(null)}
                 onConfirm={confirmDelete}
                 isDeleting={isDeleting}
+            />
+
+            <SharePlaylistDialog
+                playlist={playlistToShare}
+                onClose={() => setPlaylistToShare(null)}
+                onConfirm={confirmSharePublish}
+                isSharing={isSharing}
             />
         </View>
     );

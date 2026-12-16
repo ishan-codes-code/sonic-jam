@@ -1,7 +1,8 @@
 // --------------------------------------------------------------------------
 // Tests for playlist pending-track pipelines: per-entry ownership, lifecycle
 // states, tap-joining, retry, stale-run cancellation, play-order inserts,
-// and insert-chain exclusion for reorders.
+// insert-chain exclusion for reorders, and the resolve-ahead window
+// (width, advancement, out-of-window taps, ready skips, abort, shuffle).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -27,6 +28,7 @@ import {
   type PlaylistPendingResolved,
   type PlaylistRun,
 } from './playlistPendingService';
+import { PLAYLIST_RESOLVE_WINDOW } from '../utils/listQueue';
 import { JobPollingCancelledError } from './jobCancellation';
 
 interface FakeSong {
@@ -43,6 +45,11 @@ type FakeDeps = PlaylistPendingDeps<FakeSong, FakeTrack>;
 /** Yield one macrotask: drains every pending microtask, so pipelines run to quiescence. */
 async function tick(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+/** Deterministic fake job id per song, keeping poll assertions readable. */
+function jobIdForSong(songId: string): string {
+  return songId.replace(/^song-/, 'job-');
 }
 
 interface MockHarness {
@@ -64,9 +71,16 @@ interface MockHarness {
     release: () => void;
     fail: (error: unknown) => void;
   }[];
-  pollCalls: { jobId: string; shouldAbort: () => boolean }[];
+  /** Download starts (POST /song/play), in call order — ready and job alike. */
+  downloadCalls: { songId: string; shouldAbort: () => boolean }[];
+  /** Poll phases, in start order — job downloads only; ready skips polling. */
+  pollCalls: { jobId: string; songId: string; shouldAbort: () => boolean }[];
   registerJobCalls: { jobId: string; songId: string }[];
   notifications: { count: number };
+  /** Later downloads for this song resolve 'ready' (no onJob, no poll). */
+  setReady: (songId: string) => void;
+  /** The next `count` download STARTS for this song reject (no onJob). */
+  failNextStarts: (songId: string, count: number) => void;
   releasePoll: (jobId: string, songId: string) => void;
   failPoll: (jobId: string, error: unknown) => void;
 }
@@ -76,9 +90,12 @@ function makeHarness(): MockHarness {
   const nativeManual: boolean[] = [];
   const inserts: MockHarness['inserts'] = [];
   const insertCalls: MockHarness['insertCalls'] = [];
+  const downloadCalls: MockHarness['downloadCalls'] = [];
   const pollCalls: MockHarness['pollCalls'] = [];
   const registerJobCalls: MockHarness['registerJobCalls'] = [];
   const notifications = { count: 0 };
+  const readySongs = new Set<string>();
+  const startFailures = new Map<string, number>();
   const pendingPolls = new Map<
     string,
     {
@@ -87,11 +104,33 @@ function makeHarness(): MockHarness {
     }
   >();
   const deps: FakeDeps = {
-    pollJob: (jobId, shouldAbort) =>
-      new Promise<PlaylistPendingResolved<FakeSong>>((resolve, reject) => {
-        pollCalls.push({ jobId, shouldAbort });
-        pendingPolls.set(jobId, { resolve, reject });
-      }),
+    resolveDownload: (songId, callbacks) => {
+      downloadCalls.push({ songId, shouldAbort: callbacks.shouldAbort });
+      const failuresLeft = startFailures.get(songId) ?? 0;
+      if (failuresLeft > 0) {
+        startFailures.set(songId, failuresLeft - 1);
+        return Promise.reject(new Error('network down'));
+      }
+      if (readySongs.has(songId)) {
+        return Promise.resolve({
+          song: { id: songId },
+          playbackToken: `token-${songId}`,
+        });
+      }
+      const jobId = jobIdForSong(songId);
+      // Synchronous, mirroring resolveStream: register-before-poll.
+      callbacks.onJob(jobId);
+      return new Promise<PlaylistPendingResolved<FakeSong>>(
+        (resolve, reject) => {
+          pollCalls.push({
+            jobId,
+            songId,
+            shouldAbort: callbacks.shouldAbort,
+          });
+          pendingPolls.set(jobId, { resolve, reject });
+        },
+      );
+    },
     registerJob: (jobId, songId) => {
       registerJobCalls.push({ jobId, songId });
     },
@@ -134,9 +173,16 @@ function makeHarness(): MockHarness {
     },
     inserts,
     insertCalls,
+    downloadCalls,
     pollCalls,
     registerJobCalls,
     notifications,
+    setReady: (songId: string) => {
+      readySongs.add(songId);
+    },
+    failNextStarts: (songId: string, count: number) => {
+      startFailures.set(songId, count);
+    },
     releasePoll: (jobId: string, songId: string) => {
       pendingPolls
         .get(jobId)
@@ -163,7 +209,7 @@ describe('tap joins an in-flight background insertion', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     markPlaylistRunJoinable(run);
@@ -199,7 +245,7 @@ describe('tap joins an in-flight background insertion', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     markPlaylistRunJoinable(run);
@@ -225,7 +271,7 @@ describe('tap joins an in-flight background insertion', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     markPlaylistRunJoinable(run);
@@ -255,7 +301,7 @@ describe('insertion failure and retry', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     markPlaylistRunJoinable(run);
@@ -293,7 +339,7 @@ describe('playlist replacement', () => {
     const runA = startPlaylistRun(
       'pl-a',
       1,
-      [{ playlistIndex: 0, jobId: 'job-a', songId: 'song-a' }],
+      [{ playlistIndex: 0, songId: 'song-a' }],
       h.deps,
     );
     markPlaylistRunJoinable(runA);
@@ -301,16 +347,20 @@ describe('playlist replacement', () => {
     const pending = ensurePlaylistEntryInserted(runA, 0);
     await tick();
     assert.equal(h.pollCalls.length, 1);
+    assert.equal(h.downloadCalls.length, 1);
+    assert.equal(h.downloadCalls[0].songId, 'song-a');
     const abortOfA = h.pollCalls[0].shouldAbort;
     assert.equal(abortOfA(), false);
+    assert.equal(h.downloadCalls[0].shouldAbort(), false);
 
     const runB = startPlaylistRun(
       'pl-b',
       1,
-      [{ playlistIndex: 0, jobId: 'job-b', songId: 'song-b' }],
+      [{ playlistIndex: 0, songId: 'song-b' }],
       h.deps,
     );
     assert.equal(abortOfA(), true);
+    assert.equal(h.downloadCalls[0].shouldAbort(), true);
 
     // The old poll resolving late must not insert into the new queue.
     h.releasePoll('job-a', 'song-a');
@@ -328,7 +378,7 @@ describe('playlist replacement', () => {
     const runA = startPlaylistRun(
       'pl-a',
       1,
-      [{ playlistIndex: 0, jobId: 'job-a', songId: 'song-a' }],
+      [{ playlistIndex: 0, songId: 'song-a' }],
       h.deps,
     );
     markPlaylistRunJoinable(runA);
@@ -342,7 +392,7 @@ describe('playlist replacement', () => {
     const runB = startPlaylistRun(
       'pl-b',
       1,
-      [{ playlistIndex: 0, jobId: 'job-b', songId: 'song-b' }],
+      [{ playlistIndex: 0, songId: 'song-b' }],
       h.deps,
     );
 
@@ -365,8 +415,8 @@ describe('playlist order', () => {
       'pl',
       3,
       [
-        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
-        { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
+        { playlistIndex: 0, songId: 'song-0' },
+        { playlistIndex: 2, songId: 'song-2' },
       ],
       h.deps,
       { songIds: ['song-0', 'song-1', 'song-2'] },
@@ -404,7 +454,7 @@ describe('run joinability', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     assert.equal(isPlaylistRunJoinable(run), false);
@@ -426,9 +476,9 @@ describe('sequential background resolution', () => {
       'pl',
       3,
       [
-        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
-        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
-        { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
+        { playlistIndex: 0, songId: 'song-0' },
+        { playlistIndex: 1, songId: 'song-1' },
+        { playlistIndex: 2, songId: 'song-2' },
       ],
       h.deps,
       { songIds: ['song-0', 'song-1', 'song-2'] },
@@ -441,7 +491,7 @@ describe('sequential background resolution', () => {
     const h = makeHarness();
     const run = startTriple(h);
 
-    resolvePlaylistEntriesInBackground(run, [0, 1, 2]);
+    resolvePlaylistEntriesInBackground(run);
     await tick();
     // Only the first entry polls; the rest wait without burning timeouts.
     assert.deepEqual(
@@ -485,7 +535,7 @@ describe('sequential background resolution', () => {
     const h = makeHarness();
     const run = startTriple(h);
 
-    resolvePlaylistEntriesInBackground(run, [0, 1, 2]);
+    resolvePlaylistEntriesInBackground(run);
     await tick();
     assert.deepEqual(
       h.pollCalls.map((call) => call.jobId),
@@ -535,7 +585,7 @@ describe('sequential background resolution', () => {
     const h = makeHarness();
     const run = startTriple(h);
 
-    resolvePlaylistEntriesInBackground(run, [0, 1, 2]);
+    resolvePlaylistEntriesInBackground(run);
     await tick();
     h.failPoll('job-0', new Error('download failed'));
     await tick();
@@ -570,22 +620,138 @@ describe('sequential background resolution', () => {
     const h = makeHarness();
     const runA = startTriple(h);
 
-    resolvePlaylistEntriesInBackground(runA, [0, 1, 2]);
+    resolvePlaylistEntriesInBackground(runA);
     await tick();
     assert.equal(h.pollCalls.length, 1);
+    assert.deepEqual(
+      h.downloadCalls.map((call) => call.songId),
+      ['song-0'],
+    );
 
     startPlaylistRun('pl-next', 0, [], h.deps);
+    // The superseded run aborts its download: the poll must stop instead of
+    // landing a foreign stream.
+    assert.equal(h.downloadCalls[0].shouldAbort(), true);
     h.releasePoll('job-0', 'song-0');
     await tick();
     await tick();
 
-    // The old chain never reaches entry 1; nothing inserts or notifies.
+    // The old loop never reaches entry 1; nothing inserts or notifies.
     assert.deepEqual(
       h.pollCalls.map((call) => call.jobId),
       ['job-0'],
     );
+    assert.equal(h.downloadCalls.length, 1);
     assert.equal(h.insertCalls.length, 0);
     assert.equal(h.notifications.count, 0);
+  });
+});
+
+describe('download-start retry', () => {
+  async function waitFor(predicate: () => boolean): Promise<void> {
+    const deadline = Date.now() + 10000;
+    while (!predicate()) {
+      if (Date.now() > deadline) throw new Error('waitFor timed out');
+      await new Promise<void>((resolve) => setTimeout(resolve, 25));
+    }
+  }
+
+  test('transient start failures retry with backoff, entry never marked failed mid-retry', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], h.deps);
+    markPlaylistRunJoinable(run);
+    h.setReady('song-0');
+    h.failNextStarts('song-0', 2);
+
+    const pipeline = ensurePlaylistEntryInserted(run, 0);
+    await tick();
+    await tick();
+    // First start failed; the entry is still resolving through its backoff.
+    assert.equal(getPlaylistEntryState(run, 0), 'resolving');
+    assert.equal(h.downloadCalls.length, 1);
+
+    await waitFor(() => h.insertCalls.length === 1);
+    h.insertCalls[0].release();
+    await pipeline;
+    assert.equal(getPlaylistEntryState(run, 0), 'ready');
+    assert.deepEqual(
+      h.downloadCalls.map((call) => call.songId),
+      ['song-0', 'song-0', 'song-0'],
+    );
+  });
+
+  test('entry is marked failed only after start retries are exhausted', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], h.deps);
+    markPlaylistRunJoinable(run);
+    h.failNextStarts('song-0', 10);
+
+    await assert.rejects(ensurePlaylistEntryInserted(run, 0), /network down/);
+    assert.equal(getPlaylistEntryState(run, 0), 'failed');
+    // Bounded: initial attempt + 2 retries, never a fourth start.
+    assert.equal(h.downloadCalls.length, 3);
+  });
+
+  test('run replacement during start backoff cancels the retry', async () => {
+    const h = makeHarness();
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], h.deps);
+    markPlaylistRunJoinable(run);
+    h.failNextStarts('song-0', 10);
+
+    const pipeline = ensurePlaylistEntryInserted(run, 0);
+    await tick();
+    await tick();
+    assert.equal(h.downloadCalls.length, 1);
+
+    startPlaylistRun('pl-next', 0, [], h.deps);
+    await assert.rejects(pipeline, isCancelled);
+    // Past the first backoff interval: no second start ever fired.
+    await new Promise<void>((resolve) => setTimeout(resolve, 1100));
+    assert.equal(h.downloadCalls.length, 1);
+    assert.equal(h.insertCalls.length, 0);
+  });
+
+  test('a late job response for a replaced run is never registered', async () => {
+    const registerJobCalls: { jobId: string; songId: string }[] = [];
+    let captured: {
+      onJob: (jobId: string) => void;
+      shouldAbort: () => boolean;
+    } | null = null;
+    let releaseDownload: (value: PlaylistPendingResolved<FakeSong>) => void = () => {};
+    const deps: FakeDeps = {
+      resolveDownload: (_songId, callbacks) => {
+        captured = callbacks;
+        return new Promise<PlaylistPendingResolved<FakeSong>>((resolve) => {
+          releaseDownload = resolve;
+        });
+      },
+      registerJob: (jobId, songId) => {
+        registerJobCalls.push({ jobId, songId });
+      },
+      createTrack: async (song) => ({ mediaId: song.id, song }),
+      addTrackToMap: () => {},
+      getLiveQueueSnapshot: async () => ({ items: [], activeIndex: null }),
+      insertNativeTrack: async () => {},
+      notifyQueueUpdate: () => {},
+    };
+    const run = startPlaylistRun('pl', 1, [{ playlistIndex: 0, songId: 'song-0' }], deps);
+    markPlaylistRunJoinable(run);
+
+    const pipeline = ensurePlaylistEntryInserted(run, 0);
+    await tick();
+    const callbacks = captured as unknown as {
+      onJob: (jobId: string) => void;
+      shouldAbort: () => boolean;
+    };
+    assert.ok(callbacks);
+    // The run is replaced while the POST is in flight; the job response
+    // lands afterwards and must not write into the shared job registry.
+    cancelPlaylistResolution();
+    callbacks.onJob('job-0');
+    assert.deepEqual(registerJobCalls, []);
+
+    releaseDownload({ song: { id: 'song-0' }, playbackToken: 'token-song-0' });
+    await assert.rejects(pipeline, isCancelled);
   });
 });
 
@@ -595,9 +761,9 @@ describe('play order', () => {
       'pl',
       3,
       [
-        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
-        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
-        { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
+        { playlistIndex: 0, songId: 'song-0' },
+        { playlistIndex: 1, songId: 'song-1' },
+        { playlistIndex: 2, songId: 'song-2' },
       ],
       h.deps,
       {
@@ -617,8 +783,8 @@ describe('play order', () => {
       'pl',
       3,
       [
-        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
-        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
+        { playlistIndex: 0, songId: 'song-0' },
+        { playlistIndex: 1, songId: 'song-1' },
       ],
       h.deps,
       { songIds: ['song-0', 'song-1', 'song-2'], playOrder },
@@ -635,8 +801,8 @@ describe('play order', () => {
       'pl',
       4,
       [
-        { playlistIndex: 2, jobId: 'job-c', songId: 'song-c' },
-        { playlistIndex: 3, jobId: 'job-d', songId: 'song-d' },
+        { playlistIndex: 2, songId: 'song-c' },
+        { playlistIndex: 3, songId: 'song-d' },
       ],
       h.deps,
       {
@@ -690,8 +856,8 @@ describe('play order', () => {
       'pl',
       3,
       [
-        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
-        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
+        { playlistIndex: 0, songId: 'song-0' },
+        { playlistIndex: 1, songId: 'song-1' },
       ],
       h.deps,
       {
@@ -730,7 +896,7 @@ describe('play order', () => {
     const run = startPlaylistRun(
       'pl',
       4,
-      [{ playlistIndex: 2, jobId: 'job-2', songId: 'song-2' }],
+      [{ playlistIndex: 2, songId: 'song-2' }],
       h.deps,
       { songIds: ['song-0', 'song-1', 'song-2', 'song-3'] },
     );
@@ -918,7 +1084,7 @@ describe('play order', () => {
     const run = startPlaylistRun(
       'pl',
       3,
-      [{ playlistIndex: 1, jobId: 'job-1', songId: 'song-1' }],
+      [{ playlistIndex: 1, songId: 'song-1' }],
       h.deps,
       {
         songIds: ['song-0', 'song-1', 'song-2'],
@@ -951,7 +1117,7 @@ describe('play order', () => {
     const h = makeHarness();
     const run = startShuffled(h);
 
-    resolvePlaylistEntriesInBackground(run, [0, 1, 2]);
+    resolvePlaylistEntriesInBackground(run);
     await tick();
     assert.deepEqual(
       h.pollCalls.map((call) => call.jobId),
@@ -990,16 +1156,16 @@ describe('play order', () => {
       'pl',
       3,
       [
-        { playlistIndex: 0, jobId: 'job-0', songId: 'song-0' },
-        { playlistIndex: 1, jobId: 'job-1', songId: 'song-1' },
-        { playlistIndex: 2, jobId: 'job-2', songId: 'song-2' },
+        { playlistIndex: 0, songId: 'song-0' },
+        { playlistIndex: 1, songId: 'song-1' },
+        { playlistIndex: 2, songId: 'song-2' },
       ],
       h.deps,
       { songIds: ['song-0', 'song-1', 'song-2'] },
     );
     markPlaylistRunJoinable(run);
 
-    resolvePlaylistEntriesInBackground(run, [0, 1, 2]);
+    resolvePlaylistEntriesInBackground(run);
     await tick();
     assert.deepEqual(
       h.pollCalls.map((call) => call.jobId),
@@ -1037,7 +1203,7 @@ describe('insert-chain exclusion', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     markPlaylistRunJoinable(run);
@@ -1070,7 +1236,7 @@ describe('insert-chain exclusion', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     startPlaylistRun('pl-next', 0, [], h.deps);
@@ -1088,7 +1254,7 @@ describe('insert-chain exclusion', () => {
     const run = startPlaylistRun(
       'pl',
       1,
-      [{ playlistIndex: 0, jobId: 'job-0', songId: 'song-0' }],
+      [{ playlistIndex: 0, songId: 'song-0' }],
       h.deps,
     );
     markPlaylistRunJoinable(run);
@@ -1107,5 +1273,219 @@ describe('insert-chain exclusion', () => {
     h.insertCalls[0].release();
     await inserted;
     assert.equal(getPlaylistEntryState(run, 0), 'ready');
+  });
+});
+
+describe('resolve-ahead window', () => {
+  const TOTAL = 20;
+
+  function downloadSongIds(h: MockHarness): string[] {
+    return h.downloadCalls.map((call) => call.songId);
+  }
+
+  function startTwenty(h: MockHarness): PlaylistRun<FakeSong, FakeTrack> {
+    const songIds = Array.from({ length: TOTAL }, (_, i) => `song-${i}`);
+    const run = startPlaylistRun(
+      'pl',
+      TOTAL,
+      songIds.map((songId, playlistIndex) => ({ playlistIndex, songId })),
+      h.deps,
+      { songIds },
+    );
+    markPlaylistRunJoinable(run);
+    return run;
+  }
+
+  /**
+   * Settle one download's poll + insert. The loop is serial, so the last
+   * insert call is always the settled download's own.
+   */
+  async function settleDownload(h: MockHarness, index: number): Promise<void> {
+    h.releasePoll(`job-${index}`, `song-${index}`);
+    await tick();
+    h.insertCalls[h.insertCalls.length - 1].release();
+    await tick();
+  }
+
+  test('a 20-pending playlist starts exactly 5 resolutions, never more', async () => {
+    assert.equal(PLAYLIST_RESOLVE_WINDOW, 5);
+    const h = makeHarness();
+    const run = startTwenty(h);
+
+    resolvePlaylistEntriesInBackground(run);
+    await tick();
+    assert.deepEqual(downloadSongIds(h), ['song-0']);
+
+    // Settle four: each landing slides the window by one.
+    for (const index of [0, 1, 2, 3]) {
+      await settleDownload(h, index);
+    }
+    // Four landed + the fifth in flight: the window is full.
+    assert.deepEqual(downloadSongIds(h), [
+      'song-0',
+      'song-1',
+      'song-2',
+      'song-3',
+      'song-4',
+    ]);
+    await tick();
+    await tick();
+    // Still five: strictly one at a time — the sixth download starts only
+    // after the fifth settles, and then only inside the window.
+    assert.equal(h.downloadCalls.length, 5);
+    // Even fully settled, nothing beyond the window downloads while nothing
+    // plays: five ready-and-live rows hold every slot, so the loop exits.
+    await settleDownload(h, 4);
+    resolvePlaylistEntriesInBackground(run);
+    await tick();
+    assert.equal(h.downloadCalls.length, 5);
+    assert.equal(h.pollCalls.length, 5);
+    for (let i = 5; i < TOTAL; i++) {
+      assert.equal(getPlaylistEntryState(run, i), 'pending');
+    }
+  });
+
+  test('the window advances when the active track changes', async () => {
+    const h = makeHarness();
+    const run = startTwenty(h);
+
+    resolvePlaylistEntriesInBackground(run);
+    await tick();
+    for (const index of [0, 1, 2, 3]) {
+      await settleDownload(h, index);
+    }
+    assert.equal(h.downloadCalls.length, 5);
+
+    // Playback reaches the last landed song: the transition trigger re-kicks.
+    // The in-flight head download is never cancelled for this — the loop
+    // re-plans from the fresh snapshot once it settles.
+    h.activeIndex = 3;
+    resolvePlaylistEntriesInBackground(run);
+    await tick();
+    assert.equal(h.downloadCalls.length, 5);
+    await settleDownload(h, 4);
+    assert.deepEqual(downloadSongIds(h), [
+      'song-0',
+      'song-1',
+      'song-2',
+      'song-3',
+      'song-4',
+      'song-5',
+    ]);
+    // song-5 is the window head now; the far tail still waits.
+    assert.equal(getPlaylistEntryState(run, 5), 'resolving');
+    for (let i = 6; i < TOTAL; i++) {
+      assert.equal(getPlaylistEntryState(run, i), 'pending');
+    }
+  });
+
+  test('a tap on an out-of-window entry resolves immediately', async () => {
+    const h = makeHarness();
+    const run = startTwenty(h);
+
+    resolvePlaylistEntriesInBackground(run);
+    await tick();
+    assert.deepEqual(downloadSongIds(h), ['song-0']);
+
+    // Tap far beyond the window while the head download is still in flight.
+    const tap = ensurePlaylistEntryInserted(run, 15);
+    await tick();
+    assert.deepEqual(downloadSongIds(h), ['song-0', 'song-15']);
+    assert.equal(getPlaylistEntryState(run, 15), 'resolving');
+
+    // Both land, each at its play-order position.
+    h.releasePoll('job-0', 'song-0');
+    await tick();
+    assert.equal(h.insertCalls.length, 1);
+    assert.equal(h.insertCalls[0].position, 0);
+    h.insertCalls[0].release();
+    h.releasePoll('job-15', 'song-15');
+    await tick();
+    assert.equal(h.insertCalls.length, 2);
+    assert.equal(h.insertCalls[1].position, 1);
+    h.insertCalls[1].release();
+    const track = await tap;
+    assert.equal(track.song.id, 'song-15');
+    await tick();
+    assert.deepEqual(h.nativeQueue, ['song-0', 'song-15']);
+    assert.equal(getPlaylistEntryState(run, 15), 'ready');
+
+    // The loop kept its order behind the tap: song-1 is next.
+    assert.ok(downloadSongIds(h).includes('song-1'));
+  });
+
+  test("'ready' responses skip polling", async () => {
+    const h = makeHarness();
+    h.setReady('song-0');
+    h.setReady('song-1');
+    const run = startPlaylistRun(
+      'pl',
+      2,
+      [
+        { playlistIndex: 0, songId: 'song-0' },
+        { playlistIndex: 1, songId: 'song-1' },
+      ],
+      h.deps,
+      { songIds: ['song-0', 'song-1'] },
+    );
+    markPlaylistRunJoinable(run);
+
+    let jobCallbackFired = false;
+    const tap = ensurePlaylistEntryInserted(run, 0, {
+      onJob: () => {
+        jobCallbackFired = true;
+      },
+    });
+    await tick();
+    // Downloaded, never polled, never registered.
+    assert.deepEqual(downloadSongIds(h), ['song-0']);
+    assert.equal(h.pollCalls.length, 0);
+    assert.equal(h.registerJobCalls.length, 0);
+    assert.equal(jobCallbackFired, false);
+    assert.equal(h.insertCalls.length, 1);
+
+    h.insertCalls[0].release();
+    const track = await tap;
+    assert.equal(track.song.id, 'song-0');
+    assert.equal(getPlaylistEntryState(run, 0), 'ready');
+    assert.deepEqual(h.nativeQueue, ['song-0']);
+
+    // The landing re-kicked the loop, which treats ready the same way.
+    await tick();
+    assert.deepEqual(downloadSongIds(h), ['song-0', 'song-1']);
+    assert.equal(h.pollCalls.length, 0);
+    assert.equal(h.registerJobCalls.length, 0);
+    assert.equal(h.insertCalls.length, 2);
+    h.insertCalls[1].release();
+    await tick();
+    assert.equal(getPlaylistEntryState(run, 1), 'ready');
+  });
+
+  test('shuffle redirects the window', async () => {
+    const h = makeHarness();
+    const total = 8;
+    const songIds = Array.from({ length: total }, (_, i) => `song-${i}`);
+    const run = startPlaylistRun(
+      'pl',
+      total,
+      songIds.map((songId, playlistIndex) => ({ playlistIndex, songId })),
+      h.deps,
+      { songIds },
+    );
+    markPlaylistRunJoinable(run);
+
+    resolvePlaylistEntriesInBackground(run);
+    await tick();
+    assert.deepEqual(downloadSongIds(h), ['song-0']);
+
+    // A toggle lands mid-download: the in-flight entry keeps downloading,
+    // but the rest of the window redirects to the new order [7..0].
+    setPlaylistPlayOrder(run, [7, 6, 5, 4, 3, 2, 1, 0]);
+    await settleDownload(h, 0);
+    assert.deepEqual(downloadSongIds(h), ['song-0', 'song-7']);
+    // song-1..song-6 wait: the window follows the shuffled order now.
+    for (let i = 1; i <= 6; i++) {
+      assert.equal(getPlaylistEntryState(run, i), 'pending');
+    }
   });
 });

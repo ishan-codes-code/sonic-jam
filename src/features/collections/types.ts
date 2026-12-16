@@ -57,6 +57,8 @@ export interface Collection {
     };
     isPublic?: boolean;
     isSystem?: boolean;
+    /** Public share id for published local playlists (else null/absent). */
+    shareId?: string | null;
     /**
      * Personalised home mixes (opened via ?mix=<section>): read-only — no
      * share/edit/delete/remove-song, playback resolves by song/youtube/trackKey.

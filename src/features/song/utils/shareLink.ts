@@ -15,7 +15,9 @@
  * app, and the website route that renders `/song/:id` pages. This is the
  * app's universal-link identity — deliberately NOT `MEDIA_URL` (the backend
  * API host), which matches no intent filter. See `docs/SELF_HOST_IMPACT.md`. */
-export const SHARE_LINK_BASE = 'https://music-sonic.vercel.app';
+// Relative, not `@/`: tsc does not rewrite `@/` in test emit, so the
+// node:test suite beside this module needs relative paths.
+import { SHARE_LINK_BASE } from '../../../lib/shareLinkBase';
 
 export type ShareSource = 'itunes' | 'ytm';
 

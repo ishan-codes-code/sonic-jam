@@ -6,6 +6,7 @@ import axios, {
 import { tokenStorage } from "@/features/auth/utils/tokenStorage";
 import { isNetworkRefreshError } from "@/features/auth/utils/refreshError";
 import {
+  isSharingErrorCode,
   shouldSkipRefresh,
   shouldSuppressErrorToast,
   shouldSuppressSuccessToast,
@@ -198,14 +199,17 @@ apiClient.interceptors.response.use(
       );
       const isAuthRefresh = originalRequest?.url?.includes("/auth/refresh");
 
-      // Show toast if it's a mutation OR a severe server error, but ignore background refresh
-      // and the screens that render errors inline (auth forms, admin users).
+      // Show toast if it's a mutation OR a severe server error, but ignore background refresh,
+      // the screens that render errors inline (auth forms, admin users), and recognized
+      // sharing failures (publish/unpublish share their URL with plain edits, so those
+      // skip by response code instead — callers map them to user-facing messages).
+      const errData = error.response?.data;
       if (
         !isAuthRefresh &&
         !shouldSuppressErrorToast(originalRequest?.url) &&
+        !isSharingErrorCode(errData?.code) &&
         (isMutation || (error.response && error.response.status >= 500))
       ) {
-        const errData = error.response?.data;
         const msg =
           errData?.message ||
           errData?.error ||
