@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import * as Haptics from "expo-haptics";
 import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 
 import { useLibrary } from '../hooks/useLibrary';
+import { useLibraryLayoutStore } from '../store/libraryLayoutStore';
 import { Playlist } from '../types';
 import { useAuth } from '@/features/auth';
 import { useToast } from '@/features/Toast/hooks/useToast';
@@ -52,7 +53,14 @@ export const LibraryScreen = () => {
     isDeleting,
   } = useLibrary();
 
-  const [layout, setLayout] = useState<'grid' | 'list'>('grid');
+  // Persisted grid/list choice (survives restarts; the in-memory store
+  // keeps repeat tab visits flash-free).
+  const layout = useLibraryLayoutStore((s) => s.layout);
+  const toggleStoredLayout = useLibraryLayoutStore((s) => s.toggleLayout);
+
+  useEffect(() => {
+    void useLibraryLayoutStore.getState().hydrate();
+  }, []);
   const [showModal, setShowModal] = useState(false);
   const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
   const [playlistToEdit, setPlaylistToEdit] = useState<Playlist | null>(null);
@@ -245,7 +253,7 @@ export const LibraryScreen = () => {
   const toggleLayout = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setLayout(l => l === 'grid' ? 'list' : 'grid');
+    void toggleStoredLayout();
   };
 
   return (

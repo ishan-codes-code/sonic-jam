@@ -889,7 +889,7 @@
 | `src/components/ui/confirm-dialog.tsx` | 78 | Shared centered confirm dialog (Cancel outline + destructive/primary/amber confirm, pending spinner + Cancel lock) over `@rn-primitives/alert-dialog` |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
 | `src/components/ui/dropdown-menu.tsx` | 182 | Dropdown-menu primitives over `@rn-primitives/dropdown-menu` (full-screen overlay content; outside tap closes) |
-| `src/components/ui/header-menu.tsx` | 56 | Shared far-right header ellipsis dropdown (Account/Settings entries) on the dropdown-menu wrapper |
+| `src/components/ui/header-menu.tsx` | 62 | Shared far-right header ellipsis dropdown (Account/Settings entries) on the dropdown-menu wrapper; glyph flush to the 16px hosts' margin (items-end + hitSlop) |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
 | `src/components/ui/input.tsx` | 40 | Styled `TextInput` wrapper (transparent Android underline, amber selection/cursor, visible dark placeholder; callers override) † |
 | `src/components/ui/native-only-animated-view.tsx` | 23 | Reanimated view for native-only animation † |
@@ -915,8 +915,8 @@
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/features/Toast/components/ToastProvider.tsx` | 223 | Pill-style toast provider + `useToastContext` |
-| `src/features/Toast/hooks/useToast.tsx` | 57 | `useToast()` typed wrapper + `withToast()` async helper |
+| `src/features/Toast/components/ToastProvider.tsx` | 227 | Pill-style toast provider + `useToastContext` (default position top at `insets.top + 12`; container zIndex/elevation 10000, above the bottom sheet) |
+| `src/features/Toast/hooks/useToast.tsx` | 57 | `useToast()` typed wrapper (top-positioned) + `withToast()` async helper |
 | `src/features/Toast/utils/toastSingleton.tsx` | 34 | `toastImperative` singleton for non-React call sites |
 
 ## `src/features/about` — 2 files, 144 lines
@@ -1012,10 +1012,10 @@
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/drawer/index.tsx` | 17 | `BottomSheetProvider` + hook/store re-exports |
-| `src/features/drawer/components/GlobalBottomSheet.tsx` | 118 | BottomSheet host: back-button, backdrop, snap handling |
+| `src/features/drawer/components/GlobalBottomSheet.tsx` | 159 | BottomSheet host: back-button, backdrop, snap handling (dynamic drawers keyed by `openId`, snap deferred to BottomSheetView layout + rAF; fixed snap points snap on `[isOpen, openId, snapPoint]`; stale `-1` close events ignored) |
 | `src/features/drawer/components/OptionsDrawer.tsx` | 76 | Generic action-list drawer content † |
 | `src/features/drawer/hooks/useDrawer.ts` | 15 | `useBottomSheet()` open/close accessor |
-| `src/features/drawer/store/drawerStore.ts` | 46 | Drawer open state + content + snap points |
+| `src/features/drawer/store/drawerStore.ts` | 54 | Drawer open state + content + snap points + monotonic `openId` generation (bumped per `open()`) |
 
 ## `src/features/history` — 5 files, 505 lines
 
@@ -1056,7 +1056,7 @@
 | `src/features/library/types/index.ts` | 92 | `Playlist` (+`shareId`), `CreatePlaylistPayload` (create lands private) vs `PlayListReqPayload` (update keeps `isPublic`), payloads, `PlaylistWithSongs` (+`playbackToken`, +`shareId`), `PlaylistSong` (+pending `jobId` marker — names no live job), shared-preview/save shapes |
 | `src/features/library/api/library.api.ts` | 91 | `libraryApi`: playlist CRUD + song add/remove + lookups + shared `preview`/`save` |
 | `src/features/library/hooks/useLibrary.ts` | 116 | Playlists query + all playlist mutations with invalidation |
-| `src/features/library/screens/LibraryScreen.tsx` | 359 | Library tab screen: Favorites first in the same list (both layouts), same long-press menu for Favorites (Share/Edit/Stop-sharing; Delete gated + confirm refuses via `canDeletePlaylist`), publish dialog + returned-`shareId` sheet + 0-song guard for the rest, Recents row + compact empty hint † |
+| `src/features/library/screens/LibraryScreen.tsx` | 369 | Library tab screen: Favorites first in the same list (both layouts), same long-press menu for Favorites (Share/Edit/Stop-sharing; Delete gated + confirm refuses via `canDeletePlaylist`), publish dialog + returned-`shareId` sheet + 0-song guard for the rest, Recents row + compact empty hint, persisted grid/list layout (`store/libraryLayoutStore.ts`) † |
 | `src/features/library/screens/SharedPlaylistScreen.tsx` | 350 | `/p/[id]` shared preview: id validation, preview query (skeleton/not-found/unavailable/generic), collage hero, static track rows, save-to-library → invalidate + replace to the new collection † |
 | `src/features/library/utils/favoritesFirst.ts` | 54 | Pure Favorites-first ordering (`isFavoritesPlaylist` + `orderFavoritesFirst`, zero imports) |
 | `src/features/library/utils/favoritesFirst.test.ts` | 74 | `node:test` (7): id/system matching, nulls, order stability, no-match passthrough |
@@ -1067,6 +1067,9 @@
 | `src/features/library/utils/sharePlaylist.ts` | 44 | `sharePlaylist()` native share sheet with `/p/<shareId>` link (validates first) |
 | `src/features/library/utils/playlistFormLimits.ts` | 30 | Form caps (name 150, description 255) + near-limit counter rule (zero imports) |
 | `src/features/library/utils/playlistFormLimits.test.ts` | 53 | `node:test` (5): caps, counter hidden/shown boundary, description cap, garbage |
+| `src/features/library/utils/libraryLayout.ts` | 30 | Pure grid/list rules (`parseLibraryLayout` invalid→grid, `toggleLibraryLayout`; zero imports) |
+| `src/features/library/utils/libraryLayout.test.ts` | 54 | `node:test` (6): stored values, whitespace, missing/invalid→grid, toggle both ways |
+| `src/features/library/store/libraryLayoutStore.ts` | 69 | Zustand persisted layout (`@sonic_library_layout`): sync value, hydration user-write-wins, failed-read retry |
 | `src/features/library/utils/playlistGuards.ts` | 27 | `canDeletePlaylist()` (false for Favorites by id or system flag; else true) |
 | `src/features/library/utils/playlistGuards.test.ts` | 57 | `node:test` (5): system veto, id veto with/without flag, ordinary, unknown id, nullish |
 | `src/features/library/components/AddPlaylistModal.tsx` | 237 | Create/edit-playlist modal (original size: full-width card, base field heights, description min-h 80 growing unbounded — no scrollbar; app-idiom labels, shared field styling, 150/255 maxLength + near-limit counter, equal footer buttons, create-only autofocus, tidy "Public link" row incl. system; system NAME read-only, never sent) † |
@@ -1202,7 +1205,7 @@
 | `src/features/playback/components/BlurredBackdrop.tsx` | 75 | 32px blurred artwork @0.75 over the wash (hardware-textured layer, kill switch, onError unmount, instant under reduce motion) |
 | `src/features/playback/components/PlayerControls.tsx` | 367 | Transport controls (marquee meta paused in lyrics mode with entering-only song fade, lyrics-mode artwork thumbnail, seek, play crossfade, availability-aware next, timing buttons, edge-aligned outer buttons, always-Repeat glyph; active state = accent + 2.25 stroke + selected) |
 | `src/features/playback/components/PlayerHeader.tsx` | 66 | Player top bar (height = safe-area inset + 56 row; timing back + more buttons with labels) |
-| `src/features/playback/components/PlayerQueueDrawer.tsx` | 427 | Queue drawer: snapshot-seeded first paint, readiness-gated list/skeleton crossfade, one-pass row models, no-op refetch skip, stable tap/remove handlers (+ list/playlist window top-up on removal), live-queue song-identity actions, safe-area footer; playlist+list shuffle button (list songs never labeled radio); drawer taps mirror via both mode syncs |
+| `src/features/playback/components/PlayerQueueDrawer.tsx` | 411 | Queue drawer: snapshot-seeded first paint, readiness-gated list/skeleton crossfade, one-pass row models, no-op refetch skip, stable tap/remove handlers (+ list/playlist window top-up on removal), live-queue song-identity actions, safe-area footer; playlist+list shuffle-only footer (absent for radio/manual; sleep timer opens from `PlayerControls`); `#0a0a0a` surfaces; drawer taps mirror via both mode syncs |
 | `src/features/playback/components/PlayerQueueFooter.tsx` | 16 | Queue drawer footer † |
 | `src/features/playback/components/PlayerQueueHeader.tsx` | 40 | Queue drawer now-playing header row |
 | `src/features/playback/components/PlayerQueueItem.tsx` | 256 | Queue row (`RNTPQueueItem`): model props + section label + render-field memo comparator; list-size artwork + recyclingKey, timing pressable; exact-identity active highlight when tracked (song fallbacks only when untracked) |
@@ -1231,7 +1234,7 @@
 | `src/features/search/api/itunes.api.ts` | 89 | `searchItunes()` + `searchItunesAlbums()` (entity=album, collection-only) + `searchItunesArtists()` (entity=musicArtist, artist-only) + result cleaning |
 | `src/features/search/api/ytmSearch.api.ts` | 20 | `searchYtm()` (`GET /search`, limit 15) + `mapYtmResult` re-export |
 | `src/features/search/api/deezerSearch.api.ts` | 27 | `searchDeezerArtists()` (`/search/artist`, limit 20) + `mapDeezerArtistSearchResult` re-export |
-| `src/features/search/store/searchPrefsStore.ts` | 135 | Zustand recents + YTM-toggle cache: once-per-slice AsyncStorage hydration (user-write-wins, failed-read retry), sync writes + persist |
+| `src/features/search/store/searchPrefsStore.ts` | 141 | Zustand mixed recents (songs/albums/artists, `(type, id)` identity via `utils/recents.ts`) + YTM-toggle cache: once-per-slice AsyncStorage hydration (user-write-wins, failed-read retry), sync writes + persist |
 | `src/features/search/utils/itunesHelpers.ts` | 48 | `formatDuration()`, `upgradeArtwork()`, `extractYear()`, pure `mapItunesAlbumResult()` + `mapItunesArtistResult()` |
 | `src/features/search/utils/itunesHelpers.test.ts` | 131 | `node:test` (7): album full/missing/year/names + artist full/missing genre+artwork/missing name |
 | `src/features/search/utils/activeQuery.ts` | 10 | `getActiveQuery()` live-input gate for the debounced query |
@@ -1242,6 +1245,8 @@
 | `src/features/search/utils/deezerHelpers.test.ts` | 75 | `node:test` (4): full item, portrait fallback chain, missing pictures, missing name |
 | `src/features/search/utils/hydration.ts` | 51 | Pure hydration ordering: stored-vs-user-write precedence, failed reads stay retryable |
 | `src/features/search/utils/hydration.test.ts` | 110 | `node:test` (9): apply/missing/write ordering/failure passthrough/retry |
+| `src/features/search/utils/recents.ts` | 57 | Pure mixed-recents rules (`effectiveRecentType`, `recentItemKey`, `addRecentItem` cap 20, `removeRecentEntry`; legacy typeless→song) |
+| `src/features/search/utils/recents.test.ts` | 128 | `node:test` (12): type defaults, keys, dedupe/move-front, cross-type id coexistence, cap, typed/untyped removal |
 | `src/features/search/utils/playPayload.ts` | 67 | `durationToSeconds()` + `buildPlayPayload()` search-row → play payload |
 | `src/features/search/utils/playPayload.test.ts` | 139 | `node:test` (11): duration sources/parsing, iTunes vs ytm variants, album/duration |
 | `src/features/search/utils/searchWithFallback.ts` | 39 | `searchWithFallback()` primary→fallback search with abort passthrough |
@@ -1252,11 +1257,11 @@
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
 | `src/features/search/hooks/useSearchQuery.ts` | 56 | Debounced (300ms) search query (entity-first keys; songs iTunes + YTM fallback / forced-YTM, albums iTunes-only, artists Deezer→iTunes fallback; live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/SearchScreen.tsx` | 328 | Single search screen (title + HeaderMenu header, inline input with no auto-focus + transparent Android underline + amber selection, entity + Songs-only source chips while typing, song/album/artist results + recents with stable row callbacks, album taps open the remote collection, Deezer artist taps resolve-by-name on the Artist page, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
+| `src/features/search/screens/SearchScreen.tsx` | 370 | Single search screen (title + HeaderMenu header, inline input with no auto-focus + transparent Android underline + amber selection, entity + Songs-only source chips on focus or while typing (`keyboardDidHide` clears focus), song/album/artist results + mixed recents rendered by type with stable row callbacks, album taps open the remote collection + store a recent, Deezer artist taps resolve-by-name on the Artist page + store a recent, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
 | `src/features/search/components/SearchSourceChips.tsx` | 110 | Memoized Songs/Albums/Artists entity chips + iTunes/YouTube Music source row (Songs only; className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
-| `src/features/search/components/AlbumListCard.tsx` | 89 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; no gestures/queue/drawer) |
-| `src/features/search/components/ArtistListCard.tsx` | 88 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page, no gestures/queue/drawer) |
+| `src/features/search/components/AlbumListCard.tsx` | 111 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
+| `src/features/search/components/ArtistListCard.tsx` | 110 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
 
 ## `src/features/server` — 40 files, 13,309 lines
 

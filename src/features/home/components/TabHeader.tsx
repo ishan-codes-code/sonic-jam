@@ -17,7 +17,7 @@ const TABS = [
 export default function TabHeader({ value, setValue }: TabsHeaderProps) {
     return (
         <View
-            className="w-full h-auto flex-row justify-start items-center gap-2 px-1 bg-transparent"
+            className="w-full h-auto flex-row justify-start items-center gap-2 bg-transparent"
             accessibilityRole="tablist"
         >
             {TABS.map((tab) => {

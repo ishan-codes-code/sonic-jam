@@ -19,6 +19,7 @@ import { useYtmSearchEnabled } from '../hooks/useYtmSearchEnabled';
 import { useSearchPrefsStore } from '../store/searchPrefsStore';
 import { buildPlayPayload } from '../utils/playPayload';
 import { getListArtworkUrl } from '../utils/artwork';
+import { effectiveRecentType, recentItemKey } from '../utils/recents';
 import { Image as ExpoImage } from 'expo-image';
 import { HistorySongCard } from '@/features/history/components/HistorySongCard';
 import { HeaderMenu } from '@/components/ui/header-menu';
@@ -45,6 +46,7 @@ const styles = StyleSheet.create({
 
 export default function SearchScreen() {
     const [localQuery, setLocalQuery] = useState('');
+    const [isSearchFocused, setIsSearchFocused] = useState(false);
     const [searchType, setSearchType] = useState<SearchEntity>('song');
     const queryRef = useRef('');
     queryRef.current = localQuery;
@@ -64,23 +66,25 @@ export default function SearchScreen() {
         play(buildPlayPayload(song));
     }, [addSong, play]);
 
-    // Albums open the remote collection screen — never play() or addSong(),
-    // so Recent Songs stays songs-only.
+    // Albums open the remote collection screen — never play() — and join
+    // Recents like songs do.
     const handleAlbumPress = useCallback((album: CleanedSearchResult) => {
+        addSong(album);
         Keyboard.dismiss();
         router.push({
             pathname: '/collections/[id]',
             params: { id: album.id, isRemote: 'true', from: 'search' },
         });
-    }, [router]);
+    }, [addSong, router]);
 
-    // Artists open the Artist page in the search stack — also never play()
-    // or addSong(), so Recent Songs stays songs-only. Deezer rows carry a
-    // Deezer id, so they resolve by name on the Artist page ('resolve') while
-    // the portrait + name render on frame 1; iTunes-fallback rows (source
-    // undefined, the historical iTunes default) pass their numeric iTunes id
-    // straight through.
+    // Artists open the Artist page in the search stack — never play() —
+    // and join Recents like songs do. Deezer rows carry a Deezer id, so
+    // they resolve by name on the Artist page ('resolve') while the
+    // portrait + name render on frame 1; iTunes-fallback rows (source
+    // undefined, the historical iTunes default) pass their numeric iTunes
+    // id straight through.
     const handleArtistPress = useCallback((artist: CleanedSearchResult) => {
+        addSong(artist);
         Keyboard.dismiss();
         router.push({
             pathname: '/(tabs)/search/artist/[id]',
@@ -91,7 +95,7 @@ export default function SearchScreen() {
                 artwork: artist.artwork ?? '',
             },
         });
-    }, [router]);
+    }, [addSong, router]);
 
     const handleSearchTypeChange = useCallback((entity: SearchEntity) => {
         setSearchType(entity);
@@ -116,6 +120,21 @@ export default function SearchScreen() {
     const handleSubmit = useCallback(() => {
         Keyboard.dismiss();
     }, []);
+
+    const handleSearchFocus = useCallback(() => setIsSearchFocused(true), []);
+    const handleSearchBlur = useCallback(() => setIsSearchFocused(false), []);
+
+    // Android dismisses the keyboard with the system back/down button
+    // without blurring the input, so a hidden keyboard also clears focus
+    // (chips then stay only while a query is active). Tapping a chip keeps
+    // the keyboard up, so taps are unaffected.
+    useEffect(() => {
+        if (!isSearchFocused) return;
+        const subscription = Keyboard.addListener('keyboardDidHide', () => {
+            setIsSearchFocused(false);
+        });
+        return () => subscription.remove();
+    }, [isSearchFocused]);
 
     // Pre-hydrate recents + toggle once so the screen reads them synchronously
     // on first render instead of flashing an empty state.
@@ -159,7 +178,9 @@ export default function SearchScreen() {
     }, [results]);
 
     // ─── FlatList callbacks — all stable, zero inline arrows in JSX ───────────
-    const keyExtractor = useCallback((item: CleanedSearchResult) => item.id, []);
+    // Keyed by type + id: results are single-entity per query, but Recents
+    // mixes songs/albums/artists whose ids can collide across types.
+    const keyExtractor = useCallback((item: CleanedSearchResult) => recentItemKey(item), []);
 
     const getItemLayout = useCallback((_: any, index: number) => ({
         length: ITEM_HEIGHT,
@@ -185,13 +206,32 @@ export default function SearchScreen() {
         )
     ), [handleSongPlay, handleAlbumPress, handleArtistPress, handlePlayNext, handleAddToQueue]);
 
+    const removeRecentItem = useCallback((item: CleanedSearchResult) => (
+        removeSong(item.id, effectiveRecentType(item))
+    ), [removeSong]);
+
+    // Recents render by entity type; legacy rows without a type are songs.
     const renderRecentItem = useCallback(({ item }: ListRenderItemInfo<CleanedSearchResult>) => (
-        <HistorySongCard
-            song={item}
-            onPress={() => handleSongPlay(item)}
-            onRemove={() => removeSong(item.id)}
-        />
-    ), [handleSongPlay, removeSong]);
+        item.type === 'album' ? (
+            <AlbumListCard
+                album={item}
+                onPress={handleAlbumPress}
+                onRemove={() => removeRecentItem(item)}
+            />
+        ) : item.type === 'artist' ? (
+            <ArtistListCard
+                artist={item}
+                onPress={handleArtistPress}
+                onRemove={() => removeRecentItem(item)}
+            />
+        ) : (
+            <HistorySongCard
+                song={item}
+                onPress={() => handleSongPlay(item)}
+                onRemove={() => removeRecentItem(item)}
+            />
+        )
+    ), [handleSongPlay, handleAlbumPress, handleArtistPress, removeRecentItem]);
 
     return (
         <SafeAreaView className="flex-1 bg-background">
@@ -208,6 +248,8 @@ export default function SearchScreen() {
                     <TextInput
                         value={localQuery}
                         onChangeText={handleQueryChange}
+                        onFocus={handleSearchFocus}
+                        onBlur={handleSearchBlur}
                         placeholder={showingAlbums ? 'Search albums...' : showingArtists ? 'Search artists...' : 'Search songs...'}
                         placeholderTextColor="#9ca3af"
                         underlineColorAndroid="transparent"
@@ -231,8 +273,8 @@ export default function SearchScreen() {
                 </View>
             </View>
 
-            {/* ── Search source chips (only while a query is typed) ──────────── */}
-            {localQuery.trim().length > 0 && (
+            {/* ── Search source chips (on focus, or while a query is typed) ─── */}
+            {(isSearchFocused || localQuery.trim().length > 0) && (
                 <SearchSourceChips searchType={searchType} onSearchTypeChange={handleSearchTypeChange} />
             )}
 
@@ -285,13 +327,13 @@ export default function SearchScreen() {
                     </View>
 
                 ) : // Blank until the stored recents read succeeds: "No
-                // recent songs" renders only for a confirmed-empty list.
+                // recents" renders only for a confirmed-empty list.
                 !recentsHydrated ? null : (
                     <>
                         {recentSongs.length > 0 ? (
                             <View className="flex-1 pt-4">
                                 <View className="flex-row items-center justify-between mb-2 px-4">
-                                    <Text className="text-lg font-display text-foreground">Recent songs</Text>
+                                    <Text className="text-lg font-display text-foreground">Recents</Text>
                                     <TouchableOpacity onPress={clearRecent} activeOpacity={0.7}>
                                         <Text className="text-sm text-primary font-heading">Clear all</Text>
                                     </TouchableOpacity>
@@ -314,9 +356,9 @@ export default function SearchScreen() {
                                 <View className="w-16 h-16 bg-[#282828] rounded-full items-center justify-center mb-4">
                                     <Icon as={Music} className="text-muted-foreground w-8 h-8" />
                                 </View>
-                                <Text className="text-lg font-medium text-foreground mb-2">No recent songs</Text>
+                                <Text className="text-lg font-medium text-foreground mb-2">No recents</Text>
                                 <Text className="text-muted-foreground text-center text-sm">
-                                    Songs you search and play will appear here.
+                                    Songs, albums, and artists you open will appear here.
                                 </Text>
                             </View>
                         )}

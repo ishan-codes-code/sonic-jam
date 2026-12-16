@@ -137,7 +137,7 @@ export const SleepTimerDrawer = memo(function SleepTimerDrawer() {
   );
 
   return (
-    <View className="flex-1 bg-[#1A1A1C] px-5 pb-8 pt-3">
+    <View className="flex-1 bg-[#0a0a0a] px-5 pb-8 pt-3">
       <View className="mb-4 items-center border-b border-white/10 pb-5">
         <Text className="text-2xl font-display text-foreground">
           Sleep Timer

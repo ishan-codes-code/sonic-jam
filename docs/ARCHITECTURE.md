@@ -14,6 +14,15 @@
   `hooks/usePlaylistPlayback.ts` + `hooks/useTransport.ts`, drawer sync moved to `playlistReorder`;
   `CollectionScreen` → `hooks/useCollectionPlayback.ts` + `hooks/useCollectionActions.tsx`); module-level
   play-op counter (commit 3, `queueLock.test.ts`). Suites 699 green, `tsc --noEmit` clean.
+- Structural delta (fix/ui-ux-batch-1, on `5464444`): +5 files, no moves/renames —
+  `search/utils/recents.ts` + `recents.test.ts` (mixed recents `(type, id)` rules),
+  `library/utils/libraryLayout.ts` + `libraryLayout.test.ts` (grid/list parse/toggle),
+  `library/store/libraryLayoutStore.ts` (persisted layout hydration). Behavior-only edits
+  in header-menu/TabHeader (16px edge alignment), SearchScreen + prefs store + album/artist
+  cards (chips on focus, mixed recents), LibraryScreen (persisted layout), PlayerQueueDrawer
+  (Timer removed, shuffle-only footer, `#0a0a0a`) + SleepTimerDrawer (`#0a0a0a`), Toast
+  (top default, above sheet), drawer store/sheet (`openId` + layout-deferred dynamic snap).
+  Suites 887 green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.

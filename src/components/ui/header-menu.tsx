@@ -25,7 +25,13 @@ export function HeaderMenu() {
       <DropdownMenuTrigger
         accessibilityRole="button"
         accessibilityLabel="Open account and settings menu"
-        className="h-10 w-10 items-center justify-center rounded-full"
+        // items-end puts the glyph's right edge on the trigger's right edge,
+        // which every host header places at the shared 16px (px-4) content
+        // margin — the ellipsis aligns with the Search input and Library
+        // layout icons below instead of floating 9px inward. The 40px box
+        // stays the touch target; hitSlop widens it past 44px.
+        hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }}
+        className="h-10 w-10 items-end justify-center rounded-full"
       >
         <Icon as={MoreVertical} size={22} className="text-foreground" />
       </DropdownMenuTrigger>
