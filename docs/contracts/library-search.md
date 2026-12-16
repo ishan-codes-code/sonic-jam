@@ -12,7 +12,8 @@ All backend endpoints require Bearer auth.
 - `GET /playlist/getAll` → `Playlist[]`.
 - `GET /playlist/:playlistId` → `Playlist`.
 - `POST /playlist/create` body `{ name, description: string|null }` → `Playlist`. ALWAYS creates
-  private (`isPublic` is ignored — the client no longer sends it).
+  private (`isPublic` is ignored — the client no longer sends it). Backend caps: name 150,
+  description 255 chars (the client enforces both via `maxLength` + a near-limit counter).
 - `PATCH /playlist/:playlistId` body partial `{ name, description, isPublic }` → `Playlist`.
   `{ isPublic: true }` publishes (needs ≥1 song, else 400) and returns the playlist incl. `shareId`;
   `{ isPublic: false }` unpublishes.

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ActivityIndicator } from 'react-native';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -18,6 +19,10 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   /** Destructive styling for irreversible confirms (default: primary). */
   destructive?: boolean;
+  /** Amber confirm button for publish/create-style actions. */
+  amber?: boolean;
+  /** Async confirm in flight: spinner, no double submits, Cancel locked. */
+  isPending?: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }
@@ -32,6 +37,8 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   destructive = false,
+  amber = false,
+  isPending = false,
   onOpenChange,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -47,17 +54,22 @@ export function ConfirmDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="mt-8 gap-3 flex-row items-center justify-between">
-          <AlertDialogCancel asChild>
+          <AlertDialogCancel asChild disabled={isPending}>
             <Button variant="outline" className="flex-1 h-12 rounded-xl border-border/20">
               <Text className="text-foreground font-sans-bold text-sm">Cancel</Text>
             </Button>
           </AlertDialogCancel>
           <Button
             onPress={onConfirm}
+            disabled={isPending}
             variant={destructive ? 'destructive' : 'default'}
-            className="flex-1 h-12 rounded-xl"
+            className={`flex-1 h-12 rounded-xl${amber && !destructive ? ' bg-amber-500 shadow-lg shadow-amber-500/20' : ''}`}
           >
-            <Text className="text-white font-sans-bold text-sm">{confirmLabel}</Text>
+            {isPending ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text className="text-white font-sans-bold text-sm">{confirmLabel}</Text>
+            )}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

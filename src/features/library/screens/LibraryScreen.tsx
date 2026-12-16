@@ -26,6 +26,7 @@ import { LibraryEmptyState } from '../components/LibraryEmptyState';
 import { DeletePlaylistDialog } from '../components/DeletePlaylistDialog';
 import { SharePlaylistDialog } from '../components/SharePlaylistDialog';
 import { isFavoritesPlaylist, orderFavoritesFirst } from '../utils/favoritesFirst';
+import { canDeletePlaylist } from '../utils/playlistGuards';
 import { shareActionErrorMessage } from '../utils/shareErrors';
 import { sharePlaylist } from '../utils/sharePlaylist';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
@@ -150,6 +151,9 @@ export const LibraryScreen = () => {
   };
 
   const handleDeletePlaylist = (playlist: Playlist) => {
+    // Favorites can never be deleted (defense in depth: the menu never
+    // opens for it, so this only fires on stale state).
+    if (!canDeletePlaylist(playlist, user?.favoritesPlaylistId)) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     close();
     setPlaylistToDelete(playlist);
@@ -157,6 +161,12 @@ export const LibraryScreen = () => {
 
   const confirmDelete = async () => {
     if (!playlistToDelete) return;
+    // Refuse to run for a non-deletable playlist, even if one reached the
+    // dialog through stale state.
+    if (!canDeletePlaylist(playlistToDelete, user?.favoritesPlaylistId)) {
+      setPlaylistToDelete(null);
+      return;
+    }
 
     try {
       await deletePlaylist(playlistToDelete.id);
@@ -173,8 +183,8 @@ export const LibraryScreen = () => {
   const handleLongPress = (playlist: Playlist) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    // This menu only ever opens for non-system playlists (Favorites gets no
-    // long-press handler), so Share / Stop sharing need no system check.
+    // This menu only ever opens for non-Favorites playlists (Favorites gets no
+    // long-press handler), so Share / Stop sharing need no Favorites check.
     const actions = [
       {
         label: 'Share',
@@ -199,7 +209,7 @@ export const LibraryScreen = () => {
       });
     }
 
-    if (!playlist.isSystem) {
+    if (canDeletePlaylist(playlist, user?.favoritesPlaylistId)) {
       actions.push({
         label: 'Delete Playlist',
         icon: <Icon as={Trash2} size={20} className='text-foreground' />,

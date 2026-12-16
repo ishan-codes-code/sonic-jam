@@ -12,6 +12,8 @@ import { useLibrary } from '@/features/library/hooks/useLibrary';
 import type { Playlist } from '@/features/library/types';
 import { shareActionErrorMessage } from '@/features/library/utils/shareErrors';
 import { sharePlaylist } from '@/features/library/utils/sharePlaylist';
+import { isFavoritesPlaylist } from '@/features/library/utils/favoritesFirst';
+import { canDeletePlaylist } from '@/features/library/utils/playlistGuards';
 import { playlistShareAction } from '../utils/playlistShareAction';
 import type { Collection, CollectionTrack } from '../types';
 
@@ -77,6 +79,12 @@ export function useCollectionActions(deps: {
 
     const confirmDelete = async () => {
         if (!playlistToDelete) return;
+        // Refuse to run for a non-deletable playlist, even if one reached
+        // the dialog through stale state.
+        if (!canDeletePlaylist(playlistToDelete, user?.favoritesPlaylistId)) {
+            setPlaylistToDelete(null);
+            return;
+        }
 
         try {
             await deletePlaylist(playlistToDelete.id);
@@ -98,7 +106,12 @@ export function useCollectionActions(deps: {
         collection && !collection.isMix && collection.type === 'playlist' && !collection.isRemote
             ? playlistShareAction({
                 isOwner: !!user?.id && user.id === collection.user?.id,
-                isSystem: !!collection.isSystem,
+                // Favorites is never shareable: either signal alone (the
+                // system flag or the user's favorites id) hides Share.
+                isSystem: isFavoritesPlaylist(
+                    { id: collection.id, isSystem: collection.isSystem },
+                    user?.favoritesPlaylistId,
+                ),
                 isPublic: !!collection.isPublic,
                 shareId: collection.shareId,
                 trackCount: collection.tracks.length,
@@ -175,8 +188,12 @@ export function useCollectionActions(deps: {
         }
 
         const mappedPlaylist: Playlist = toActionPlaylist(collection);
+        // Favorites gets no Edit/Delete here (the server blocks both for it),
+        // matching the Library long-press menu. Either signal alone — the
+        // system flag or the user's favorites id — identifies it.
+        const isFavorites = isFavoritesPlaylist(mappedPlaylist, user?.favoritesPlaylistId);
 
-        if (isOwner) {
+        if (isOwner && !isFavorites) {
             actions.push({
                 label: "Edit Playlist",
                 icon: <Icon as={Pencil} size={20} className='text-foreground' />,
@@ -186,7 +203,7 @@ export function useCollectionActions(deps: {
                 }
             });
 
-            if (!collection.isSystem) {
+            if (canDeletePlaylist(mappedPlaylist, user?.favoritesPlaylistId)) {
                 actions.push({
                     label: 'Delete Playlist',
                     icon: <Icon as={Trash2} size={20} className='text-foreground' />,
@@ -206,7 +223,7 @@ export function useCollectionActions(deps: {
                 actions={actions}
             />
         );
-    }, [collection, user?.id, open, close, isThisQueueActive, canShare, handleSharePress]);
+    }, [collection, user?.id, user?.favoritesPlaylistId, open, close, canShare, handleSharePress]);
 
     // Only the owner may remove songs — never on remote collections,
     // someone else's playlist, or personalised mixes. (Favorites included:

@@ -788,6 +788,26 @@
 > server 40/13,309 (absorbs a 19-line pre-existing header slip: rows already
 > summed to the true 13,084 at HEAD). Suites 853 green, `tsc --noEmit` clean.
 > Working tree: **374 files, 54,885 lines**. Re-baseline on commit.
+>
+> Structural delta (uncommitted, feat/playlist-ondemand-library, modal polish +
+> Favorites delete guard): `Input` gains `underlineColorAndroid="transparent"`
+> + amber selection/cursor + visible dark placeholder (`input` 29→40; search
+> field same fix, 325→328; auth/server callers unchanged — explicit props
+> win). `AddPlaylistModal` restyled to the Delete-dialog language (card,
+> rounded-2xl, centered header, equal footer buttons, app-idiom labels, shared
+> field styling, name 150 / description 255 maxLength + near-limit counter,
+> scrollable keyboard-safe content, create-only autofocus, tidy Public row
+> hidden for system; 198→234 +`utils/playlistFormLimits` (30) + test (53, 5)).
+> `SharePlaylistDialog` rebuilt on shared `ConfirmDialog` (69→37; dialog gains
+> amber + pending support, 66→78; existing call sites unaffected). Delete is
+> never offered for Favorites: +`utils/playlistGuards` (27) + test (57, 5)
+> `canDeletePlaylist` gates the Library menu + both confirm handlers; the
+> collection drawer hides Edit/Delete for Favorites and Share resolves
+> Favorites by id-or-flag (`useCollectionActions` 280→297; `LibraryScreen`
+> 349→359). Suites 863 green, `tsc --noEmit` clean. Sections reconciled:
+> components 24/2,584 (absorbs a 10-line pre-existing header slip: true HEAD
+> was 2,561), collections 12/1,905, library 27/2,528, search 31/2,232.
+> Working tree: **378 files, 55,109 lines**. Re-baseline on commit.
 
 ## `src/api` — 3 files, 707 lines
 
@@ -831,7 +851,7 @@
 | `src/app/(tabs)/song/[id].tsx` | 4 | Route wrapper rendering `SongDeepLinkRouteScreen` |
 | `src/app/(tabs)/p/[id].tsx` | 10 | Route wrapper rendering `SharedPlaylistScreen` keyed by share id (remount per link) |
 
-## `src/components` — 24 files, 2,571 lines
+## `src/components` — 24 files, 2,584 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -848,12 +868,12 @@
 | `src/components/ui/avatar.tsx` | 38 | Avatar/Image/Fallback primitives † |
 | `src/components/ui/button.tsx` | 106 | Button + text variants (`cva`) † |
 | `src/components/ui/card.tsx` | 52 | Card + header/title/description/content/footer † |
-| `src/components/ui/confirm-dialog.tsx` | 66 | Shared centered confirm dialog (Cancel outline + destructive/primary confirm) over `@rn-primitives/alert-dialog` |
+| `src/components/ui/confirm-dialog.tsx` | 78 | Shared centered confirm dialog (Cancel outline + destructive/primary/amber confirm, pending spinner + Cancel lock) over `@rn-primitives/alert-dialog` |
 | `src/components/ui/dialog.tsx` | 140 | Dialog primitive over `@rn-primitives/dialog` † |
 | `src/components/ui/dropdown-menu.tsx` | 182 | Dropdown-menu primitives over `@rn-primitives/dropdown-menu` (full-screen overlay content; outside tap closes) |
 | `src/components/ui/header-menu.tsx` | 56 | Shared far-right header ellipsis dropdown (Account/Settings entries) on the dropdown-menu wrapper |
 | `src/components/ui/icon.tsx` | 57 | Lucide-icon wrapper with NativeWind `className` support |
-| `src/components/ui/input.tsx` | 29 | Styled `TextInput` wrapper † |
+| `src/components/ui/input.tsx` | 40 | Styled `TextInput` wrapper (transparent Android underline, amber selection/cursor, visible dark placeholder; callers override) † |
 | `src/components/ui/native-only-animated-view.tsx` | 23 | Reanimated view for native-only animation † |
 | `src/components/ui/progress.tsx` | 81 | Progress bar with web/native indicators † |
 | `src/components/ui/skeleton.tsx` | 11 | Skeleton placeholder † |
@@ -952,7 +972,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 12 files, 1,888 lines
+## `src/features/collections` — 12 files, 1,905 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -964,7 +984,7 @@
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 186 | Collapsing blur header on scroll (shared `onBack`, no router) † |
 | `src/features/collections/hooks/useCollection.ts` | 164 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids + playlist `shareId`) + pure `mapHomeSectionToCollection` |
 | `src/features/collections/hooks/useCollectionPlayback.ts` | 107 | Collection playback (split from `CollectionScreen`): Play-all (local via `playPlaylist`, mixes + remote as a list via `playList`, shuffle random starts) + song-press handling (identity taps via `skipToPlaylistIndex` / `skipToListIndex`, single-song identity fallback) + row queue handlers |
-| `src/features/collections/hooks/useCollectionActions.tsx` | 280 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper) + more-press drawer (Share hidden for system); owns edit/delete/share modal state |
+| `src/features/collections/hooks/useCollectionActions.tsx` | 297 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`, refuses non-deletable), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper, Favorites hidden by id-or-flag) + more-press drawer (no Edit/Delete for Favorites); owns edit/delete/share modal state |
 | `src/features/collections/utils/playlistShareAction.ts` | 47 | Pure detail-screen share decision (hide/sheet/dialog/empty/unavailable, zero imports) |
 | `src/features/collections/utils/playlistShareAction.test.ts` | 103 | `node:test` (5): system hide, empty guard, sheet (owner + reshare), owner dialog, non-owner legacy toast |
 | `src/features/collections/screens/CollectionScreen.tsx` | 386 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state, incl. share dialog); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset) |
@@ -1010,7 +1030,7 @@
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
-## `src/features/library` — 23 files, 2,347 lines
+## `src/features/library` — 27 files, 2,528 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1018,7 +1038,7 @@
 | `src/features/library/types/index.ts` | 92 | `Playlist` (+`shareId`), `CreatePlaylistPayload` (create lands private) vs `PlayListReqPayload` (update keeps `isPublic`), payloads, `PlaylistWithSongs` (+`playbackToken`, +`shareId`), `PlaylistSong` (+pending `jobId` marker — names no live job), shared-preview/save shapes |
 | `src/features/library/api/library.api.ts` | 91 | `libraryApi`: playlist CRUD + song add/remove + lookups + shared `preview`/`save` |
 | `src/features/library/hooks/useLibrary.ts` | 116 | Playlists query + all playlist mutations with invalidation |
-| `src/features/library/screens/LibraryScreen.tsx` | 349 | Library tab screen: Favorites first in the same list (both layouts), no Favorites menu, Share/Edit/Stop-sharing/Delete menu for the rest (publish dialog + returned-`shareId` sheet, 0-song guard), Recents row + compact empty hint † |
+| `src/features/library/screens/LibraryScreen.tsx` | 359 | Library tab screen: Favorites first in the same list (both layouts), no Favorites menu, Share/Edit/Stop-sharing/Delete menu for the rest (publish dialog + returned-`shareId` sheet, 0-song guard; Delete gated + confirm refuses via `canDeletePlaylist`), Recents row + compact empty hint † |
 | `src/features/library/screens/SharedPlaylistScreen.tsx` | 350 | `/p/[id]` shared preview: id validation, preview query (skeleton/not-found/unavailable/generic), collage hero, static track rows, save-to-library → invalidate + replace to the new collection † |
 | `src/features/library/utils/favoritesFirst.ts` | 54 | Pure Favorites-first ordering (`isFavoritesPlaylist` + `orderFavoritesFirst`, zero imports) |
 | `src/features/library/utils/favoritesFirst.test.ts` | 74 | `node:test` (7): id/system matching, nulls, order stability, no-match passthrough |
@@ -1027,10 +1047,14 @@
 | `src/features/library/utils/shareErrors.ts` | 62 | Pure sharing-error readers (`shareErrorCode`/`shareErrorStatus`, unknown-safe) + action messages (zero imports) |
 | `src/features/library/utils/shareErrors.test.ts` | 105 | `node:test` (8): code/status readers, mapped copy incl. publish-400, generic fallback |
 | `src/features/library/utils/sharePlaylist.ts` | 44 | `sharePlaylist()` native share sheet with `/p/<shareId>` link (validates first) |
-| `src/features/library/components/AddPlaylistModal.tsx` | 198 | Create/edit-playlist modal: no visibility switch on create; edit keeps "Public link" + hint † |
+| `src/features/library/utils/playlistFormLimits.ts` | 30 | Form caps (name 150, description 255) + near-limit counter rule (zero imports) |
+| `src/features/library/utils/playlistFormLimits.test.ts` | 53 | `node:test` (5): caps, counter hidden/shown boundary, description cap, garbage |
+| `src/features/library/utils/playlistGuards.ts` | 27 | `canDeletePlaylist()` (false for Favorites by id or system flag; else true) |
+| `src/features/library/utils/playlistGuards.test.ts` | 57 | `node:test` (5): system veto, id veto with/without flag, ordinary, unknown id, nullish |
+| `src/features/library/components/AddPlaylistModal.tsx` | 234 | Create/edit-playlist modal in the Delete-dialog language (card, centered header, equal footer buttons, app-idiom labels, shared field styling, 150/255 maxLength + near-limit counter, keyboard-safe scroll, create-only autofocus; edit keeps "Public link" + hint, hidden for system) † |
 | `src/features/library/components/AddToPlaylistDrawer.tsx` | 131 | Bottom-sheet song→playlist picker † |
 | `src/features/library/components/DeletePlaylistDialog.tsx` | 78 | Delete confirmation dialog † |
-| `src/features/library/components/SharePlaylistDialog.tsx` | 69 | Publish-and-share confirmation dialog (loading confirm, no double submit) † |
+| `src/features/library/components/SharePlaylistDialog.tsx` | 37 | Publish-and-share confirmation on shared `ConfirmDialog` (amber, pending spinner, haptic) † |
 | `src/features/library/components/LibraryEmptyState.tsx` | 67 | Empty-library placeholder + compact footer hint under a lone Favorites † |
 | `src/features/library/components/LibraryHeader.tsx` | 30 | Library header with add action + far-right HeaderMenu † |
 | `src/features/library/components/LibrarySkeleton.tsx` | 30 | Library loading skeleton (grid tiles; Favorites is the first tile) † |
@@ -1180,7 +1204,7 @@
 |------|------:|----------------|
 | `src/features/profile/screens/ProfileScreen.tsx` | 88 | Account: initial avatar + name + email + confirmed Sign out |
 
-## `src/features/search` — 31 files, 2,229 lines
+## `src/features/search` — 31 files, 2,232 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1210,7 +1234,7 @@
 | `src/features/search/hooks/useSearchHistory.ts` | 61 | AsyncStorage query history (max 10) |
 | `src/features/search/hooks/useSearchQuery.ts` | 56 | Debounced (300ms) search query (entity-first keys; songs iTunes + YTM fallback / forced-YTM, albums iTunes-only, artists Deezer→iTunes fallback; live-input active query) |
 | `src/features/search/hooks/useYtmSearchEnabled.ts` | 20 | YTM-toggle selector over the prefs store (stable memoized return) |
-| `src/features/search/screens/SearchScreen.tsx` | 325 | Single search screen (title + HeaderMenu header, inline input with no auto-focus, entity + Songs-only source chips while typing, song/album/artist results + recents with stable row callbacks, album taps open the remote collection, Deezer artist taps resolve-by-name on the Artist page, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
+| `src/features/search/screens/SearchScreen.tsx` | 328 | Single search screen (title + HeaderMenu header, inline input with no auto-focus + transparent Android underline + amber selection, entity + Songs-only source chips while typing, song/album/artist results + recents with stable row callbacks, album taps open the remote collection, Deezer artist taps resolve-by-name on the Artist page, shared miniplayer-clearing list inset, recents blank until hydrated, skeleton loading, artwork prefetch; mount hydrate + focus-only hydration retry, focus-only Android-back clears the query, blur dismisses the keyboard) |
 | `src/features/search/components/SearchSourceChips.tsx` | 110 | Memoized Songs/Albums/Artists entity chips + iTunes/YouTube Music source row (Songs only; className pills: amber-400/black selected, #282828/grey unselected; opacity-only press feedback, radio a11y) over the YTM-toggle selector |
 | `src/features/search/components/SearchResultsSkeleton.tsx` | 55 | Memoized static 8-row loading skeleton (64px rows, no animation) for empty search results |
 | `src/features/search/components/AlbumListCard.tsx` | 89 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; no gestures/queue/drawer) |

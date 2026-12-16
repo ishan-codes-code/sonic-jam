@@ -210,6 +210,9 @@ export default function SearchScreen() {
                         onChangeText={handleQueryChange}
                         placeholder={showingAlbums ? 'Search albums...' : showingArtists ? 'Search artists...' : 'Search songs...'}
                         placeholderTextColor="#9ca3af"
+                        underlineColorAndroid="transparent"
+                        selectionColor="#fbbf24"
+                        cursorColor="#fbbf24"
                         className="flex-1 text-white text-md h-full px-2"
                         keyboardType="default"
                         returnKeyType="search"

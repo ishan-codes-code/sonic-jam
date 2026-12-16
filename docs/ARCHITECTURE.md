@@ -969,6 +969,23 @@
   Suites 853 green, `tsc --noEmit` clean. Sections reconciled: app 29/1,204, lib+css
   8/521, server 40/13,309 (absorbs a 19-line pre-existing header slip). Working tree:
   **374 files, 54,885 lines**. Re-baseline on commit.
+- Structural delta (feat/playlist-ondemand-library, modal polish + Favorites delete
+  guard): `Input` gains `underlineColorAndroid="transparent"` + amber selection/cursor
+  + visible dark placeholder (`input` 29→40; search field same fix, 325→328; auth/server
+  callers unchanged — explicit props win). `AddPlaylistModal` restyled to the Delete-dialog
+  language (card, rounded-2xl, centered header, equal footer buttons, app-idiom labels,
+  shared field styling, name 150 / description 255 maxLength + near-limit counter,
+  keyboard-safe scroll, create-only autofocus, tidy Public row hidden for system; 198→234
+  +`library/utils/playlistFormLimits` 30 + test 53, 5 tests). `SharePlaylistDialog`
+  rebuilt on shared `ConfirmDialog` (69→37; dialog gains amber + pending support, 66→78;
+  existing call sites unaffected). Delete is never offered for Favorites:
+  +`library/utils/playlistGuards` 27 + test 57, 5 tests (`canDeletePlaylist` gates the
+  Library menu + both confirm handlers, which refuse to run); the collection drawer hides
+  Edit/Delete for Favorites and Share resolves Favorites by id-or-flag
+  (`useCollectionActions` 280→297; `LibraryScreen` 349→359). Suites 863 green,
+  `tsc --noEmit` clean. Sections reconciled: components 24/2,584 (absorbs a 10-line
+  pre-existing header slip: true HEAD was 2,561), collections 12/1,905, library 27/2,528,
+  search 31/2,232. Working tree: **378 files, 55,109 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1086,7 +1103,7 @@ src/
 │   ├── shareLinkBase.ts          # SHARE_LINK_BASE (neutral home for song + playlist links)
 │   ├── deepLinkTarget.ts         # pending link-target extractor + slot (+ .test.ts)
 ├── global.css                    # NativeWind entry (59 lines)
-└── features/                     # vertical feature slices (20 features, 310 files)
+└── features/                     # vertical feature slices (20 features, 314 files)
 ```
 ```text
 src/features/
@@ -1149,13 +1166,15 @@ src/features/
 │       components/HorizontalSongCard.tsx  components/TabHeader.tsx
 │       components/MadeForYouSection.tsx  components/MixCard.tsx
 │       components/BecauseYouPlayedSection.tsx
-├── library/                      # playlists + sharing (23 files)
+├── library/                      # playlists + sharing (27 files)
 │   ├── index.ts  types/index.ts  api/library.api.ts  hooks/useLibrary.ts
 │   ├── screens/LibraryScreen.tsx  screens/SharedPlaylistScreen.tsx
 │   ├── utils/favoritesFirst.ts (+ .test.ts)  # Favorites-first ordering
 │   ├── utils/playlistShareLink.ts (+ .test.ts)  # /p/ link build/parse/intent map
 │   ├── utils/shareErrors.ts (+ .test.ts)  # sharing code readers + messages
 │   ├── utils/sharePlaylist.ts  # native share sheet for playlists
+│   ├── utils/playlistFormLimits.ts (+ .test.ts)  # form caps + counter rule
+│   ├── utils/playlistGuards.ts (+ .test.ts)  # canDeletePlaylist Favorites veto
 │   └── components/AddPlaylistModal.tsx  components/AddToPlaylistDrawer.tsx
 │       components/DeletePlaylistDialog.tsx  components/LibraryEmptyState.tsx
 │       components/LibraryHeader.tsx  components/LibrarySkeleton.tsx
@@ -1303,30 +1322,30 @@ layout constants (import-free leaf).
 |------|------:|------:|
 | `src/api` | 3 | 707 |
 | `src/app` | 29 | 1,204 |
-| `src/components` | 24 | 2,561 |
+| `src/components` | 24 | 2,584 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 142 |
 | `src/features/app-validations` | 7 | 1,051 |
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,031 |
-| `src/features/collections` | 12 | 1,888 |
+| `src/features/collections` | 12 | 1,905 |
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
-| `src/features/library` | 23 | 2,347 |
+| `src/features/library` | 27 | 2,528 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
 | `src/features/playback` | 92 | 18,441 |
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 88 |
-| `src/features/search` | 31 | 2,229 |
+| `src/features/search` | 31 | 2,232 |
 | `src/features/server` | 40 | 13,309 |
 | `src/features/settings` | 5 | 487 |
 | `src/features/song` | 4 | 434 |
 | `src/lib` | 7 | 462 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **374** | **54,885** |
+| **Total** | **378** | **55,109** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),
