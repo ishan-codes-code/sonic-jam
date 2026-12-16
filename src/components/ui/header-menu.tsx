@@ -39,29 +39,23 @@ export function HeaderMenu() {
 
   return (
     <>
+    {/* The whole menu shifts 12px right of the hosts' 16px (px-4) content
+        edge: the narrow centred trigger puts its dots on that edge line
+        while the touch box stays inside the screen. alignOffset -12
+        pulls the dropdown's right edge back onto the same line (the
+        primitives add alignOffset to the end-aligned left position, so
+        negative moves content left). */}
+    <View className="-mr-3">
     <DropdownMenu>
       <DropdownMenuTrigger
         accessibilityRole="button"
         accessibilityLabel="Open account and settings menu"
-        // Every host header places the trigger's right edge on the shared
-        // 16px (px-4) content margin. The visible dots are the centre of
-        // the 22px glyph box, so items-end alone still leaves them 11px
-        // inside that line — the wrapper's -11px right margin pulls the
-        // box half its width past the trigger edge and lands the dots
-        // column on the line (the Search input's right edge, the Library
-        // layout icons' edge) on Home, Search and Library alike. The
-        // margin rides on a plain View, not the icon's style (which
-        // passes through NativeWind cssInterop). The 40px trigger box —
-        // dropdown anchor and touch target, widened by hitSlop — does
-        // not move.
         hitSlop={{ top: 4, bottom: 4, left: 8, right: 4 }}
-        className="h-10 w-10 items-end justify-center rounded-full"
+        className="h-10 w-7 items-center justify-center rounded-full"
       >
-        <View className="-mr-[11px]">
-          <Icon as={MoreVertical} size={22} className="text-foreground" />
-        </View>
+        <Icon as={MoreVertical} size={22} className="text-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6}>
+      <DropdownMenuContent align="end" alignOffset={-12} sideOffset={6}>
         <DropdownMenuItem
           onPress={() =>
             router.push('/settings/account')
@@ -90,6 +84,7 @@ export function HeaderMenu() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </View>
 
     <ConfirmDialog
       open={signOutOpen}
