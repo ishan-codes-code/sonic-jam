@@ -10,6 +10,7 @@ import { ThemeProvider } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useAuth } from '@/features/auth';
 import { clearAllHomeSections } from '@/features/home/utils/homeSectionStorage';
+import { useSearchPrefsStore } from '@/features/search/store/searchPrefsStore';
 import TrackPlayer from '@rntp/player';
 import { PlaybackService, setupPlayer, PlaybackSync, usePlayer } from '@/features/playback';
 import {
@@ -235,13 +236,14 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     if (status === 'unauthenticated') {
       // Stop playback on logout
       stop();
-      // Personalised home sections are per-session: never carry them across
-      // a logout (server switches already clear the whole cache). Shared-
-      // playlist previews are per-session too: a retained entry must never
-      // render another session's (possibly since-unshared) playlist.
-      queryClient.removeQueries({ queryKey: ['home'] });
-      queryClient.removeQueries({ queryKey: ['sharedPlaylistPreview'] });
+      // The whole query cache is per-session: a previous user's playlists,
+      // listening history, collections (and per-session home sections /
+      // shared-playlist previews) must never survive into the next
+      // sign-in on this device. Server switches already clear it all.
+      queryClient.clear();
       void clearAllHomeSections();
+      // Search history is per-session: never survives into the next sign-in (deliberately NOT in stop(), which Clear cache and admin storage resets also call).
+      void useSearchPrefsStore.getState().clearRecent();
     }
     // A cold-start (or login-interrupted) deep link lands here instead of
     // /home: the target was captured at URL-parse time (+native-intent) and

@@ -28,6 +28,7 @@ export type {
 } from "./playlistPendingService";
 export {
   cancelAllJobPolling,
+  cancelJobSession,
   isJobPollingCancelled,
   JobPollingCancelledError,
   pollJobStatus,

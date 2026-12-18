@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { BackHandler, Dimensions } from 'react-native';
+import { BackHandler, Dimensions, type LayoutChangeEvent } from 'react-native';
 import BottomSheet, { BottomSheetView, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import { useDrawerStore } from '../store/drawerStore';
 
@@ -27,10 +27,14 @@ const SHEET_ANIMATION_CONFIGS = {
 export const GlobalBottomSheet = () => {
   const sheetRef = useRef<BottomSheet>(null);
   const isMounted = useRef(false);
+  // Generation that last snapped the sheet open. A -1 change event is
+  // only honoured for this generation (see handleSheetChange).
+  const snappedOpenIdRef = useRef(-1);
   const content = useDrawerStore((s) => s.content);
   const snapPoint = useDrawerStore((s) => s.snapPoint);
   const close = useDrawerStore((s) => s.close);
   const isOpen = useDrawerStore((s) => s.isOpen);
+  const openId = useDrawerStore((s) => s.openId);
 
   useEffect(() => {
     if (!isMounted.current) {
@@ -38,12 +42,27 @@ export const GlobalBottomSheet = () => {
       return;
     }
 
-    if (isOpen) {
-      sheetRef.current?.snapToIndex(0);
-    } else {
+    if (!isOpen) {
       sheetRef.current?.close();
+      return;
     }
-  }, [isOpen, snapPoint]);
+
+    if (snapPoint !== undefined) {
+      // Fixed snap points (incl. content swaps while open, which bump
+      // openId): defer one frame so gorhom applies a just-changed snap
+      // array before the snap lands.
+      const raf = requestAnimationFrame(() => {
+        snappedOpenIdRef.current = openId;
+        sheetRef.current?.snapToIndex(0);
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+
+    // Dynamic sizing: no snap here. BottomSheetView is keyed by openId
+    // and reports its fresh height via onLayout, which snaps (see
+    // handleContentLayout) — snapping now would animate against a stale
+    // or not-yet-measured height and pop open in two stages.
+  }, [isOpen, openId, snapPoint]);
 
   // Handle hardware back button
   useEffect(() => {
@@ -73,10 +92,30 @@ export const GlobalBottomSheet = () => {
   );
 
   const handleSheetChange = useCallback((index: number) => {
-    if (index === -1) {
-      close();
-    }
+    if (index !== -1) return;
+    const state = useDrawerStore.getState();
+    // Only the generation that snapped the sheet open may be dismissed
+    // by reaching -1. A previous sheet's late -1 (close animation
+    // finishing after a rapid reopen) or an already-closed store must
+    // not dismiss freshly opened content.
+    if (!state.isOpen || state.openId !== snappedOpenIdRef.current) return;
+    close();
   }, [close]);
+
+  // Dynamic-sizing snap gate: fires when the freshly keyed
+  // BottomSheetView has measured the new content. The rAF lets gorhom's
+  // own layout callback update its animated content height first.
+  const handleContentLayout = useCallback((event: LayoutChangeEvent) => {
+    if (event.nativeEvent.layout.height <= 0) return;
+    const { isOpen: openNow, openId: layoutOpenId } = useDrawerStore.getState();
+    if (!openNow) return;
+    requestAnimationFrame(() => {
+      const state = useDrawerStore.getState();
+      if (!state.isOpen || state.openId !== layoutOpenId) return;
+      snappedOpenIdRef.current = layoutOpenId;
+      sheetRef.current?.snapToIndex(0);
+    });
+  }, []);
 
   const handleLayout = useCallback(() => {
     isMounted.current = true;
@@ -107,7 +146,9 @@ export const GlobalBottomSheet = () => {
       onChange={handleSheetChange}
     >
       {snapPoint === undefined ? (
-        <BottomSheetView>
+        // Keyed by generation: every open() remounts and re-measures, so
+        // the snap in handleContentLayout always targets fresh height.
+        <BottomSheetView key={openId} onLayout={handleContentLayout}>
           {content}
         </BottomSheetView>
       ) : (

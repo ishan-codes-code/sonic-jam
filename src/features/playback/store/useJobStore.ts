@@ -26,7 +26,7 @@ type JobStore = {
     addJob: (jobId: string, metadata?: { song?: Song; payload?: PlaySongDto }) => void;
     updateJob: (jobId: string, data: Partial<JobItem>) => void;
     removeJob: (jobId: string) => void;
-    /** Drop every job. Used only by the server-switch session reset (paired with polling cancellation). */
+    /** Drop every job. Session resets call it via cancelJobSession() (pollingResolver), paired with polling cancellation — never alone. */
     clearJobs: () => void;
 };
 

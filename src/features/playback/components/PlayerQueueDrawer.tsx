@@ -7,13 +7,11 @@ import { usePlaybackStore, usePlayer } from "@/features/playback";
 import TrackPlayer, { Event } from "@rntp/player";
 import { useSmartQueueStore } from "../store/useSmartQueueStore";
 import { useListQueueStore } from "../store/useListQueueStore";
-import { useBottomSheet } from "@/features/drawer";
-import { Shuffle, Timer } from "lucide-react-native";
+import { Shuffle } from "lucide-react-native";
 import type { PlaybackTrack } from "../types";
 import { RNTPQueueItem } from "./PlayerQueueItem";
 import { RNTPQueueHeader } from "./PlayerQueueHeader";
 import { RNTPQueueFooter } from "./PlayerQueueFooter";
-import { SleepTimerDrawer } from "./SleepTimerDrawer";
 import {
   buildUpcomingRowModels,
   findRowIndexAfterActive,
@@ -77,18 +75,12 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
   const queueRevision = usePlaybackStore((s) => s.queueRevision);
   const trackMap = usePlaybackStore((s) => s.trackMap);
   const queueType = usePlaybackStore((s) => s.queueType);
-  const sleepTimer = usePlaybackStore((s) => s.sleepTimer);
   const insets = useSafeAreaInsets();
 
   const smartTracks = useSmartQueueStore((s) => s.tracks);
   const listEntries = useListQueueStore((s) => s.entries);
   const { toggleShuffle } = usePlayer();
-  const { open } = useBottomSheet();
   const isShuffleEnabled = usePlaybackStore((state) => state.shuffleEnabled);
-
-  const handleOpenSleepTimer = useCallback(() => {
-    open(<SleepTimerDrawer />, ["62%"]);
-  }, [open]);
 
   // Song-identity tap: find this row's song in the LIVE queue after the
   // active item (nth occurrence for duplicates). Gone means stale — refresh
@@ -342,8 +334,14 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
     [],
   );
 
+  // The footer only exists to hold Shuffle (playlist/list queues only), so
+  // radio and manual queues render no footer bar at all.
+  const showQueueFooter =
+    (currentSong || nextQueue.length > 0) &&
+    (queueType === "playlist" || queueType === "list");
+
   return (
-    <View className="flex-1 bg-[#121214]">
+    <View className="flex-1 bg-[#0a0a0a]">
       {/* Header Section */}
       <View className="px-5 pt-3 pb-2 flex-row items-center justify-between">
         <Text className="text-[22px] font-bold tracking-tight text-white py-1">
@@ -366,7 +364,11 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
               className="flex-1"
               data={rowModels}
               keyExtractor={rntpQueueKeyExtractor}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+              contentContainerStyle={{
+                paddingHorizontal: 16,
+                // No footer bar: the list itself clears the bottom inset.
+                paddingBottom: showQueueFooter ? 16 : 16 + insets.bottom,
+              }}
               showsVerticalScrollIndicator={false}
               ListHeaderComponent={ListHeaderComponent}
               ListFooterComponent={ListFooterComponent}
@@ -382,42 +384,24 @@ export const PlayerQueueDrawer = React.memo(function PlayerQueueDrawer() {
         )}
       </View>
 
-      {/* Footer Action Bar: bottom padding clears the system nav/gesture
-          area (the sheet sets no bottomInset, so the footer owns it). */}
-      {(currentSong || nextQueue.length > 0) && (
+      {/* Footer Action Bar (Shuffle only; see showQueueFooter above):
+          bottom padding clears the system nav/gesture area (the sheet
+          sets no bottomInset, so the footer owns it). */}
+      {showQueueFooter && (
         <View
-          className="flex-row gap-3 border-t border-white/10 bg-[#121214] p-4"
+          className="flex-row gap-3 border-t border-white/10 bg-[#0a0a0a] p-4"
           style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
-          {/* Playlist and list queues only: shuffle is app-owned order now,
-              so radio and manual queues get no button. */}
-          {(queueType === "playlist" || queueType === "list") && (
-            <TouchableOpacity
-              onPress={toggleShuffle}
-              activeOpacity={0.8}
-              className={`flex-1 flex-row items-center justify-center gap-2.5 rounded-xl h-[52px] bg-white/5`}
-            >
-              <Shuffle size={20} color={isShuffleEnabled ? "#facc15" : "white"} />
-              <Text
-                className={`text-[15px] font-semibold ${isShuffleEnabled ? "text-yellow-400" : "text-white"}`}
-              >
-                Shuffle
-              </Text>
-            </TouchableOpacity>
-          )}
-
           <TouchableOpacity
-            onPress={handleOpenSleepTimer}
+            onPress={toggleShuffle}
             activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Open sleep timer"
-            className="flex-1 flex-row items-center justify-center gap-2.5 rounded-xl h-[52px] bg-white/5"
+            className={`flex-1 flex-row items-center justify-center gap-2.5 rounded-xl h-[52px] bg-white/5`}
           >
-            <Timer size={20} color={sleepTimer ? "#facc15" : "white"} />
+            <Shuffle size={20} color={isShuffleEnabled ? "#facc15" : "white"} />
             <Text
-              className={`text-[15px] font-semibold ${sleepTimer ? "text-yellow-400" : "text-white"}`}
+              className={`text-[15px] font-semibold ${isShuffleEnabled ? "text-yellow-400" : "text-white"}`}
             >
-              Timer
+              Shuffle
             </Text>
           </TouchableOpacity>
         </View>

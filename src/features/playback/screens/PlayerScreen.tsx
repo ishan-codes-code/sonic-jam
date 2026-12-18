@@ -62,6 +62,7 @@ export const PlayerScreen = React.memo(() => {
     const lyricsOpacity = useSharedValue(lyricsVisible ? 1 : 0);
     const [hasOpenedLyrics, setHasOpenedLyrics] = useState(lyricsVisible);
     const [heroMounted, setHeroMounted] = useState(false);
+    const [heroHeight, setHeroHeight] = useState(0);
     useEffect(() => {
         setHeroMounted(true);
     }, []);
@@ -149,8 +150,19 @@ export const PlayerScreen = React.memo(() => {
                     stays out of the accessibility tree. */}
                 {/* Locked flex-1 hero height (no artwork-mode 50% cap): the
                     area never changes size between modes, so artwork and
-                    controls never jump vertically on toggle. */}
-                <View className="flex-1 justify-center">
+                    controls never jump vertically on toggle. The measured
+                    hero height caps the artwork (padded 8px top/bottom) so
+                    a tight hero — small phone, large system font — shrinks
+                    the artwork instead of overflowing into the controls. */}
+                <View
+                    className="flex-1 justify-center"
+                    onLayout={(event) => {
+                        const { height } = event.nativeEvent.layout;
+                        setHeroHeight((prev) =>
+                            Math.abs(prev - height) > 0.5 ? height : prev,
+                        );
+                    }}
+                >
                     <Animated.View
                         style={[StyleSheet.absoluteFill, artworkHeroStyle, { justifyContent: 'center' }]}
                         renderToHardwareTextureAndroid
@@ -160,6 +172,11 @@ export const PlayerScreen = React.memo(() => {
                     >
                         <PlayerArtwork
                             artworkUri={artworkUri}
+                            maxSize={
+                                heroHeight > 0
+                                    ? Math.max(0, heroHeight - 16)
+                                    : undefined
+                            }
                         />
                     </Animated.View>
                     <Animated.View

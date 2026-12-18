@@ -135,10 +135,13 @@ function TabItem({
           strokeWidth={isActive ? 2.5 : 1.8}
         />
         <Text
-          className="text-[10px] tracking-[0.15px] font-display"
+          // One family/weight for both states: toggling fontWeight here
+          // swapped the loaded ClashDisplay 700 for the system font at
+          // 400 and made labels jump width on every tab switch. Active
+          // state comes from color + the opacity animation above.
+          className="text-[10px] tracking-[0.15px] font-heading-medium"
           style={{
             color: isActive ? ACTIVE_COLOR : INACTIVE_COLOR,
-            fontWeight: isActive ? '700' : '400',
           }}
           numberOfLines={1}
         >

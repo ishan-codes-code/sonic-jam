@@ -14,6 +14,38 @@
   `hooks/usePlaylistPlayback.ts` + `hooks/useTransport.ts`, drawer sync moved to `playlistReorder`;
   `CollectionScreen` → `hooks/useCollectionPlayback.ts` + `hooks/useCollectionActions.tsx`); module-level
   play-op counter (commit 3, `queueLock.test.ts`). Suites 699 green, `tsc --noEmit` clean.
+- Structural delta (fix/ui-ux-batch-1, on `5464444`): +5 files, no moves/renames —
+  `search/utils/recents.ts` + `recents.test.ts` (mixed recents `(type, id)` rules),
+  `library/utils/libraryLayout.ts` + `libraryLayout.test.ts` (grid/list parse/toggle),
+  `library/store/libraryLayoutStore.ts` (persisted layout hydration). Behavior-only edits
+  in header-menu/TabHeader (16px edge alignment), SearchScreen + prefs store + album/artist
+  cards (chips on focus, mixed recents), LibraryScreen (persisted layout), PlayerQueueDrawer
+  (Timer removed, shuffle-only footer, `#0a0a0a`) + SleepTimerDrawer (`#0a0a0a`), Toast
+  (top default, above sheet), drawer store/sheet (`openId` + layout-deferred dynamic snap).
+  Suites 887 green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
+- Structural delta (fix/ui-ux-batch-1 batch 2, on `5464444`): behavior-only edits, no
+  files added/moved — HeaderMenu gains a confirmed Sign out entry; HomeFeedHeader
+  time-of-day subtitles; tab-bar labels single-weight (`font-heading-medium`, no jump);
+  Search song taps dismiss the keyboard + album/artist memo compares `onRemove` presence;
+  ContinueListeningCard whole-card tap; AuthGuard logout clears the full query cache.
+  Suites 887 green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
+- Structural delta (fix/ui-ux-batch-1 review fixes, on `2deb16c`): behavior-only
+  edits, no files added/moved — session cleanup pairs the job-polling cancel with
+  `clearJobs()` via `cancelJobSession()` (sign-out `stop()` + server switch);
+  AuthGuard's unauthenticated branch clears search recents (`clearRecent` clears
+  memory first, then storage); `logout` re-reads the refresh token after a
+  token-removal failure — rejects with the session kept when it survives (both
+  sign-out dialogs show the failure + retry), finishes sign-out when already gone;
+  Search blurs the input on `keyboardDidHide`; artist recents keyed by
+  (type, provider, id); player artwork ~9% larger capped by measured hero height.
+  893 tests green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
+- Structural delta (fix/ui-ux-batch-1 review round 3, on `2581e33`): behavior-only
+  edits, no files added/moved — `clearRecent` clears memory synchronously before
+  the storage removal; `logout` distinguishes token-removal partial failure via
+  refresh-token re-read (retry vs finish, loading-ownership guarded); recents
+  clear moved from `stop()` to AuthGuard's unauthenticated branch (sign-out +
+  server switch via `resetAuth()` only, not Clear cache / admin storage resets /
+  first server setup). Re-baseline the commit hash on commit.
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.

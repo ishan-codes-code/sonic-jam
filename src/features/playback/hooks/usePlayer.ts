@@ -35,7 +35,7 @@ import {
 import { clearCachedQueueSnapshot } from "../utils/queueSnapshotCache";
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 import {
-  cancelAllJobPolling,
+  cancelJobSession,
   isJobPollingCancelled,
 } from "../services/pollingResolver";
 import { useQueueActions } from "./useQueueActions";
@@ -396,11 +396,13 @@ export function usePlayer() {
     // Same for list mode: waiting entries and the run die with the session.
     cancelListQueueWork();
     resetListQueue();
-    // Invalidate in-flight job polls (e.g. a correction resolving): without
-    // this a poll that completes after the reset passes the worker's
-    // generation check and writes trackMap + toasts into the dead session.
-    // Same call the server-switch reset makes; idempotent.
-    cancelAllJobPolling();
+    // Invalidate in-flight job polls (e.g. a correction resolving) AND drop
+    // the job registry: without the pair a poll that completes after the
+    // reset passes the worker's generation check and writes trackMap +
+    // toasts into the dead session, and leftover jobs keep the loading
+    // indicator alive for the next sign-in. cancelJobSession is the same
+    // paired call the server-switch reset makes; idempotent.
+    cancelJobSession();
     // Session-owned drawer seed dies with the native queue: a new session
     // must never paint the previous session's queue on first open.
     clearCachedQueueSnapshot();

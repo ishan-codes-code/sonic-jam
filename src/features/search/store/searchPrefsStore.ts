@@ -8,14 +8,22 @@ import {
   type HydrationState,
   type StoredRead,
 } from '../utils/hydration';
+import {
+  MAX_RECENT_ITEMS,
+  addRecentItem,
+  removeRecentEntry,
+} from '../utils/recents';
 
-// Search caches (recent songs + YouTube Music toggle) held synchronously in
-// memory so the search screen never renders an empty state first. Hydrated
-// once from AsyncStorage when the search tab page mounts; writes update
-// state synchronously and persist exactly as the old per-hook code did.
+// Search caches (mixed recents + YouTube Music toggle) held synchronously
+// in memory so the search screen never renders an empty state first.
+// Hydrated once from AsyncStorage when the search tab page mounts; writes
+// update state synchronously and persist exactly as the old per-hook code
+// did. Recents mix songs, albums and artists; identity is (type, id),
+// plus provider for artists — see utils/recents.ts. Persisted rows
+// without a type read as songs.
 
 const RECENT_SONGS_KEY = '@sonic_recent_songs';
-const MAX_RECENT_SONGS = 20; // can be adjusted via user settings
+const MAX_RECENT_SONGS = MAX_RECENT_ITEMS; // can be adjusted via user settings
 const YTM_SEARCH_ENABLED_KEY = '@sonic_search_ytm_enabled';
 
 type SearchPrefsState = {
@@ -23,7 +31,7 @@ type SearchPrefsState = {
   ytm: HydrationState<boolean>;
   hydrate: () => Promise<void>;
   addSong: (song: CleanedSearchResult) => Promise<void>;
-  removeSong: (id: string) => Promise<void>;
+  removeSong: (id: string, type?: string, source?: string) => Promise<void>;
   clearRecent: () => Promise<void>;
   setYtmEnabled: (enabled: boolean) => Promise<void>;
 };
@@ -92,8 +100,7 @@ export const useSearchPrefsStore = create<SearchPrefsState>((set, get) => ({
 
   addSong: async (song) => {
     const { recents } = get();
-    const filtered = recents.value.filter((item) => item.id !== song.id);
-    const updated = [song, ...filtered].slice(0, MAX_RECENT_SONGS);
+    const updated = addRecentItem(recents.value, song, MAX_RECENT_SONGS);
     set({ recents: applyUserValue(recents, updated) });
     try {
       await AsyncStorage.setItem(RECENT_SONGS_KEY, JSON.stringify(updated));
@@ -102,9 +109,9 @@ export const useSearchPrefsStore = create<SearchPrefsState>((set, get) => ({
     }
   },
 
-  removeSong: async (id) => {
+  removeSong: async (id, type, source) => {
     const { recents } = get();
-    const updated = recents.value.filter((item) => item.id !== id);
+    const updated = removeRecentEntry(recents.value, id, type, source);
     set({ recents: applyUserValue(recents, updated) });
     try {
       await AsyncStorage.setItem(RECENT_SONGS_KEY, JSON.stringify(updated));
@@ -114,13 +121,13 @@ export const useSearchPrefsStore = create<SearchPrefsState>((set, get) => ({
   },
 
   clearRecent: async () => {
+    const { recents } = get();
+    set({ recents: applyUserValue(recents, []) });
     try {
       await AsyncStorage.removeItem(RECENT_SONGS_KEY);
     } catch (e) {
       console.error('Failed to clear recent songs', e);
     }
-    const { recents } = get();
-    set({ recents: applyUserValue(recents, []) });
   },
 
   setYtmEnabled: async (enabled) => {
