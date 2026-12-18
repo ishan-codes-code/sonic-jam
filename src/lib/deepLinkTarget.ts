@@ -11,8 +11,11 @@
 // backend share-id contract (exactly 10 ASCII alphanumerics — the preview
 // screen re-validates anyway), while /song/<id> only needs a non-empty
 // segment because song validity also depends on the ?source= query the
-// resolver screen checks (it fails safe to /home with a toast). Anything
-// else — app screens, notification taps, garbage — records nothing.
+// resolver screen checks (it fails safe to /home with a toast). Remote
+// album links /collections/<id>?isRemote=true capture the same way (the
+// query must mark the album remote; plain /collections/<id> records
+// nothing). Anything else — app screens, notification taps, garbage —
+// records nothing.
 // --------------------------------------------------------------------------
 
 let pendingTarget: string | null = null;
@@ -72,9 +75,9 @@ function cleanSegment(segment: string): string | null {
 }
 
 /**
- * Map an incoming system URL onto the in-app link target (`/p/<id>` or
- * `/song/<id>`, query preserved), or null when the URL is not a playlist or
- * song link. Pure; never throws.
+ * Map an incoming system URL onto the in-app link target (`/p/<id>`,
+ * `/song/<id>`, or a remote album `/collections/<id>?isRemote=true`, query
+ * preserved), or null when the URL is none of those. Pure; never throws.
  */
 export function extractDeepLinkTarget(href: unknown): string | null {
   if (typeof href !== 'string') return null;
@@ -93,6 +96,13 @@ export function extractDeepLinkTarget(href: unknown): string | null {
     const id = cleanSegment(songMatch[1]);
     if (!id) return null;
     return `/song/${encodeURIComponent(id)}${split.query}`;
+  }
+  const albumMatch = /^\/collections\/([^/]+)$/.exec(path);
+  if (albumMatch) {
+    const id = cleanSegment(albumMatch[1]);
+    if (!id) return null;
+    if (!/(?:^|[?&])isRemote=true(?:&|$)/.test(split.query)) return null;
+    return `/collections/${encodeURIComponent(id)}${split.query}`;
   }
   return null;
 }

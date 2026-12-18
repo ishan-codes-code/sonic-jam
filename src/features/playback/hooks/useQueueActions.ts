@@ -89,6 +89,7 @@ export function useQueueActions(deps: {
           store.setError("Player setup failed");
           return;
         }
+        if (!isCurrent()) return;
 
         // Ticket before the resolve (resolves stay parallel): the insert
         // below awaits the previous ticket so taps land in tap order. The
@@ -118,6 +119,7 @@ export function useQueueActions(deps: {
         // manual inserts so quick taps land in tap order (newest first).
         const loadNext = async () => {
           await withQueueLock(async () => {
+            if (!isCurrent()) return;
             const currentIndex = await TrackPlayer.getActiveMediaItemIndex();
             if (currentIndex === null || currentIndex === undefined) {
               await TrackPlayer.addMediaItem(track as any);
@@ -131,6 +133,7 @@ export function useQueueActions(deps: {
         await prevTicket;
         try {
           await tryRebuild(loadNext);
+          if (!isCurrent()) return;
           if (!(await ensureNativeQueue(loadNext, isCurrent))) {
             console.warn(
               "[usePlayer] playNext: native queue still empty after recreate retries",
@@ -183,6 +186,7 @@ export function useQueueActions(deps: {
           store.setError("Player setup failed");
           return;
         }
+        if (!isCurrent()) return;
 
         // Ticket before the resolve (resolves stay parallel): the insert
         // below awaits the previous ticket so taps land in tap order. The
@@ -211,6 +215,7 @@ export function useQueueActions(deps: {
         // so quick taps queue up in tap order instead of colliding.
         const loadAppend = async () => {
           await withQueueLock(async () => {
+            if (!isCurrent()) return;
             const index = await findAddToQueueInsertIndex();
             const queue = await TrackPlayer.getQueue();
             if (index >= queue.length) {
@@ -230,6 +235,7 @@ export function useQueueActions(deps: {
         await prevTicket;
         try {
           await tryRebuild(loadAppend);
+          if (!isCurrent()) return;
           if (!(await ensureNativeQueue(loadAppend, isCurrent))) {
             console.warn(
               "[usePlayer] addToQueue: native queue still empty after recreate retries",

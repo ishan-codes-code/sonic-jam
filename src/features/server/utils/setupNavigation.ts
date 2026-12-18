@@ -49,8 +49,9 @@ export type SetupNavMethod = 'push' | 'replace';
 // Every href below is a registered route (see `src/app/`): setup screens in
 // the `(auth)` group, `/login` for unauthenticated users (`/login`, or
 // `/create-admin` right after setup), `/home` for the authenticated app
-// landing. The only dynamic href is a pending deep-link target (`/p/<id>` or
-// `/song/<id>`, captured by `extractDeepLinkTarget` in src/lib/deepLinkTarget.ts
+// landing. The only dynamic href is a pending deep-link target (`/p/<id>`,
+// `/song/<id>`, or `/collections/<id>?isRemote=true`, captured by
+// `extractDeepLinkTarget` in src/lib/deepLinkTarget.ts
 // — never a free-form string). Guards must never navigate anywhere else.
 export type SetupNavHref =
   | '/server-setup'

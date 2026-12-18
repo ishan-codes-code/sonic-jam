@@ -836,6 +836,12 @@
 > green, `tsc --noEmit` clean. Sections reconciled: api 3/734, app 29/1,213,
 > app-validations 7/1,062, library 27/2,541, playback 92/18,435, song 4/536.
 > Working tree: **378 files, 55,246 lines**. Re-baseline on commit.
+> Structural delta (fix/audit-fixes-batch-1 review fixes): behavior-only
+> edits — remote album `/collections/<id>?isRemote=true` capture through
+> login; stop-safe `isCurrent` checks in `playNext`/`addToQueue`; player
+> artwork at controls width (width − 56, 0.44H cap, 8% upward bias).
+> Sections reconciled: lib 7/498, playback 92/18,444. Working tree:
+> **378 files, 55,291 lines**. Re-baseline on commit.
 
 ## `src/api` — 3 files, 734 lines
 
@@ -908,7 +914,7 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 8 files, 521 lines
+## `src/lib` + `src/global.css` — 8 files, 557 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -917,8 +923,8 @@
 | `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
 | `src/lib/tabTransitions.test.ts` | 82 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
 | `src/lib/shareLinkBase.ts` | 7 | `SHARE_LINK_BASE` (neutral home for song + playlist share links) |
-| `src/lib/deepLinkTarget.ts` | 98 | Pending deep-link target: `/p/<id>` + `/song/<id>` extractor (https/sonic/bare forms, query preserved) + get/set/clear slot (neutral home for `+native-intent` capture and AuthGuard consume) |
-| `src/lib/deepLinkTarget.test.ts` | 123 | `node:test` (11): extractor matrix (forms, strict playlist id, song query, rejects, garbage) + slot round-trip |
+| `src/lib/deepLinkTarget.ts` | 108 | Pending deep-link target: `/p/<id>` + `/song/<id>` + remote `/collections/<id>?isRemote=true` extractor (https/sonic/bare forms, query preserved) + get/set/clear slot (neutral home for `+native-intent` capture and AuthGuard consume) |
+| `src/lib/deepLinkTarget.test.ts` | 149 | `node:test` (13): extractor matrix (forms, strict playlist id, song query, remote-album capture/rejects, garbage) + slot round-trip |
 | `src/global.css` | 59 | NativeWind global stylesheet entry (dark `--popover` 9% lightness) |
 
 ## `src/features/Toast` — 3 files, 314 lines
@@ -1126,7 +1132,7 @@
 | `src/features/miniplayer/hooks/useMiniplayerSwipe.ts` | 378 | UI-thread text-block swipe (next/previous; text-only follow + commit choreography, marquee pause, haptics) † |
 | `src/features/miniplayer/screens/MiniplayerScreen.tsx` | 317 | Persistent mini player (artwork crossfade + extracted-color background, marquee title/artist, toggle, playlist shortcut, swipe prev/next; progress bar owns its own position/duration subscription; geometry from `constants.ts`) |
 
-## `src/features/playback` — 92 files, 18,435 lines
+## `src/features/playback` — 92 files, 18,444 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1168,10 +1174,10 @@
 | `src/features/playback/api/recommendParams.test.ts` | 59 | `node:test` (3): limit default/passthrough, seed sent-only-when-set |
 | `src/features/playback/api/recommendationApi.ts` | 76 | `getRecommendations(limit?, seedSongId?)` mapping + silent `[]` on error (query via `recommendParams`) |
 | `src/features/playback/hooks/index.ts` | 2 | Re-exports `usePlayer`, `useSmartQueue` |
-| `src/features/playback/hooks/usePlayer.ts` | 436 | Playback command center (composition): setup helpers (`ensureSetup` → `setupPlayer` in-flight dedupe, no per-hook mutex/`tryRebuild`/`ensureNativeQueue`), single-song `play()` (song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio + keeps the live manual copy's track; stale loads touch nothing; superseded ops set no error/toast/pending-job; single plays replace list queues too and cancel in-flight radio work on replacement), `stop()` session reset (clears queue snapshot cache + hides lyrics view + cancels list work + `cancelJobSession()` (polling + jobs), preserves shuffle setting); composes `useQueueActions` + `usePlaylistPlayback` + `useListPlayback` + `useTransport` (delegates `toggleShuffle` by active mode), returns the same command surface |
+| `src/features/playback/hooks/usePlayer.ts` | 436 | Playback command center (composition): setup helpers (`ensureSetup` → `setupPlayer` in-flight dedupe — only the per-hook setup mutex was removed; `tryRebuild`/`ensureNativeQueue` remain, passed to useQueueActions), single-song `play()` (song tap inserts after active, kills session before tail trim (lock, rechecked), restarts anchored radio; resume retries radio + keeps the live manual copy's track; stale loads touch nothing; superseded ops set no error/toast/pending-job; single plays replace list queues too and cancel in-flight radio work on replacement), `stop()` session reset (clears queue snapshot cache + hides lyrics view + cancels list work + `cancelJobSession()` (polling + jobs), preserves shuffle setting); composes `useQueueActions` + `usePlaylistPlayback` + `useListPlayback` + `useTransport` (delegates `toggleShuffle` by active mode), returns the same command surface |
 | `src/features/playback/hooks/usePlaylistPlayback.ts` | 702 | Playlist playback (split from `usePlayer`): on-demand `playPlaylist` (POST /song/play per pending track, resolve-ahead window in the background, pending-job pointer via `onJob`; shuffle-aware starts, delayed/nothing-ready mid-load shuffle apply; superseded starts set no error/toast/pending-job; replaces list queues; cancels in-flight radio work; rows recorded for handoff exclusions) + pipeline-joining `skipToPlaylistIndex` (identity taps + tap reshuffle, fresh setting read, window re-aimed per path) + app-owned `toggleShuffle` (move-only reorder via `playlistReorder`, empty-queue order republish, window re-aimed); owns production pending-track deps (incl. handoff re-checks on joinable/failure) |
 | `src/features/playback/hooks/useListPlayback.ts` | 589 | List playback (albums/remote/mixes): `playList` (start-first resolve + fallbacks, windowed background resolves in current play order, delayed mid-load shuffle apply; superseded starts stay silent; cancels in-flight radio work; rows recorded for handoff exclusions) + pipeline-joining `skipToListIndex` (tap planner + tap reshuffle + window top-up) + `toggleListShuffle` (move-only reorder via the shared core + window top-up) |
-| `src/features/playback/hooks/useQueueActions.ts` | 316 | Manual queue actions (split from `usePlayer`): `playNext`/`addToQueue` (ticket-ordered inserts under `queueLock`, unique manual mediaIds) + identity removals (`removeFromQueue`, `removeFromQueueBySongId`) |
+| `src/features/playback/hooks/useQueueActions.ts` | 322 | Manual queue actions (split from `usePlayer`): `playNext`/`addToQueue` (ticket-ordered inserts under `queueLock`, unique manual mediaIds; `isCurrent` checks keep stopped actions silent at setup/insert/rebuild) + identity removals (`removeFromQueue`, `removeFromQueueBySongId`) |
 | `src/features/playback/hooks/useTransport.ts` | 162 | Transport (split from `usePlayer`): pause/resume (dead-player recreate)/seek (immediate commit, boolean landed)/skips (next/previous/previous-item/index)/repeat toggle/sleep-timer sync |
 | `src/features/playback/hooks/useProgressSyncAuth.ts` | 61 | Native progress-sync header auth (`setProgressSyncToken` + mount/foreground history-sync hook; no logout effect — session ends clear directly) |
 | `src/features/playback/hooks/useSmartQueue.ts` | 26 | Transition listener + `loadRecommendations()` trigger |
@@ -1180,7 +1186,7 @@
 | `src/features/playback/hooks/useSkipNextState.ts` | 56 | Live next availability (queue/repeat/radio/list subscriptions, tick-free, optimistic default) |
 | `src/features/playback/hooks/useSkipPreviousState.ts` | 47 | Live previous availability, recomputes on the published active index |
 | `src/features/playback/hooks/useColorPrewarm.ts` | 101 | Idle artwork-color warm + snapshot write-through, store-index reconcile |
-| `src/features/playback/screens/PlayerScreen.tsx` | 250 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized; prewarms the queue snapshot; Share/Lyrics/Queue footer + shared-value artwork↔lyrics hero crossfade over a locked flex-1 hero whose measured height caps the artwork, hardware-textured artwork layer; passes lyricsVisible + artworkUri to controls) |
+| `src/features/playback/screens/PlayerScreen.tsx` | 254 | Full player screen composition (memoized, shallow store select; info drawer opens dynamically sized; prewarms the queue snapshot; Share/Lyrics/Queue footer + shared-value artwork↔lyrics hero crossfade over a locked flex-1 hero whose measured height caps the artwork (8% upward lift bias), hardware-textured artwork layer; passes lyricsVisible + artworkUri to controls) |
 | `src/features/playback/services/index.ts` | 46 | Service barrel (named exports, incl. playlist pending-track pipelines + window top-up + play-order setter/chain + song-tap trim + list cancel/reset) |
 | `src/features/playback/services/jobResolver.ts` | 17 | `resolveJob()` abstraction over polling (passes expected generation + owner abort through) |
 | `src/features/playback/services/jobCancellation.ts` | 21 | Shared `JobPollingCancelledError` + predicate (zero imports; re-exported by the poller) |
@@ -1210,7 +1216,7 @@
 | `src/features/playback/components/FixSongDrawer.tsx` | 216 | "Wrong song?" correction form: back button to info drawer, keyboard-safe URL input, live ID validation, amber replace action, typed result handling |
 | `src/features/playback/components/PlaybackSync.tsx` | 334 | Foreground native→store sync + generation-guarded error recovery + transition handling (smart radio + list handoff hooks) + foreground resync + `resetPlaybackRecovery()` |
 | `src/features/playback/components/PlaybackLoadingIndicator.tsx` | 73 | Circular/job progress loading indicators † |
-| `src/features/playback/components/PlayerArtwork.tsx` | 127 | Hero artwork ~9% larger, sized min(1.09×(width−56), 0.46H) and capped by the measured hero height (`maxSize` prop) so tight layouts shrink it instead of overflowing, with eased pause-scale timing (inner UI-thread view, loading counts as playing, shadow on static outer, Android HW texture) |
+| `src/features/playback/components/PlayerArtwork.tsx` | 126 | Hero artwork sized min(width−56, 0.44H) aligned with the controls column and capped by the measured hero height (`maxSize` prop) so tight layouts shrink it instead of overflowing, with eased pause-scale timing (inner UI-thread view, loading counts as playing, shadow on static outer, Android HW texture) |
 | `src/features/playback/components/PlayerBackground.tsx` | 129 | Crossfading gradient background (blurred artwork backdrop + readability overlay) † |
 | `src/features/playback/components/BlurredBackdrop.tsx` | 75 | 32px blurred artwork @0.75 over the wash (hardware-textured layer, kill switch, onError unmount, instant under reduce motion) |
 | `src/features/playback/components/PlayerControls.tsx` | 367 | Transport controls (marquee meta paused in lyrics mode with entering-only song fade, lyrics-mode artwork thumbnail, seek, play crossfade, availability-aware next, timing buttons, edge-aligned outer buttons, always-Repeat glyph; active state = accent + 2.25 stroke + selected) |

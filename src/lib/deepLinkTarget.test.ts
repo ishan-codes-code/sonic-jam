@@ -66,6 +66,32 @@ describe('extractDeepLinkTarget', () => {
     );
   });
 
+  test('remote album links map to /collections/<id> with the query preserved', () => {
+    assert.equal(
+      extractDeepLinkTarget(
+        'https://music-sonic.vercel.app/collections/123?isRemote=true',
+      ),
+      '/collections/123?isRemote=true',
+    );
+    assert.equal(
+      extractDeepLinkTarget('sonic://collections/123?isRemote=true'),
+      '/collections/123?isRemote=true',
+    );
+    assert.equal(
+      extractDeepLinkTarget('/collections/123?isRemote=true'),
+      '/collections/123?isRemote=true',
+    );
+  });
+
+  test('non-remote album links record nothing', () => {
+    assert.equal(extractDeepLinkTarget('/collections/123'), null);
+    assert.equal(
+      extractDeepLinkTarget('/collections/123?isRemote=false'),
+      null,
+    );
+    assert.equal(extractDeepLinkTarget('/collections/'), null);
+  });
+
   test('empty song segments record nothing', () => {
     assert.equal(extractDeepLinkTarget('/song/'), null);
     assert.equal(extractDeepLinkTarget('/song'), null);

@@ -57,6 +57,11 @@
   `SHARE_LINK_BASE`; `shouldSkipRefresh` also skips `/auth/refresh` 401s (`isRefreshRequest`);
   `OTAUpdateScreen` clears `fakeProgressInterval` in a `finally` and on unmount. Suites 895 green,
   `tsc --noEmit` clean. Re-baseline the commit hash on commit.
+- Structural delta (fix/audit-fixes-batch-1 review fixes): behavior-only edits, no files
+  added/moved — remote album links (`/collections/<id>?isRemote=true`) captured as pending
+  deep-link targets so they survive login; stop-safe `isCurrent` checks in manual queue
+  actions (`playNext`/`addToQueue`); player artwork sized to the controls column
+  (width − 56, 0.44H cap, 8% upward bias in the hero). Re-baseline on commit.
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.
@@ -1393,16 +1398,16 @@ layout constants (import-free leaf).
 | `src/features/library` | 27 | 2,541 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 92 | 18,435 |
+| `src/features/playback` | 92 | 18,444 |
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 88 |
 | `src/features/search` | 31 | 2,232 |
 | `src/features/server` | 40 | 13,309 |
 | `src/features/settings` | 5 | 487 |
 | `src/features/song` | 4 | 536 |
-| `src/lib` | 7 | 462 |
+| `src/lib` | 7 | 498 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **378** | **55,246** |
+| **Total** | **378** | **55,291** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),
