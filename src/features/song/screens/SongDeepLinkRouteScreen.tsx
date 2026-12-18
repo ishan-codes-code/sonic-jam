@@ -3,7 +3,7 @@ import { searchYtm } from '@/features/search/api/ytmSearch.api';
 import { buildPlayPayload } from '@/features/search/utils/playPayload';
 import { isValidShareId, type ShareSource } from '../utils/shareLink';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -107,6 +107,7 @@ export default function SongDeepLinkRoute() {
   const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
   const { play } = usePlayer();
   const router = useRouter();
+  const pathname = usePathname();
 
   // Latest params for the stable callbacks below: the focus callback must
   // not depend on the params (a changed callback re-fires while focused).
@@ -114,12 +115,19 @@ export default function SongDeepLinkRoute() {
   paramsRef.current = { id, source };
   const linkKey = `${source ?? ''}|${typeof id === 'string' ? id : ''}`;
 
+  // Latest pathname for the post-commit fallback: read at resolution time,
+  // not from a stale closure.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+
   // Attempt lifecycle. Every start supersedes the previous attempt: the
   // generation bump makes its continuations silent and the abort cancels
   // its fetch. `inFlightKey` dedupes the mount/focus double-fire (and
   // StrictMode re-invocation, whose cleanup supersedes before re-running).
   // `committed` marks that this attempt already navigated to /player, so
-  // the blur from that very navigation cannot cancel its track await.
+  // the blur from that very navigation cannot cancel its track await. The
+  // in-flight key clears at commit (not after the track await) so tapping
+  // the same link again while play() resolves can start a fresh attempt.
   const generationRef = useRef(0);
   const inFlightKeyRef = useRef<string | null>(null);
   const committedRef = useRef(false);
@@ -157,6 +165,14 @@ export default function SongDeepLinkRoute() {
       router.replace('/home');
     }
 
+    // A failed play leaves /home underneath /player: dismiss the player
+    // only if it is still showing — never yank a user who moved on.
+    function dismissPlayerIfShowing() {
+      if (pathnameRef.current === '/player' && router.canGoBack()) {
+        router.back();
+      }
+    }
+
     void (async () => {
       try {
         // ── 1. Validate ─────────────────────────────────────────────────
@@ -179,12 +195,13 @@ export default function SongDeepLinkRoute() {
           // Home tab first, player pushed over it: Back from /player then
           // lands on /home, never back on this resolver.
           committedRef.current = true;
+          inFlightKeyRef.current = null;
           router.replace('/home');
           router.push('/player');
 
           const track = await trackPromise;
           if (!track && isCurrent()) {
-            router.replace('/home');
+            dismissPlayerIfShowing();
           }
           return;
         }
@@ -206,12 +223,13 @@ export default function SongDeepLinkRoute() {
         const trackPromise = play(buildPlayPayload(row));
 
         committedRef.current = true;
+        inFlightKeyRef.current = null;
         router.replace('/home');
         router.push('/player');
 
         const track = await trackPromise;
         if (!track && isCurrent()) {
-          router.replace('/home');
+          dismissPlayerIfShowing();
         }
       } catch (error: any) {
         // Superseded/aborted attempts stay silent — never toast over a
