@@ -82,6 +82,9 @@ export const PlayerScreen = React.memo(() => {
     const lyricsHeroStyle = useAnimatedStyle(() => ({
         opacity: lyricsOpacity.value,
     }));
+    // Optical-centre bias: bottom padding on the centered artwork layer
+    // lifts it by liftPad/2 without crowding the header (0 until measured).
+    const liftPad = Math.round(heroHeight * 0.08);
 
     const artworkUri = useMemo(() => songArtworkUri(currentSong), [currentSong]);
 
@@ -151,9 +154,10 @@ export const PlayerScreen = React.memo(() => {
                 {/* Locked flex-1 hero height (no artwork-mode 50% cap): the
                     area never changes size between modes, so artwork and
                     controls never jump vertically on toggle. The measured
-                    hero height caps the artwork (padded 8px top/bottom) so
-                    a tight hero — small phone, large system font — shrinks
-                    the artwork instead of overflowing into the controls. */}
+                    hero height caps the artwork (hero minus the upward
+                    lift and a top gap) so a tight hero — small phone,
+                    large system font — shrinks the artwork instead of
+                    overflowing into the controls. */}
                 <View
                     className="flex-1 justify-center"
                     onLayout={(event) => {
@@ -164,7 +168,7 @@ export const PlayerScreen = React.memo(() => {
                     }}
                 >
                     <Animated.View
-                        style={[StyleSheet.absoluteFill, artworkHeroStyle, { justifyContent: 'center' }]}
+                        style={[StyleSheet.absoluteFill, artworkHeroStyle, { justifyContent: 'center', paddingBottom: liftPad }]}
                         renderToHardwareTextureAndroid
                         pointerEvents={lyricsVisible ? 'none' : 'auto'}
                         accessibilityElementsHidden={lyricsVisible}
@@ -174,7 +178,7 @@ export const PlayerScreen = React.memo(() => {
                             artworkUri={artworkUri}
                             maxSize={
                                 heroHeight > 0
-                                    ? Math.max(0, heroHeight - 16)
+                                    ? Math.max(0, heroHeight - liftPad - 24)
                                     : undefined
                             }
                         />

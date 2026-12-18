@@ -46,6 +46,22 @@
   clear moved from `stop()` to AuthGuard's unauthenticated branch (sign-out +
   server switch via `resetAuth()` only, not Clear cache / admin storage resets /
   first server setup). Re-baseline the commit hash on commit.
+- Structural delta (fix/song-deep-link-reentry + fix/audit-fixes-batch-1, on `a09ee92`): behavior-only
+  edits, no files added/moved/renamed — `/song/[id]` resolver remounts on the `source|id` route key
+  with an attempt lifecycle (generation + abort, in-flight key cleared at commit) and focus re-entry
+  for same-link reopens, home-tab-first `/player` push so Back never re-triggers resolution (failed
+  plays dismiss `/player` only while it is showing); `addSongToPlaylistMutation` +
+  `deletePlaylistMutation` also invalidate `["collection", playlistId, false]` +
+  `["playlistIdsBySong", …]`; `usePlayer` drops the per-hook `isSettingUp` mutex in favor of
+  `playerSetup.ts` module-level in-flight deduplication; `HorizontalSongCard` album share builds on
+  `SHARE_LINK_BASE`; `shouldSkipRefresh` also skips `/auth/refresh` 401s (`isRefreshRequest`);
+  `OTAUpdateScreen` clears `fakeProgressInterval` in a `finally` and on unmount. Suites 895 green,
+  `tsc --noEmit` clean. Re-baseline the commit hash on commit.
+- Structural delta (fix/audit-fixes-batch-1 review fixes): behavior-only edits, no files
+  added/moved — remote album links (`/collections/<id>?isRemote=true`) captured as pending
+  deep-link targets so they survive login; stop-safe `isCurrent` checks in manual queue
+  actions (`playNext`/`addToQueue`); player artwork sized to the controls column
+  (width − 56, 0.44H cap, 8% upward bias in the hero). Re-baseline on commit.
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.
@@ -1366,12 +1382,12 @@ layout constants (import-free leaf).
 
 | Area | Files | Lines |
 |------|------:|------:|
-| `src/api` | 3 | 707 |
-| `src/app` | 29 | 1,204 |
+| `src/api` | 3 | 734 |
+| `src/app` | 29 | 1,213 |
 | `src/components` | 24 | 2,584 |
 | `src/features/Toast` | 3 | 314 |
 | `src/features/about` | 2 | 142 |
-| `src/features/app-validations` | 7 | 1,051 |
+| `src/features/app-validations` | 7 | 1,062 |
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,031 |
@@ -1379,19 +1395,19 @@ layout constants (import-free leaf).
 | `src/features/drawer` | 5 | 272 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
-| `src/features/library` | 27 | 2,531 |
+| `src/features/library` | 27 | 2,541 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 92 | 18,441 |
+| `src/features/playback` | 92 | 18,444 |
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 88 |
 | `src/features/search` | 31 | 2,232 |
 | `src/features/server` | 40 | 13,309 |
 | `src/features/settings` | 5 | 487 |
-| `src/features/song` | 4 | 434 |
-| `src/lib` | 7 | 462 |
+| `src/features/song` | 4 | 536 |
+| `src/lib` | 7 | 498 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **378** | **55,078** |
+| **Total** | **378** | **55,291** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),

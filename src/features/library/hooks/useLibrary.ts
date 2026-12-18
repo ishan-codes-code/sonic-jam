@@ -27,8 +27,12 @@ export function useLibrary() {
 
   const deletePlaylistMutation = useMutation({
     mutationFn: libraryApi.deletePlaylist,
-    onSuccess: () => {
+    onSuccess: (_, playlistId) => {
       queryClient.invalidateQueries({ queryKey: ["userPlaylists"] });
+      queryClient.invalidateQueries({
+        queryKey: ["collection", playlistId, false],
+      });
+      queryClient.invalidateQueries({ queryKey: ["playlistIdsBySong"] });
     },
   });
 
@@ -55,11 +59,17 @@ export function useLibrary() {
 
   const addSongToPlaylistMutation = useMutation({
     mutationFn: libraryApi.addSongToPlaylist,
-    onSuccess: (_, { playlistId }) => {
+    onSuccess: (_, { playlistId, songId }) => {
       queryClient.invalidateQueries({
         queryKey: ["playlistSongs", playlistId],
       });
       queryClient.invalidateQueries({ queryKey: ["userPlaylists"] });
+      queryClient.invalidateQueries({
+        queryKey: ["collection", playlistId, false],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["playlistIdsBySong", songId],
+      });
     },
   });
 

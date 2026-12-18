@@ -12,13 +12,12 @@ import Animated, {
 import { usePlaybackStore } from '@/features/playback';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-// ~9% larger than the previous min(width-56, 0.42H) box, still square.
-// PlayerScreen additionally caps the size by the measured hero height
-// (maxSize prop) so the title, progress bar and controls keep their room
-// on small phones / large system fonts instead of the artwork
-// overflowing the hero slice into them.
-const ARTWORK_WIDTH_SIZE = (SCREEN_WIDTH - 56) * 1.09;
-const ARTWORK_HEIGHT_CAP = SCREEN_HEIGHT * 0.46;
+// Width aligned with PlayerControls' px-7 column (28px each side), so the
+// artwork edges line up with the title/progress/controls; the height cap
+// here and PlayerScreen's measured-hero maxSize keep it from crowding the
+// controls on small phones / large system fonts. Still square.
+const ARTWORK_WIDTH_SIZE = SCREEN_WIDTH - 56;
+const ARTWORK_HEIGHT_CAP = SCREEN_HEIGHT * 0.44;
 
 // Soft neutral shadow: dark and low-opacity for edge separation without a
 // halo. Explicit geometry (no tailwind shadow class) so both platforms get

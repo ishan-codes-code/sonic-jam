@@ -21,6 +21,7 @@ import {
   isHistoryTokenRequest,
   isLoginRequest,
   isLyricsRequest,
+  isRefreshRequest,
   isSharedPlaylistRequest,
   isSharingErrorCode,
   isSignupRequest,
@@ -41,6 +42,17 @@ describe('request matching', () => {
     assert.equal(isLoginRequest('/auth/signup'), false);
     assert.equal(isLoginRequest('/auth/refresh'), false);
     assert.equal(isLoginRequest('/auth/me'), false);
+  });
+
+  test('matches refresh relatively and absolutely', () => {
+    assert.equal(isRefreshRequest('/auth/refresh'), true);
+    assert.equal(
+      isRefreshRequest('https://sonic.example.com/auth/refresh'),
+      true,
+    );
+    assert.equal(isRefreshRequest(undefined), false);
+    assert.equal(isRefreshRequest('/auth/login'), false);
+    assert.equal(isRefreshRequest('/auth/me'), false);
   });
 
   test('matches signup relatively and absolutely', () => {
@@ -90,9 +102,16 @@ describe('401 refresh skip', () => {
     );
   });
 
+  test('refresh 401s skip refresh so the interceptor never refreshes twice', () => {
+    assert.equal(shouldSkipRefresh('/auth/refresh'), true);
+    assert.equal(
+      shouldSkipRefresh('https://sonic.example.com/auth/refresh'),
+      true,
+    );
+  });
+
   test('every other 401 still refreshes', () => {
     assert.equal(shouldSkipRefresh('/auth/me'), false);
-    assert.equal(shouldSkipRefresh('/auth/refresh'), false);
     assert.equal(shouldSkipRefresh('/auth/signup'), false);
     assert.equal(shouldSkipRefresh('/admin/users'), false);
     assert.equal(shouldSkipRefresh('/playlists'), false);

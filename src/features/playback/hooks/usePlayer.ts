@@ -1,5 +1,5 @@
 import TrackPlayer from "@rntp/player";
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { recreatePlayer, setupPlayer } from "../services/playerSetup";
 import { waitForNativeQueue } from "../services/nativeSync";
 import { resolveStream } from "../api/playbackApi";
@@ -53,8 +53,6 @@ import { useTransport } from "./useTransport";
 // services/playlistPendingService.ts — never per-hook copies.
 
 export function usePlayer() {
-  const isSettingUp = useRef(false);
-
   // Monotonic play-op id lives in services/queueLock.ts (module-level,
   // shared by every caller): play()/playPlaylist()/stop() bump it so a
   // newer op (or stop) invalidates in-flight retry loops anywhere.
@@ -63,15 +61,11 @@ export function usePlayer() {
   const getStore = () => usePlaybackStore.getState();
 
   // ── Setup ────────────────────────────────────────────────────────
+  // setupPlayer() deduplicates concurrent calls itself (module-level
+  // in-flight promise in playerSetup.ts), so every caller awaits the same
+  // setup instead of failing fast while another hook instance sets up.
   const ensureSetup = useCallback(async (): Promise<boolean> => {
-    if (isSettingUp.current) return false;
-    try {
-      isSettingUp.current = true;
-      const ok = await setupPlayer();
-      return ok;
-    } finally {
-      isSettingUp.current = false;
-    }
+    return await setupPlayer();
   }, []);
 
   // ── Helper: Swallowed loader ───────────────────────────────────
