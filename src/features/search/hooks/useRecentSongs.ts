@@ -5,7 +5,7 @@ import { useSearchPrefsStore } from '../store/searchPrefsStore';
 type UseRecentSongsReturn = {
   recentSongs: CleanedSearchResult[];
   addSong: (song: CleanedSearchResult) => Promise<void>;
-  removeSong: (id: string, type?: string) => Promise<void>;
+  removeSong: (id: string, type?: string, source?: string) => Promise<void>;
   clearRecent: () => Promise<void>;
 };
 

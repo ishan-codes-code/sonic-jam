@@ -4,7 +4,7 @@ import { resetPlaybackRecovery } from '@/features/playback/components/PlaybackSy
 import { setProgressSyncToken } from '@/features/playback/hooks/useProgressSyncAuth';
 import { recreatePlayer } from '@/features/playback/services/playerSetup';
 import { cancelPlaylistResolution } from '@/features/playback/services/playlistPendingService';
-import { cancelAllJobPolling } from '@/features/playback/services/pollingResolver';
+import { cancelJobSession } from '@/features/playback/services/pollingResolver';
 import {
   cancelSmartQueueWork,
   resetSmartQueueRadio,
@@ -13,7 +13,6 @@ import {
   cancelListQueueWork,
   resetListQueue,
 } from '@/features/playback/services/listQueueService';
-import { useJobStore } from '@/features/playback/store/useJobStore';
 import type { QueryClient } from '@tanstack/react-query';
 import { clearAllHomeSections } from '@/features/home/utils/homeSectionStorage';
 import { useServerStore } from '../store/serverStore';
@@ -49,13 +48,15 @@ export async function performServerSwitch(
   //    in-flight token refreshes see the bumped session generation and skip
   //    every write to the new session).
   invalidateSession();
-  cancelAllJobPolling();
+  // Paired polling cancel + job-registry clear (the same helper stop()
+  // uses on sign-out, so the pairing cannot drift between resets). Search
+  // recents ride along via the stopPlayback() call in step 2.
+  cancelJobSession();
   cancelPlaylistResolution();
   cancelSmartQueueWork();
   resetSmartQueueRadio();
   cancelListQueueWork();
   resetListQueue();
-  useJobStore.getState().clearJobs();
   resetPlaybackRecovery();
 
   // 2. Stop playback via the same path AuthGuard uses on logout

@@ -25,16 +25,33 @@ export function HeaderMenu() {
   const router = useRouter();
   const { logout } = useAuth();
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutPending, setSignOutPending] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   // The item press closes the dropdown (closeOnPress); the dialog opens
   // in its place.
   const handleSignOutPress = useCallback(() => {
+    setSignOutError(null);
     setSignOutOpen(true);
   }, []);
 
-  const handleSignOut = useCallback(() => {
-    setSignOutOpen(false);
-    void logout();
+  // The dialog stays open (pending-locked) while logout runs: success
+  // closes it; a token-removal failure rejects with the session intact,
+  // so the dialog swaps its description for the failure and Sign out can
+  // be retried in place.
+  const handleSignOut = useCallback(async () => {
+    setSignOutPending(true);
+    setSignOutError(null);
+    try {
+      await logout();
+      setSignOutOpen(false);
+    } catch (err) {
+      setSignOutError(
+        err instanceof Error ? err.message : "Couldn't sign out. Please try again.",
+      );
+    } finally {
+      setSignOutPending(false);
+    }
   }, [logout]);
 
   return (
@@ -91,11 +108,18 @@ export function HeaderMenu() {
     <ConfirmDialog
       open={signOutOpen}
       title="Sign out"
-      description="You'll be signed out on this device and need to sign in again."
+      description={
+        signOutError ??
+        "You'll be signed out on this device and need to sign in again."
+      }
       confirmLabel="Sign out"
       destructive
+      isPending={signOutPending}
       onOpenChange={(dialogOpen) => {
-        if (!dialogOpen) setSignOutOpen(false);
+        if (!dialogOpen) {
+          setSignOutOpen(false);
+          setSignOutError(null);
+        }
       }}
       onConfirm={handleSignOut}
     />

@@ -50,6 +50,7 @@ export default function SearchScreen() {
     const [searchType, setSearchType] = useState<SearchEntity>('song');
     const queryRef = useRef('');
     queryRef.current = localQuery;
+    const searchInputRef = useRef<TextInput>(null);
     const router = useRouter();
     const { ytmEnabled } = useYtmSearchEnabled();
     const { data: results = [], isLoading, error } = useSearchQuery(localQuery, ytmEnabled ? 'ytm' : 'itunes', searchType);
@@ -127,11 +128,17 @@ export default function SearchScreen() {
 
     // Android dismisses the keyboard with the system back/down button
     // without blurring the input, so a hidden keyboard also clears focus
-    // (chips then stay only while a query is active). Tapping a chip keeps
+    // (chips then stay only while a query is active). Blurring for real —
+    // not just flipping local state — matters: the input must actually
+    // lose focus or the next tap never fires onFocus and the chips stay
+    // hidden on an empty query. Blur touches neither the typed query nor
+    // the Android-back handler below (back with a query still clears it
+    // and is consumed before the keyboard hides). Tapping a chip keeps
     // the keyboard up, so taps are unaffected.
     useEffect(() => {
         if (!isSearchFocused) return;
         const subscription = Keyboard.addListener('keyboardDidHide', () => {
+            searchInputRef.current?.blur();
             setIsSearchFocused(false);
         });
         return () => subscription.remove();
@@ -179,8 +186,9 @@ export default function SearchScreen() {
     }, [results]);
 
     // ─── FlatList callbacks — all stable, zero inline arrows in JSX ───────────
-    // Keyed by type + id: results are single-entity per query, but Recents
-    // mixes songs/albums/artists whose ids can collide across types.
+    // Keyed by recentItemKey (type + id, plus provider for artists):
+    // results are single-entity per query, but Recents mixes
+    // songs/albums/artists whose ids can collide across types/catalogs.
     const keyExtractor = useCallback((item: CleanedSearchResult) => recentItemKey(item), []);
 
     const getItemLayout = useCallback((_: any, index: number) => ({
@@ -208,7 +216,7 @@ export default function SearchScreen() {
     ), [handleSongPlay, handleAlbumPress, handleArtistPress, handlePlayNext, handleAddToQueue]);
 
     const removeRecentItem = useCallback((item: CleanedSearchResult) => (
-        removeSong(item.id, effectiveRecentType(item))
+        removeSong(item.id, effectiveRecentType(item), item.source)
     ), [removeSong]);
 
     // Recents render by entity type; legacy rows without a type are songs.
@@ -247,6 +255,7 @@ export default function SearchScreen() {
                 <View className="flex-row items-center bg-[#282828] h-11 rounded-xl px-3">
                     <Search size={18} color="#9ca3af" />
                     <TextInput
+                        ref={searchInputRef}
                         value={localQuery}
                         onChangeText={handleQueryChange}
                         onFocus={handleSearchFocus}

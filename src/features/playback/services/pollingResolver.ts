@@ -25,6 +25,19 @@ export function cancelAllJobPolling(): void {
 }
 
 /**
+ * Session-end job reset: invalidate in-flight polls AND drop the job
+ * registry together. Paired here so the sign-out path (usePlayer stop)
+ * and the server-switch reset (performServerSwitch) can never cancel
+ * polling without clearing jobs (or the reverse) — a late poll write
+ * must never resurrect a job into the next session. Never throws
+ * (clearJobs is a plain zustand set).
+ */
+export function cancelJobSession(): void {
+  cancelAllJobPolling();
+  useJobStore.getState().clearJobs();
+}
+
+/**
  * Current polling generation. Stream resolution captures this BEFORE its
  * initial `/songs/play` request and passes it back into pollJobStatus(), so a
  * pre-poll response that arrives after a server switch is rejected instead of

@@ -29,6 +29,14 @@
   Search song taps dismiss the keyboard + album/artist memo compares `onRemove` presence;
   ContinueListeningCard whole-card tap; AuthGuard logout clears the full query cache.
   Suites 887 green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
+- Structural delta (fix/ui-ux-batch-1 review fixes, on `2deb16c`): behavior-only
+  edits, no files added/moved — session cleanup pairs the job-polling cancel with
+  `clearJobs()` via `cancelJobSession()` (sign-out `stop()` + server switch) and
+  clears search recents at session end; `logout` rejects with the session kept
+  when token removal fails (both sign-out dialogs show the failure + retry);
+  Search blurs the input on `keyboardDidHide`; artist recents keyed by
+  (type, provider, id); player artwork ~9% larger capped by measured hero height.
+  893 tests green, `tsc --noEmit` clean. Re-baseline the commit hash on commit.
 - Structural delta (uncommitted, 2026-11-21): +`src/features/server/` slice (7 files, 598 lines)
   plus `ServerGuard` in `src/app/_layout.tsx` (+39), runtime URL support in `src/api/apiClient.ts`
   (+20), lazy config in `playerSetup.ts` (+5). Working tree: **190 files, 16,517 lines**.

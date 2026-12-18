@@ -12,9 +12,13 @@ import Animated, {
 import { usePlaybackStore } from '@/features/playback';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-// Edges align with PlayerControls' px-7 (28px) column; the height cap keeps
-// artwork from crowding the controls on shorter screens.
-const ARTWORK_SIZE = Math.min(SCREEN_WIDTH - 56, SCREEN_HEIGHT * 0.42);
+// ~9% larger than the previous min(width-56, 0.42H) box, still square.
+// PlayerScreen additionally caps the size by the measured hero height
+// (maxSize prop) so the title, progress bar and controls keep their room
+// on small phones / large system fonts instead of the artwork
+// overflowing the hero slice into them.
+const ARTWORK_WIDTH_SIZE = (SCREEN_WIDTH - 56) * 1.09;
+const ARTWORK_HEIGHT_CAP = SCREEN_HEIGHT * 0.46;
 
 // Soft neutral shadow: dark and low-opacity for edge separation without a
 // halo. Explicit geometry (no tailwind shadow class) so both platforms get
@@ -36,9 +40,20 @@ const RESUME_DURATION = 260;
 interface PlayerArtworkProps {
     artworkUri: string | null;
     animatedStyle?: any;
+    /** Available hero height (already padded by the caller). The artwork
+     *  shrinks to fit a tight hero instead of overflowing it. */
+    maxSize?: number;
 }
 
-export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, animatedStyle }: PlayerArtworkProps) {
+export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, animatedStyle, maxSize }: PlayerArtworkProps) {
+    const artworkSize = Math.max(
+        0,
+        Math.min(
+            ARTWORK_WIDTH_SIZE,
+            ARTWORK_HEIGHT_CAP,
+            maxSize ?? Number.POSITIVE_INFINITY,
+        ),
+    );
     // Loading/buffering counts as playing so the artwork never flickers
     // mid-resolve. Narrow selector inside this component only.
     const playingLike = usePlaybackStore(
@@ -79,7 +94,7 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
             <Animated.View
                 className="absolute rounded-2xl bg-zinc-900"
                 style={[
-                    { width: ARTWORK_SIZE, height: ARTWORK_SIZE },
+                    { width: artworkSize, height: artworkSize },
                     scaleStyle,
                     NEUTRAL_SHADOW_STYLE,
                 ]}
@@ -90,7 +105,7 @@ export const PlayerArtwork = React.memo(function PlayerArtwork({ artworkUri, ani
             <Animated.View style={scaleStyle} renderToHardwareTextureAndroid>
                 <View
                     className="overflow-hidden rounded-2xl bg-zinc-900"
-                    style={{ width: ARTWORK_SIZE, height: ARTWORK_SIZE }}
+                    style={{ width: artworkSize, height: artworkSize }}
                 >
                     {artworkUri ? (
                         <Image

@@ -12,15 +12,31 @@ import AnimatedPressable from '@/components/AnimatedPressable';
 export function ProfileScreen() {
   const { user, logout } = useAuth();
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutPending, setSignOutPending] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
   const initial = (user?.name?.trim().charAt(0) || '?').toUpperCase();
 
-  const handleSignOut = useCallback(() => {
-    setSignOutOpen(false);
-    void logout();
+  // The dialog stays open (pending-locked) while logout runs: success
+  // closes it; a token-removal failure rejects with the session intact,
+  // so the dialog swaps its description for the failure and Sign Out can
+  // be retried in place.
+  const handleSignOut = useCallback(async () => {
+    setSignOutPending(true);
+    setSignOutError(null);
+    try {
+      await logout();
+      setSignOutOpen(false);
+    } catch (err) {
+      setSignOutError(
+        err instanceof Error ? err.message : "Couldn't sign out. Please try again.",
+      );
+    } finally {
+      setSignOutPending(false);
+    }
   }, [logout]);
 
   return (
@@ -57,7 +73,10 @@ export function ProfileScreen() {
 
         {/* Sign out (confirmation first) */}
         <AnimatedPressable
-          onPress={() => setSignOutOpen(true)}
+          onPress={() => {
+            setSignOutError(null);
+            setSignOutOpen(true);
+          }}
           accessibilityRole="button"
           accessibilityLabel="Sign out"
           className="flex-row items-center gap-2.5"
@@ -75,11 +94,18 @@ export function ProfileScreen() {
       <ConfirmDialog
         open={signOutOpen}
         title="Sign out"
-        description="You'll be signed out on this device and need to sign in again."
+        description={
+          signOutError ??
+          "You'll be signed out on this device and need to sign in again."
+        }
         confirmLabel="Sign out"
         destructive
+        isPending={signOutPending}
         onOpenChange={(dialogOpen) => {
-          if (!dialogOpen) setSignOutOpen(false);
+          if (!dialogOpen) {
+            setSignOutOpen(false);
+            setSignOutError(null);
+          }
         }}
         onConfirm={handleSignOut}
       />

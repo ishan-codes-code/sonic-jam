@@ -29,7 +29,7 @@ interface AuthState {
 // --------------------------------------------------------------------------
 // Store
 // --------------------------------------------------------------------------
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   status: 'idle',
   error: null,
@@ -67,21 +67,38 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   // ── Logout ───────────────────────────────────────────────────────────────
   logout: async () => {
-    set({ status: 'loading' });
+    const previousStatus = get().status;
+    set({ status: 'loading', error: null });
     try {
       const refreshToken = await tokenStorage.getRefreshToken();
       if (refreshToken) {
         await authApi.logout(refreshToken);
       }
     } catch {
-      // Best-effort: continue clearing local state even if server call fails
-    } finally {
-      await tokenStorage.clearTokens();
-      // Direct: the progress-sync hook unmounts with the authenticated tree,
-      // so its own cleanup cannot be relied on to clear the native header.
-      clearProgressSyncHeader();
-      set({ user: null, status: 'unauthenticated', error: null });
+      // Best-effort: continue to local clearing even if server call fails
     }
+    try {
+      await tokenStorage.clearTokens();
+    } catch (err) {
+      // Token removal failed (e.g. SecureStore unavailable): the sign-in
+      // may still be saved on this device, so do NOT sign out. Exit loading
+      // back to the previous status with a retryable error and reject so
+      // callers can show the failure; the progress-sync header and the rest
+      // of the local session state stay untouched (cleared only below, on
+      // success).
+      const message =
+        "Couldn't sign out — your sign-in is still saved on this device. Please try again.";
+      console.error('Failed to clear tokens on sign-out', err);
+      set({
+        status: previousStatus === 'loading' ? 'idle' : previousStatus,
+        error: message,
+      });
+      throw new Error(message);
+    }
+    // Direct: the progress-sync hook unmounts with the authenticated tree,
+    // so its own cleanup cannot be relied on to clear the native header.
+    clearProgressSyncHeader();
+    set({ user: null, status: 'unauthenticated', error: null });
   },
 
   // ── Boot-time auth check ─────────────────────────────────────────────────
