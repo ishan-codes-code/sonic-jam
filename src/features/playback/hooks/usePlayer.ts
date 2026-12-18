@@ -14,10 +14,6 @@ import { usePlaybackStore } from "../store/usePlaybackStore";
 // Leaf store import (never the lyrics barrel): the barrel pulls in the
 // lyrics components, which import this hook — that cycle must not form.
 import { useLyricsViewStore } from "../../lyrics/store/useLyricsViewStore";
-// Leaf store import (never the search barrel): the barrel pulls in the
-// search screens, which import this hook — that cycle must not form. The
-// prefs store itself imports no playback code, so this stays acyclic.
-import { useSearchPrefsStore } from "../../search/store/searchPrefsStore";
 import { useJobStore } from "../store/useJobStore";
 import type {
   PlaySongDto,
@@ -407,12 +403,6 @@ export function usePlayer() {
     // indicator alive for the next sign-in. cancelJobSession is the same
     // paired call the server-switch reset makes; idempotent.
     cancelJobSession();
-    // Search recents are session state too: clear the AsyncStorage key and
-    // the in-memory list so the next sign-in (or server) never inherits
-    // this session's searches. clearRecent never rejects (storage errors
-    // are logged inside), so fire-and-forget keeps stop() synchronous.
-    // Server switches reach this via their stopPlayback() call.
-    void useSearchPrefsStore.getState().clearRecent();
     // Session-owned drawer seed dies with the native queue: a new session
     // must never paint the previous session's queue on first open.
     clearCachedQueueSnapshot();

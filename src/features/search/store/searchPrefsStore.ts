@@ -121,13 +121,13 @@ export const useSearchPrefsStore = create<SearchPrefsState>((set, get) => ({
   },
 
   clearRecent: async () => {
+    const { recents } = get();
+    set({ recents: applyUserValue(recents, []) });
     try {
       await AsyncStorage.removeItem(RECENT_SONGS_KEY);
     } catch (e) {
       console.error('Failed to clear recent songs', e);
     }
-    const { recents } = get();
-    set({ recents: applyUserValue(recents, []) });
   },
 
   setYtmEnabled: async (enabled) => {

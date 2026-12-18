@@ -50,7 +50,8 @@ export async function performServerSwitch(
   invalidateSession();
   // Paired polling cancel + job-registry clear (the same helper stop()
   // uses on sign-out, so the pairing cannot drift between resets). Search
-  // recents ride along via the stopPlayback() call in step 2.
+  // recents are cleared by AuthGuard when resetAuth() in step 5 flips the
+  // status to unauthenticated.
   cancelJobSession();
   cancelPlaylistResolution();
   cancelSmartQueueWork();
