@@ -11,7 +11,7 @@ import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import type { PlaySongMetadata } from '@/features/playback/types';
 import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
-import { MEDIA_URL } from '@/api/apiClient';
+import { SHARE_LINK_BASE } from '@/lib/shareLinkBase';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import * as Haptics from 'expo-haptics';
 
@@ -66,7 +66,7 @@ const HorizontalSongCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue
                     icon: <Icon as={Share2} size={18} className="mr-2" />,
                     onPress: () => {
                         try {
-                            const url = `${MEDIA_URL}/collections/${song.id}?isRemote=true`;
+                            const url = `${SHARE_LINK_BASE}/collections/${song.id}?isRemote=true`;
                             Share.share({
                                 title: 'Sonic',
                                 message: `Check out ${song.title} album on Sonic 🎵\n${url}`,

@@ -11,6 +11,11 @@ export function isLoginRequest(url: string | undefined): boolean {
   return typeof url === 'string' && url.includes('/auth/login');
 }
 
+/** True for the token-refresh request (relative or absolute URL). */
+export function isRefreshRequest(url: string | undefined): boolean {
+  return typeof url === 'string' && url.includes('/auth/refresh');
+}
+
 /** True for the signup request (relative or absolute URL). */
 export function isSignupRequest(url: string | undefined): boolean {
   return typeof url === 'string' && url.includes('/auth/signup');
@@ -44,10 +49,13 @@ export function isLyricsRequest(url: string | undefined): boolean {
  * True when a 401 must NOT enter the token refresh flow. Login carries no
  * session yet, so refreshing would replace the server's error (bad password,
  * pending approval) with a refresh failure — the original error must reach
- * the screen instead. Every other 401 keeps the existing refresh behavior.
+ * the screen instead. The refresh request itself must also skip: its 401
+ * means the session is gone, and refreshing again from the interceptor
+ * would only repeat the same failing call before rejecting. Every other
+ * 401 keeps the existing refresh behavior.
  */
 export function shouldSkipRefresh(url: string | undefined): boolean {
-  return isLoginRequest(url);
+  return isLoginRequest(url) || isRefreshRequest(url);
 }
 
 /**
